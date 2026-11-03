@@ -73,15 +73,17 @@ void main() {
     expect(bingeMatch([_s('a', null)], null), isNull);
   });
 
-  test('off Android, Up Next never binge-matches a torrent', () async {
+  test('without a torrent engine (iOS), Up Next never binge-matches a torrent; Windows streams them', () async {
     final direct = (name: 'd', title: null, infoHash: null, fileIdx: null, url: 'https://video.example/e2.mp4',
       externalUrl: null, trackers: const <String>[], filename: null, headers: const <String, String>{},
       subtitles: const <Subtitle>[], videoSize: null, videoHash: null, bingeGroup: 'y');
     expect(playable(_s('a', 'y')), isTrue);
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     try {
       expect(playable(_s('a', 'y')), isFalse);
       expect(playable(direct), isTrue);
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect(playable(_s('a', 'y')), isTrue);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
