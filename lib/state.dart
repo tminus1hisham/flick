@@ -32,6 +32,9 @@ class Settings {
   /// Up Next counts down and plays the next episode on its own; off, it waits for a tap.
   bool get autoplayNext => _prefs.getBool('autoplayNext') ?? true;
   set autoplayNext(bool on) => _prefs.setBool('autoplayNext', on);
+  Future<void> saveAutoplayNext(bool on) async {
+    if (!await _prefs.setBool('autoplayNext', on)) throw StateError('Could not save autoplay preference');
+  }
 
   bool get autoplayPreviews => _prefs.getBool('autoplayPreviews') ?? false;
   Future<void> saveAutoplayPreviews(bool on) async {
@@ -42,8 +45,9 @@ class Settings {
   /// A language code, 'off', or null to use the device-language default.
   String? get subtitleLanguage => _prefs.getString('subtitleLanguage');
 
-  Future<void> saveAudioLanguage(String language) => _saveLanguage('audioLanguage', language);
-  Future<void> saveSubtitleLanguage(String language) => _saveLanguage('subtitleLanguage', language);
+  /// A null [language] returns to the default.
+  Future<void> saveAudioLanguage(String? language) => _saveLanguage('audioLanguage', language);
+  Future<void> saveSubtitleLanguage(String? language) => _saveLanguage('subtitleLanguage', language);
 
   SubtitleAppearance get subtitleAppearance {
     try {
@@ -61,8 +65,8 @@ class Settings {
     }
   }
 
-  Future<void> _saveLanguage(String key, String language) async {
-    if (!await _prefs.setString(key, language)) throw StateError('Could not save language preference');
+  Future<void> _saveLanguage(String key, String? language) async {
+    if (!await (language == null ? _prefs.remove(key) : _prefs.setString(key, language))) throw StateError('Could not save language preference');
   }
 }
 

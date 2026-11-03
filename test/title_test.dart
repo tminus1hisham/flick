@@ -266,6 +266,30 @@ void main() {
     expect(find.widgetWithText(ChoiceChip, 'All'), findsOneWidget);
   });
 
+  testWidgets('quality chips narrow rows, keep Unknown reachable and say when nothing matches', (tester) async {
+    describeStream = (s) => (
+          quality: s.title!.contains('720') ? '720p' : s.title!.contains('4k') ? '4K' : 'Unknown',
+          seeders: 1, size: null, origin: null, lines: [s.title!],
+        );
+    await _open(
+        tester,
+        _Addons(_meta('movie'), sources: [_Addon('Northstar'), _Addon('Open Reel')], results: {
+          'Northstar': [_stream('Movie 720'), _stream('Movie 4k')],
+          'Open Reel': [_stream('Movie mystery')],
+        }),
+        'movie');
+
+    expect(find.widgetWithText(ChoiceChip, 'Any quality'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '720p')); await tester.pumpAndSettle();
+    expect(find.text('Movie 720'), findsOneWidget);
+    expect(find.text('Movie 4k'), findsNothing);
+    expect(find.text('Movie mystery'), findsNothing);
+    expect(find.text('No 720p streams from this source', skipOffstage: false), findsOneWidget); // Open Reel
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Unknown')); await tester.pumpAndSettle();
+    expect(find.text('Movie mystery', skipOffstage: false), findsOneWidget);
+    expect(find.text('Nothing found'), findsNothing);
+  });
+
   testWidgets('timed out stream lookup explains the delay and retries only the failed source', (tester) async {
     final fake = _Addons(_meta('movie'), sources: [_Addon('Northstar'), _Addon('Open Reel')], results: {
       'Northstar': [_stream('Available movie')],

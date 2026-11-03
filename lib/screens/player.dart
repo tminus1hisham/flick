@@ -113,6 +113,10 @@ String subtitleLanguage(String code) {
   return _subtitleLanguages[base]?.$1 ?? base;
 }
 
+/// One (code, name) per language, for pickers.
+final subtitleLanguageChoices = {for (final e in _subtitleLanguages.values) e.$1: e.$2}.entries
+    .where((e) => e.key != 'und').map((e) => (e.key, e.value)).toList();
+
 String subtitleLanguageName(String code) {
   final normalized = subtitleLanguage(code);
   for (final entry in _subtitleLanguages.values) {

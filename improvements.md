@@ -11,28 +11,9 @@ Audited against the current source and recorded verification on 2026-11-03. Impl
 - Add concrete, useful improvements discovered during work, with the current gap, user benefit, completion criteria, and relevant source or code evidence. Merge duplicates and keep the list prioritized. Do not add speculative features simply to grow it.
 - Adding an idea does not authorize implementing it. Keep unrelated improvements out of the current task.
 
-## Implementation work — next item is 15
+## Implementation work
 
-### 15. Filter stream choices by quality (P2)
-
-- **Gap:** Stream selection filters by addon only; parsed quality and seeder information are displayed but cannot narrow a long result list.
-- **Benefit:** Find suitable 720p/1080p/4K sources with less scrolling on phone and TV.
-- **Complete when:** Reuse parsed quality for optional filters within existing source groups, retain unknown-quality results through an explicit choice, and distinguish no matching results from no available streams. Preserve Resume/Start over, download/queue actions and remote focus as sources arrive.
-- **Evidence:** `StreamInfo`/`describe` in `lib/addons.dart` and `_StreamListState`/`_StreamRow` in `lib/screens/title.dart`.
-
-### 16. Expose existing playback defaults in Settings (P2)
-
-- **Gap:** Settings exposes previews, history and Sources, while saved audio/subtitle languages, subtitle appearance and next-episode autoplay are controlled from playback.
-- **Benefit:** Configure playback before opening a video and inspect the currently saved defaults in one place.
-- **Complete when:** Reuse existing preference storage and house controls for these defaults; distinguish device-language defaults from explicit subtitle Off. Keep player controls consistent and verify save failures, restart persistence, larger text and TV focus. This extends access to existing preferences rather than rebuilding items 2 and 3.
-- **Evidence:** `lib/screens/settings.dart`, `Settings` in `lib/state.dart`, and preference controls in `lib/screens/player.dart`.
-
-### 17. Search Browse titles while typing (P3)
-
-- **Gap:** Browse updates the query on submit; typing only clears the active query when the field becomes empty.
-- **Benefit:** Reduce keyboard actions when finding a title.
-- **Complete when:** Debounce nonempty input, retain explicit submit for immediate searches, prevent stale responses replacing newer results, and cancel pending work on clear/close/disposal. Preserve TV keyboard traversal and current type/catalog behavior; test rapid edits and clearing during a request.
-- **Evidence:** Phone/TV search fields and query handling in `lib/screens/discover.dart`.
+No implementation items are open. Add new ones here as they are found.
 
 ## Device verification only — features already implemented
 
@@ -48,6 +29,7 @@ For every relevant scenario, check phone/TV accessibility: TalkBack, larger text
 
 ### 2. Saved audio/subtitle preferences: device acceptance
 
+- **Settings pickers:** Settings now edits audio/subtitle language (with reset to default), subtitle size/background and Autoplay next. On phone/TV check the sheets with TalkBack, remote focus, 1.3× text, save failure, and that a changed default applies on the next video after restart.
 - **Already implemented:** Persisted normalized audio/subtitle language, explicit Off, fresh-track language matching, exact current-video choices on Retry and embedded offline tracks.
 - **Remaining:** Native track application after restart, episode change, Retry and offline playback; missing preferred language, failed external subtitle loading and explicit choices overriding defaults. Tracks without language metadata are remembered only within the current video.
 - **Evidence:** `Settings` in `lib/state.dart`, the shared player, `test/player_tracks_test.dart` and `design/player-preferences.md`.

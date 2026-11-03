@@ -82,6 +82,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _search.dispose();
     _typeSwitchFocus.dispose();
     _searchActionFocus.dispose();
@@ -90,7 +91,28 @@ class _DiscoverScreenState extends State<BrowseScreen> {
     super.dispose();
   }
 
+  Timer? _debounce;
+
+  /// Typing searches after a pause; an emptied field restores the catalog at once. The feed is keyed by
+  /// query, so a superseded search is dropped with its feed.
+  void _typed(String v) {
+    _debounce?.cancel();
+    final q = v.trim();
+    if (q.isEmpty) {
+      setState(() => _query = '');
+    } else {
+      setState(() {}); // the clear button
+      _debounce = Timer(const Duration(milliseconds: 500), () { if (mounted) setState(() => _query = q); });
+    }
+  }
+
+  void _submit(String q) {
+    _debounce?.cancel();
+    setState(() => _query = q.trim());
+  }
+
   void _clear() {
+    _debounce?.cancel();
     _search.clear();
     setState(() => _query = '');
   }
@@ -108,6 +130,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
   }
 
   void _closeSearch() {
+    _debounce?.cancel();
     _searchFieldFocus.unfocus();
     _search.clear();
     setState(() {
@@ -167,12 +190,10 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                     focusNode: _searchFieldFocus,
                     style: FlickTv.body,
                     textInputAction: TextInputAction.search,
-                    onChanged: (v) => setState(() {
-                      if (v.trim().isEmpty) _query = '';
-                    }),
+                    onChanged: _typed,
                     // Focus stays in the field after a search; Down enters the results.
                     onEditingComplete: () {},
-                    onSubmitted: (q) => setState(() => _query = q.trim()),
+                    onSubmitted: _submit,
                     decoration: InputDecoration(
                       hintText: 'Search titles',
                       hintStyle: FlickTv.body.copyWith(color: FlickTokens.textSecondary),
@@ -402,10 +423,8 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                       style: FlickText.body,
                       textInputAction: TextInputAction.search,
                       // Rebuilds for the clear button; an emptied field restores the catalog.
-                      onChanged: (v) => setState(() {
-                        if (v.trim().isEmpty) _query = '';
-                      }),
-                      onSubmitted: (q) => setState(() => _query = q.trim()),
+                      onChanged: _typed,
+                      onSubmitted: _submit,
                       decoration: InputDecoration(
                         hintText: 'Search titles',
                         prefixIcon: const Icon(Icons.search),

@@ -525,7 +525,23 @@ class _StreamListState extends State<_StreamList> {
   /// Addon id → the request whose answer is still wanted; a stale answer is dropped.
   final _asking = <String, Object>{};
   String? _filter;
+
+  /// Parsed quality label ('1080p', 'Unknown', ...) the rows are narrowed to; null shows all.
+  String? _quality;
   bool _startOver = false;
+
+  /// Qualities among loaded streams, best first, 'Unknown' last.
+  List<String> _qualities(Iterable<Addon> from) {
+    const order = ['4K', '2160p', '1080p', '720p', '480p', '360p'];
+    final found = {
+      for (final a in from)
+        if (_results[a.id] case final List<AddonStream> l)
+          for (final s in l)
+            if (s.externalUrl == null) describeStream(s).quality,
+    };
+    int rank(String q) => q == 'Unknown' ? order.length : order.indexOf(q);
+    return found.toList()..sort((a, b) => rank(a).compareTo(rank(b)));
+  }
 
   Future<void> refresh() async {
     final requests = _sources.map(_ask).toList();
@@ -614,6 +630,8 @@ class _StreamListState extends State<_StreamList> {
           _ => false,
         });
     final noun = widget.playback.type == 'series' ? 'episode' : 'movie';
+    final qualities = _qualities(_sources);
+    final quality = qualities.contains(_quality) ? _quality : null;
     final position = history.position(widget.playback.type, widget.playback.videoId, scope: widget.playback.scope);
     return [
       if (position > Duration.zero && !noStreams) ...[
@@ -626,6 +644,9 @@ class _StreamListState extends State<_StreamList> {
       if (_sources.length >= 2)
         _Chips([(null, 'All'), for (final a in _sources) (a.id, a.name)], _filter,
             (id) => setState(() => _filter = id)),
+      if (qualities.length >= 2 && !noStreams)
+        _Chips([(null, 'Any quality'), for (final q in qualities) (q, q)], quality,
+            (q) => setState(() => _quality = q)),
       if (noStreams)
         _Notice(
           Icons.videocam_off_outlined,
@@ -640,7 +661,7 @@ class _StreamListState extends State<_StreamList> {
           ],
         )
       else
-        for (final a in shown) ..._group(a),
+        for (final a in shown) ..._group(a, quality),
       if (services.isNotEmpty) ...[
         const _Heading('Where to watch'),
         Padding(
@@ -653,24 +674,24 @@ class _StreamListState extends State<_StreamList> {
     ];
   }
 
-  List<Widget> _group(Addon a) {
+  List<Widget> _group(Addon a, String? quality) {
     final r = _results[a.id];
     final List<Widget> children;
     if (r is List<AddonStream>) {
       final rows = [
         for (final s in r)
-          if (s.externalUrl == null)
+          if (s.externalUrl == null && (quality == null || describeStream(s).quality == quality))
             _StreamRow(s, widget.playback, a, start: _startOver ? Duration.zero : null,
               poster: widget.poster, key: ValueKey((a.id, s))),
       ];
       // A services-only answer lives under "Where to watch" and must not read as streams found.
-      if (rows.isEmpty && r.isNotEmpty) { return const []; }
+      if (rows.isEmpty && r.isNotEmpty && r.every((s) => s.externalUrl != null)) { return const []; }
       children = [
         _Heading(a.name),
         if (rows.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text('Nothing found', style: (context.tv ? FlickTv.meta : FlickText.metadata).merge(_muted)),
+            child: Text(quality == null ? 'Nothing found' : 'No $quality streams from this source', style: (context.tv ? FlickTv.meta : FlickText.metadata).merge(_muted)),
           ),
         ...rows,
       ];

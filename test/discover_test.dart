@@ -80,6 +80,34 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('typing searches once after a pause; submit is immediate; clearing cancels', (tester) async {
+    _fake._addon.searchNew = true;
+    await _pump(tester);
+    await tester.pumpAndSettle();
+    _fake.requests.clear();
+    await tester.enterText(find.byType(TextField), 'fi');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.enterText(find.byType(TextField), 'film');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(_fake.requests.where((r) => r.$3 != null), isEmpty); // still inside the pause
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(_fake.requests.where((r) => r.$3 != null).map((r) => r.$3).toSet(), {'film'});
+
+    _fake.requests.clear();
+    await tester.enterText(find.byType(TextField), 'abc');
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(_fake.requests.where((r) => r.$3 == 'abc'), isEmpty);
+
+    await tester.enterText(find.byType(TextField), 'quick');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    await tester.pump();
+    expect(_fake.requests.any((r) => r.$3 == 'quick'), isTrue);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('pull restarts the selected genre from page zero', (tester) async {
     _fake._addon.filterable = true;
     await _pump(tester);
