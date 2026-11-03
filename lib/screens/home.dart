@@ -13,7 +13,6 @@ import '../trailers.dart';
 import '../widgets.dart';
 import 'continue_watching.dart';
 import 'discover.dart' show BrowseScreen;
-import 'history.dart';
 import 'movie_queue.dart';
 import 'title.dart';
 
@@ -22,9 +21,10 @@ final homeRouteObserver = RouteObserver<ModalRoute<void>>();
 
 /// The browser stays a separate route, so returning restores every home row.
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({this.active = true, this.onAddSources, this.previewBuilder, super.key});
+  const DiscoverScreen({this.active = true, this.onAddSources, this.onAnime, this.onLive, this.previewBuilder, super.key});
   final bool active;
   final VoidCallback? onAddSources;
+  final VoidCallback? onAnime, onLive;
   final PreviewBuilder? previewBuilder;
 
   @override
@@ -33,12 +33,13 @@ class DiscoverScreen extends StatefulWidget {
 
 class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObserver, RouteAware {
   final _pages = <(String, String, String), Future<List<MetaPreview>>>{};
+  final _featured = <(String, String, String), Future<List<MetaPreview>>>{};
   final _scroll = ScrollController();
   final _previewBounds = GlobalKey();
   final _viewportBounds = GlobalKey();
   bool _foreground = true, _covered = false, _visible = true;
   bool _visibilityQueued = false;
-  String? _notice;
+  String? _type;
   int _revision = 0;
   ModalRoute<void>? _route;
 
@@ -68,6 +69,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
 
   void _sourcesChanged() {
     _pages.clear();
+    _featured.clear();
     _revision++;
     if (mounted) setState(() {});
   }
@@ -127,15 +129,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     }
   }
 
-  Future<void> _previews() async {
-    try {
-      await settings.saveAutoplayPreviews(!settings.autoplayPreviews);
-      if (mounted) setState(() => _notice = null);
-    } catch (_) {
-      if (mounted) setState(() => _notice = 'Could not save preview preference. Try again.');
-    }
-  }
-
   void _browse([Catalog? catalog]) => _open(_BrowsePage(catalog: catalog,
     onAddSources: widget.onAddSources == null ? null : () {
       Navigator.of(context).pop();
@@ -152,39 +145,45 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     }
   }
 
-  Widget _header(BuildContext context) {
-    final compact = !context.tv;
-    final actions = [
-      InitialFocus(child: HomeAction('Browse / Search', Icons.search, () => _browse(), compact: compact)),
-      HomeAction('Viewing history', Icons.history, () => _open(HistoryScreen(history)), compact: compact),
-      HomeAction('Playback queue', Icons.playlist_play, _queue, compact: compact),
-      HomeAction('Autoplay previews: ${settings.autoplayPreviews ? 'On' : 'Off'}',
-        settings.autoplayPreviews ? Icons.videocam_outlined : Icons.videocam_off_outlined, _previews, compact: compact),
-    ];
-    final style = context.tv ? FlickTv.page : FlickText.pageTitle;
-    final title = Text('Discover', style: style);
-    return LayoutBuilder(builder: (context, constraints) {
-      final heading = TextPainter(text: TextSpan(text: 'Discover', style: style),
-        textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context))..layout();
-      final stacked = context.tv || heading.width + actions.length * FlickTokens.minTouchTarget + 8 > constraints.maxWidth;
-      heading.dispose();
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (stacked) ...[
-          title, const SizedBox(height: 8), Wrap(spacing: 8, runSpacing: 8, children: actions),
-        ] else Row(children: [Expanded(child: title), ...actions]),
-        if (_notice != null) Text(_notice!, style: FlickText.body),
-        const SizedBox(height: FlickTokens.sectionGap),
-      ]);
-    });
+  void _filter(String? type) {
+    setState(() { _type = type; _visible = true; });
   }
+
+  Widget _header(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Row(children: [
+      const ExcludeSemantics(child: FlickMark(size: 32)), const SizedBox(width: 8),
+      Expanded(child: Text('Flick', style: context.tv ? FlickTv.page : FlickText.pageTitle)),
+      InitialFocus(child: HomeAction('Browse / Search', Icons.search, () => _browse(), compact: true)),
+      const SizedBox(width: 8),
+      HomeAction('Playback queue', Icons.playlist_play, _queue, compact: true),
+    ]),
+    const SizedBox(height: 8),
+    SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.all(8),
+      child: Row(children: [
+        for (final (label, type) in <(String, String?)>[('Home', null), ('Movies', 'movie'), ('Shows', 'series')])
+          Padding(padding: const EdgeInsets.only(right: 8), child: HomeAction(label, null,
+            () => _filter(type), selected: _type == type, pill: true)),
+        if (widget.onAnime != null) Padding(padding: const EdgeInsets.only(right: 8),
+          child: HomeAction('Anime', null, widget.onAnime!, pill: true)),
+        if (widget.onLive != null) HomeAction('Live', null, widget.onLive!, pill: true),
+      ])),
+    const SizedBox(height: 8),
+  ]);
+
+  Future<List<MetaPreview>> _feature(Catalog catalog) => _featured.putIfAbsent(
+    (catalog.addon.scopeId, catalog.type, catalog.id), () => _page(catalog).then((items) {
+      final picks = [...items]..shuffle(Random());
+      return picks.take(5).toList();
+    }));
 
   @override
   Widget build(BuildContext context) {
     final catalogs = addons.catalogs.where((c) => c.type == 'movie' || c.type == 'series').toList();
     Catalog? popular(String type) => catalogs.where((c) => c.addon.bundled && c.id == 'top' && c.type == type).firstOrNull;
     final movies = popular('movie'), series = popular('series');
+    final featured = _type == 'series' ? series : movies;
     final rows = [?movies, ?series,
-      ...catalogs.where((c) => c != movies && c != series)];
+      ...catalogs.where((c) => c != movies && c != series)].where((c) => _type == null || c.type == _type).toList();
     return SafeArea(bottom: false, child: FocusTraversalGroup(
       policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
       child: FlickRefresh(onRefresh: _refresh, child: ListenableBuilder(listenable: saved, builder: (context, _) => ListView.builder(
@@ -195,9 +194,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
         itemCount: 5 + rows.length,
         itemBuilder: (context, index) {
           if (index == 0) { return _header(context); }
-          if (index == 1) { return movies == null
-            ? Text('Add a movie catalog to discover featured titles.', style: FlickText.body)
-            : FeaturedMovies(key: ValueKey(_page(movies)), candidates: _page(movies),
+          if (index == 1) { return featured == null
+            ? Text('Add a ${_type == 'series' ? 'series' : 'movie'} catalog to discover featured titles.', style: FlickText.body)
+            : FeaturedTitles(key: ValueKey(_feature(featured)), candidates: _feature(featured),
                 active: widget.active && _foreground && !_covered && _visible,
                 autoplay: settings.autoplayPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,
                 onOpen: (p) => _open(TitleScreen(p)), onRetry: _sourcesChanged); }
@@ -211,7 +210,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
           final c = rows[index - 5];
           return _CatalogRow(key: ValueKey((_revision, c.addon.scopeId, c.type, c.id)),
             label: c == movies ? 'Popular Movies' : c == series ? 'Popular Series' : '${c.name} · ${c.addon.name}',
-            numbered: c == movies, load: () => _page(c),
+            load: () => _page(c),
             retry: () { _pages.remove((c.addon.scopeId, c.type, c.id)); },
             onOpen: (p) => _open(TitleScreen(p)),
             onAll: () => _browse(c));
@@ -252,42 +251,44 @@ class _BrowsePageState extends State<_BrowsePage> {
 }
 
 class HomeAction extends StatelessWidget {
-  const HomeAction(this.label, this.icon, this.onTap, {this.compact = false, this.selected = false, this.link = false, super.key});
+  const HomeAction(this.label, this.icon, this.onTap, {this.compact = false, this.selected = false, this.link = false, this.pill = false, this.primary = false, super.key});
   final String label;
-  final IconData icon;
+  final IconData? icon;
   final VoidCallback onTap;
   final bool compact;
-  final bool selected, link;
+  final bool selected, link, pill, primary;
 
   @override
   Widget build(BuildContext context) {
-    final colour = selected ? FlickTokens.accent : FlickTokens.textPrimary;
+    final colour = primary || (pill && selected) ? FlickTokens.onAccent : selected || link ? FlickTokens.accent : FlickTokens.textPrimary;
     final content = IconTheme(data: IconThemeData(color: colour, size: 24), child: compact
       ? SizedBox.square(dimension: FlickTokens.minTouchTarget, child: Icon(icon))
-      : ConstrainedBox(constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-        child: Padding(padding: EdgeInsets.symmetric(horizontal: link ? 8 : 12, vertical: 8),
+      : ConstrainedBox(constraints: BoxConstraints(minWidth: pill ? FlickTokens.minTouchTarget : 0,
+          minHeight: pill ? 32 : FlickTokens.minTouchTarget),
+        child: Padding(padding: EdgeInsets.symmetric(horizontal: link ? 8 : pill ? 10 : 12, vertical: pill ? 4 : 8),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (!link) ...[Icon(icon), const SizedBox(width: 8)],
-            Flexible(child: Text(label, style: (context.tv ? FlickTv.meta : FlickText.button)
-              .copyWith(color: link ? FlickTokens.textSecondary : colour))),
+            if (!link && icon != null) ...[Icon(icon), const SizedBox(width: 8)],
+            Flexible(child: Text(label, style: (context.tv ? FlickTv.meta : pill ? FlickText.metadata : FlickText.button)
+              .copyWith(color: colour))),
             if (link) ...[const SizedBox(width: 8), Icon(icon, size: 20, color: FlickTokens.accent)],
           ]))));
-    final background = link ? FlickTokens.background : compact ? FlickTokens.surface1 : FlickTokens.surface2;
-    return Semantics(selected: selected ? true : null, child: Tooltip(message: label, excludeFromSemantics: true, child: context.tv ? RevealArea(child: FocusFrame.button(semanticLabel: label, onActivate: onTap,
-      child: DecoratedBox(decoration: BoxDecoration(color: background,
-        borderRadius: BorderRadius.circular(FlickTokens.controlRadius)), child: content)))
+    final background = primary || (pill && selected) ? FlickTokens.accent : link ? FlickTokens.background : compact ? FlickTokens.surface1 : FlickTokens.surface2;
+    final radius = BorderRadius.circular(pill ? FlickTokens.modalRadius : FlickTokens.controlRadius);
+    final surface = DecoratedBox(decoration: BoxDecoration(color: background, borderRadius: radius), child: content);
+    final target = pill ? Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: surface) : surface;
+    return Semantics(selected: pill ? selected : selected ? true : null, child: Tooltip(message: label, excludeFromSemantics: true, child: context.tv ? RevealArea(child: FocusFrame.button(semanticLabel: label, onActivate: onTap,
+      child: target))
       : Semantics(button: true, label: compact ? label : null, onTap: compact ? onTap : null,
-          excludeSemantics: compact, child: Material(color: background,
-          borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-          child: InkWell(borderRadius: BorderRadius.circular(FlickTokens.controlRadius), onTap: onTap, child: content)))));
+          excludeSemantics: compact, child: Material(color: pill ? background.withValues(alpha: 0) : background,
+          borderRadius: radius,
+          child: InkWell(borderRadius: radius, onTap: onTap, child: pill ? target : content)))));
   }
 }
 
 class _CatalogRow extends StatefulWidget {
-  const _CatalogRow({required this.label, required this.numbered, required this.load, required this.retry,
+  const _CatalogRow({required this.label, required this.load, required this.retry,
     required this.onOpen, required this.onAll, super.key});
   final String label;
-  final bool numbered;
   final Future<List<MetaPreview>> Function() load;
   final VoidCallback retry, onAll;
   final ValueChanged<MetaPreview> onOpen;
@@ -300,8 +301,8 @@ class _CatalogRowState extends State<_CatalogRow> {
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<MetaPreview>>(future: _items, builder: (context, snapshot) {
-      if (snapshot.hasData) { return HomeRow(label: widget.label, items: snapshot.data!.take(widget.numbered ? 10 : 20).toList(),
-        numbered: widget.numbered, onOpen: widget.onOpen, onAll: widget.onAll); }
+      if (snapshot.hasData) { return HomeRow(label: widget.label, items: snapshot.data!.take(20).toList(),
+        onOpen: widget.onOpen, onAll: widget.onAll); }
       return Padding(padding: const EdgeInsets.symmetric(vertical: FlickTokens.railGap),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(widget.label, style: context.tv ? FlickTv.railHeading : FlickText.railHeading),
@@ -319,16 +320,15 @@ class _CatalogRowState extends State<_CatalogRow> {
 
 class HomeRow extends StatelessWidget {
   const HomeRow({required this.label, required this.items, required this.onOpen,
-    this.onAll, this.numbered = false, super.key});
+    this.onAll, super.key});
   final String label;
   final List<MetaPreview> items;
   final ValueChanged<MetaPreview> onOpen;
   final VoidCallback? onAll;
-  final bool numbered;
 
   @override
   Widget build(BuildContext context) {
-    final width = context.tv ? 168.0 : 112.0;
+    final width = context.tv ? 156.0 : 100.0;
     final caption = MediaQuery.textScalerOf(context).scale(context.tv ? FlickTv.meta.fontSize! : FlickText.cardTitle.fontSize!) * 3;
     return Padding(padding: const EdgeInsets.symmetric(vertical: FlickTokens.railGap),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -348,7 +348,7 @@ class HomeRow extends StatelessWidget {
                 child: SizedBox(width: width, height: width * 1.5,
                   child: p.poster == null ? const Skeleton() : NetImage(p.poster!))),
               const SizedBox(height: 8),
-              Text('${numbered ? '${i + 1}. ' : ''}${p.name}', maxLines: 2, overflow: TextOverflow.ellipsis,
+              Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: context.tv ? FlickTv.meta : FlickText.cardTitle),
             ]));
             return context.tv ? RevealArea(child: FocusFrame.button(semanticLabel: p.name,
@@ -361,8 +361,8 @@ class HomeRow extends StatelessWidget {
   }
 }
 
-class FeaturedMovies extends StatefulWidget {
-  const FeaturedMovies({required this.candidates, required this.active, required this.autoplay,
+class FeaturedTitles extends StatefulWidget {
+  const FeaturedTitles({required this.candidates, required this.active, required this.autoplay,
     required this.onOpen, required this.onRetry, this.previewBuilder, this.previewKey, super.key});
   final Future<List<MetaPreview>> candidates;
   final bool active, autoplay;
@@ -371,10 +371,10 @@ class FeaturedMovies extends StatefulWidget {
   final PreviewBuilder? previewBuilder;
   final GlobalKey? previewKey;
   @override
-  State<FeaturedMovies> createState() => _FeaturedMoviesState();
+  State<FeaturedTitles> createState() => _FeaturedTitlesState();
 }
 
-class _FeaturedMoviesState extends State<FeaturedMovies> with AutomaticKeepAliveClientMixin {
+class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAliveClientMixin {
   List<MetaPreview>? _picks;
   final _details = <Object, Meta>{};
   Timer? _timer;
@@ -382,7 +382,6 @@ class _FeaturedMoviesState extends State<FeaturedMovies> with AutomaticKeepAlive
   bool _failed = false, _previewFailed = false, _playing = false, _paused = false, _reduce = false;
   bool _focused = false, _hovered = false, _pressed = false;
   String? _notice;
-  String? _actionFocus, _actionHover;
   bool get _running => widget.active && !_reduce && !_paused && !_focused && !_hovered && !_pressed;
   @override
   bool get wantKeepAlive => true;
@@ -396,7 +395,7 @@ class _FeaturedMoviesState extends State<FeaturedMovies> with AutomaticKeepAlive
   Future<void> _load() async {
     try {
       final seen = <Object>{};
-      final list = (await widget.candidates).where((p) => seen.add(previewKey(p))).toList()..shuffle(Random());
+      final list = (await widget.candidates).where((p) => seen.add(previewKey(p))).toList();
       if (!mounted) return;
       setState(() => _picks = list.take(5).toList());
       _schedule();
@@ -459,7 +458,7 @@ class _FeaturedMoviesState extends State<FeaturedMovies> with AutomaticKeepAlive
   }
 
   @override
-  void didUpdateWidget(covariant FeaturedMovies oldWidget) {
+  void didUpdateWidget(covariant FeaturedTitles oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.active || !widget.autoplay) _playing = false;
     _schedule();
@@ -492,18 +491,16 @@ class _FeaturedMoviesState extends State<FeaturedMovies> with AutomaticKeepAlive
   Widget build(BuildContext context) {
     super.build(context);
     if (_failed) { return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Featured movies could not connect.', style: FlickText.body),
-      HomeAction('Retry featured movies', Icons.refresh, widget.onRetry),
+      Text('Featured titles could not connect.', style: FlickText.body),
+      HomeAction('Retry featured titles', Icons.refresh, widget.onRetry),
     ]); }
     if (_picks == null) return const Skeleton(height: 300);
-    if (_picks!.isEmpty) { return Text('No featured movies listed yet.', style: FlickText.body); }
+    if (_picks!.isEmpty) { return Text('No featured titles listed yet.', style: FlickText.body); }
     final p = _picks![_index], meta = _details[previewKey(_picks![_index])];
     final trailer = meta?.trailers.firstOrNull;
-    final preview = trailer != null && widget.active && widget.autoplay && !_reduce && !_previewFailed;
+    final videoLayout = trailer != null && widget.autoplay && !_reduce && !_previewFailed;
+    final preview = videoLayout && widget.active;
     final artwork = meta?.background ?? p.poster;
-    final actionLabel = _actionFocus ?? _actionHover;
-    final caption = actionLabel == 'My List' || actionLabel == 'Remove from My List'
-      ? saved.inMyList(p) ? 'Remove from My List' : 'My List' : actionLabel;
     return Focus(onFocusChange: (focused) { _focused = focused; _schedule(); },
       child: MouseRegion(onEnter: (_) { _hovered = true; _schedule(); },
         onExit: (_) { _hovered = false; _schedule(); },
@@ -511,55 +508,50 @@ class _FeaturedMoviesState extends State<FeaturedMovies> with AutomaticKeepAlive
           onPointerUp: (_) { _pressed = false; _schedule(); },
           onPointerCancel: (_) { _pressed = false; _schedule(); },
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('TONIGHT’S PICK', style: FlickText.smallLabel.copyWith(color: FlickTokens.accent)),
-            const SizedBox(height: 12),
-            LayoutBuilder(builder: (context, constraints) {
-              final height = max(200.0, min(context.tv ? 360.0 : 280.0, constraints.maxWidth * 9 / 16));
-              return ClipRRect(borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
-                child: SizedBox(key: widget.previewKey, height: height, width: double.infinity,
-                  child: preview ? KeyedSubtree(key: ValueKey((previewKey(p), trailer)),
-                    child: (widget.previewBuilder ?? ((t, event) => TrailerPreview(t,
-                      onEvent: event)))(trailer, (event) {
-                      if (mounted && widget.active && _picks![_index] == p) _event(event);
-                    }))
-                    : artwork == null ? const Skeleton() : NetImage(artwork, icon: false)));
-            }),
+            if (videoLayout) ...[
+              LayoutBuilder(builder: (context, constraints) => SizedBox(key: widget.previewKey,
+                height: max(200.0, min(360.0, constraints.maxWidth * 9 / 16)), width: double.infinity,
+                child: preview ? KeyedSubtree(key: ValueKey((previewKey(p), trailer)),
+                  child: (widget.previewBuilder ?? ((t, event) => TrailerPreview(t, onEvent: event)))(trailer, (event) {
+                    if (mounted && widget.active && _picks![_index] == p) _event(event);
+                  })) : artwork == null ? const Skeleton() : NetImage(artwork, icon: false))),
+              const SizedBox(height: 12),
+              _detailsPanel(p, meta, trailer),
+            ] else GestureDetector(
+              onHorizontalDragEnd: context.tv ? null : (details) {
+                final velocity = details.primaryVelocity ?? 0;
+                if (velocity.abs() > 100) _next(velocity < 0 ? 1 : -1);
+              },
+              child: Stack(key: widget.previewKey, children: [
+                Positioned.fill(child: ClipRRect(borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
+                  child: artwork == null ? const Skeleton() : NetImage(artwork, icon: false))),
+                Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+                  begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                  colors: [FlickTokens.background.withValues(alpha: 0.05), FlickTokens.background.withValues(alpha: 0.85), FlickTokens.background],
+                  stops: const [0, 0.65, 1])))),
+                Padding(padding: EdgeInsets.fromLTRB(12, context.tv ? 80 : 140, 12, 8),
+                  child: _detailsPanel(p, meta, trailer)),
+              ])),
             if (_picks!.length > 1) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(children: [
-                HomeAction('Previous', Icons.chevron_left, () => _next(-1), compact: true),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Expanded(child: Align(alignment: Alignment.centerLeft,
+                  child: HomeAction('Previous', Icons.chevron_left, () => _next(-1), compact: true))),
+                const SizedBox(width: 8),
+                Semantics(label: '${_index + 1} / ${_picks!.length}', child: ExcludeSemantics(child: Row(children: [
+                  for (var i = 0; i < _picks!.length; i++) Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 2), width: i == _index ? 16 : 6, height: 6,
+                    decoration: BoxDecoration(color: i == _index ? FlickTokens.accent : FlickTokens.outline,
+                      borderRadius: BorderRadius.circular(FlickTokens.grid))),
+                ]))),
+                const SizedBox(width: 8),
+                Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                HomeAction('Next', Icons.chevron_right, () => _next(1), compact: true),
                 const SizedBox(width: 8),
                 HomeAction(_paused ? 'Resume rotation' : 'Pause rotation', _paused ? Icons.play_arrow : Icons.pause, () {
                   setState(() => _paused = !_paused); _schedule();
                 }, compact: true),
-                const SizedBox(width: 8),
-                HomeAction('Next', Icons.chevron_right, () => _next(1), compact: true),
-                const Spacer(),
-                Text('${_index + 1} / ${_picks!.length}',
-                  style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
+                ])),
               ])),
-            const SizedBox(height: 8),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: Text(p.name, style: context.tv ? FlickTv.title : FlickText.detailTitle,
-                maxLines: 2, overflow: TextOverflow.ellipsis)),
-              const SizedBox(width: 8),
-              SizedBox(width: 160, child: Column(children: [
-                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  _titleAction('More Info', Icons.info_outline, () => widget.onOpen(p)),
-                  const SizedBox(width: 8),
-                  ListenableBuilder(listenable: saved, builder: (_, _) => _titleAction(
-                    saved.inMyList(p) ? 'Remove from My List' : 'My List',
-                    saved.inMyList(p) ? Icons.check : Icons.add, () => _save(p), selected: saved.inMyList(p))),
-                  if (trailer != null) ...[const SizedBox(width: 8),
-                    _titleAction('Watch Trailer', Icons.open_in_new, () => _external(trailer))],
-                ]),
-                if (context.tv) SizedBox(height: MediaQuery.textScalerOf(context).scale(FlickTv.meta.fontSize!) * FlickTv.meta.height! * 2,
-                  child: ExcludeSemantics(child: Text(caption ?? '',
-                    style: FlickTv.meta, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis))),
-              ])),
-            ]),
-            if (meta?.description != null) Padding(padding: const EdgeInsets.only(top: 8),
-              child: Text(meta!.description!, style: context.tv ? FlickTv.body : FlickText.body,
-                maxLines: 2, overflow: TextOverflow.ellipsis)),
             if (_notice != null) Text(_notice!, style: FlickText.body),
           ]),
         ),
@@ -567,12 +559,43 @@ class _FeaturedMoviesState extends State<FeaturedMovies> with AutomaticKeepAlive
     );
   }
 
-  Widget _titleAction(String label, IconData icon, VoidCallback onTap, {bool selected = false}) {
-    final action = HomeAction(label, icon, onTap, compact: true, selected: selected);
-    if (!context.tv) return action;
-    return TooltipVisibility(visible: false, child: MouseRegion(onEnter: (_) => setState(() => _actionHover = label),
-      onExit: (_) => setState(() => _actionHover = null),
-      child: Focus(canRequestFocus: false, onFocusChange: (focused) => setState(() => _actionFocus = focused ? label : null),
-        child: action)));
-  }
+  Widget _detailsPanel(MetaPreview p, Meta? meta, Trailer? trailer) => Align(
+    alignment: Alignment.bottomLeft, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: context.tv ? 640 : double.infinity),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (meta?.logo != null) ConstrainedBox(constraints: BoxConstraints(maxWidth: context.tv ? 320 : 220),
+          child: Image.network(meta!.logo!, height: context.tv ? 88 : 64, fit: BoxFit.contain, alignment: Alignment.centerLeft,
+            semanticLabel: p.name, errorBuilder: (_, _, _) => _title(p.name)))
+        else _title(p.name),
+        if (meta?.description != null) Padding(padding: const EdgeInsets.only(top: 8),
+          child: Text(meta!.description!, style: context.tv ? FlickTv.body : FlickText.body,
+            maxLines: 2, overflow: TextOverflow.ellipsis)),
+        if (meta?.genres.isNotEmpty ?? false) Padding(padding: const EdgeInsets.only(top: 8),
+          child: Wrap(spacing: 8, runSpacing: 4, children: [for (final genre in meta!.genres.take(3))
+            DecoratedBox(decoration: BoxDecoration(color: FlickTokens.surface2,
+              borderRadius: BorderRadius.circular(FlickTokens.modalRadius)),
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(genre, style: context.tv ? FlickTv.meta : FlickText.metadata))),
+          ])),
+        const SizedBox(height: 12),
+        LayoutBuilder(builder: (context, constraints) {
+          final actions = [
+            HomeAction('Watch Now', Icons.play_arrow, () => widget.onOpen(p), primary: true),
+            ListenableBuilder(listenable: saved, builder: (_, _) => HomeAction(
+              saved.inMyList(p) ? 'Remove from My List' : 'My List',
+              saved.inMyList(p) ? Icons.check : Icons.add, () => _save(p), selected: saved.inMyList(p))),
+          ];
+          if (MediaQuery.textScalerOf(context).scale(14) > 16 || constraints.maxWidth < 300) {
+            return Wrap(spacing: 8, runSpacing: 8, children: actions);
+          }
+          return Row(children: [Expanded(child: actions[0]), const SizedBox(width: 8), Expanded(child: actions[1])]);
+        }),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          HomeAction('More Info', Icons.info_outline, () => widget.onOpen(p), link: true),
+          if (trailer != null) HomeAction('Watch Trailer', Icons.open_in_new, () => _external(trailer), link: true),
+        ]),
+      ])));
+
+  Widget _title(String name) => Text(name, style: context.tv ? FlickTv.hero : FlickText.heroTitle,
+    maxLines: 2, overflow: TextOverflow.ellipsis);
 }

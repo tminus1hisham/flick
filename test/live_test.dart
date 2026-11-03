@@ -6,7 +6,7 @@ import 'package:flick/playback.dart';
 import 'package:flick/screens/live.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
-import 'package:flick/widgets.dart';
+import 'package:flick/kit/live_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +77,7 @@ void main() {
     tester.view.devicePixelRatio = tv ? 2 : 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: tv), shortcuts: tv ? tvShortcuts : null,
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
       home: LiveTab(client: client, active: active, openPlayer: openPlayer)));
     await tester.pump();
   }
@@ -130,7 +131,7 @@ void main() {
   testWidgets('sport switches ignore late results and show channel failure inline', (tester) async {
     final client = _Client();
     await pump(tester, client);
-    expect(find.byType(Skeleton), findsWidgets);
+    expect(find.byType(LiveLoading), findsWidgets);
     await tester.tap(find.text('Basketball'));
     await tester.pump();
     client.pending[2]!.complete([event('Basketball game', sport: 2)]);
@@ -148,6 +149,29 @@ void main() {
     expect(find.text('This channel is unavailable.'), findsOneWidget);
     expect(client.stops, 2);
     expect(find.text('Watch live'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hidden Live tab stops its pending animation and resumes on return', (tester) async {
+    final client = _Client();
+    Future<void> show(bool active) => tester.pumpWidget(MaterialApp(theme: flickTheme(),
+      home: LiveTab(client: client, active: active)));
+    AnimationController motion() => tester.widget<AnimatedBuilder>(find.descendant(
+      of: find.byType(LiveLoading), matching: find.byType(AnimatedBuilder)).first).animation as AnimationController;
+    await show(true);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(motion().isAnimating, isTrue);
+    await show(false);
+    expect(motion().isAnimating, isFalse);
+    final still = motion().value;
+    await tester.pump(const Duration(seconds: 2));
+    expect(motion().value, still);
+    await show(true);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(motion().isAnimating, isTrue);
+    expect(client.requests, [1]);
+    client.pending[1]!.complete([]);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
@@ -259,7 +283,7 @@ void main() {
       activate();
       activate();
       await tester.pumpAndSettle();
-      expect(find.byType(Skeleton), findsOneWidget);
+      expect(find.byType(LiveLoading), findsOneWidget);
       await tester.pageBack();
       // Complete before the outgoing route is disposed to cover the Back animation race.
       if (resolving) {

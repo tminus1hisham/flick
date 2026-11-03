@@ -48,6 +48,14 @@ void main() {
 
   group('stoppedEarly', () {
     const d = Duration(minutes: 100);
+    test('confirmed premature completion is recoverable without an error or an empty cache', () {
+      expect(stoppedEarly(started: true, error: false, confirmed: true,
+        position: const Duration(minutes: 40), duration: d, buffer: const Duration(minutes: 45)), isTrue);
+      expect(stoppedEarly(started: true, error: false, confirmed: true,
+        position: const Duration(minutes: 90), duration: d, buffer: d), isFalse);
+      expect(stoppedEarly(started: true, error: false, confirmed: true,
+        position: const Duration(minutes: 40), duration: Duration.zero, buffer: Duration.zero), isFalse);
+    });
     bool early({
       bool started = true,
       bool error = true,

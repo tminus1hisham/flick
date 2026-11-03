@@ -1,6 +1,6 @@
 import 'package:flick/history.dart';
 import 'package:flick/kit/focus.dart';
-import 'package:flick/screens/discover.dart';
+import 'package:flick/screens/settings.dart';
 import 'package:flick/screens/history.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -38,7 +38,7 @@ void main() {
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic;
   });
 
-  Future<void> pump(WidgetTester tester, {bool tv = false, bool discover = false}) async {
+  Future<void> pump(WidgetTester tester, {bool tv = false, bool settingsTab = false}) async {
     device.tv = tv;
     tester.view.physicalSize = tv ? const Size(1920, 1080) : const Size(1080, 1920);
     tester.view.devicePixelRatio = tv ? 2 : 3;
@@ -46,7 +46,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: tv), shortcuts: tv ? tvShortcuts : null,
-      home: discover ? const Scaffold(body: DiscoverScreen()) : HistoryScreen(history)));
+      home: settingsTab ? const Scaffold(body: SettingsScreen()) : HistoryScreen(history)));
     await tester.pumpAndSettle();
   }
 
@@ -108,10 +108,10 @@ void main() {
   });
 
   for (final tv in [false, true]) {
-    testWidgets('Discover opens history and Back returns (${tv ? 'TV' : 'phone'})', (tester) async {
+    testWidgets('Settings opens history and Back returns (${tv ? 'TV' : 'phone'})', (tester) async {
       await saved.load();
     await settings.load();
-      await pump(tester, tv: tv, discover: true);
+      await pump(tester, tv: tv, settingsTab: true);
       await tester.tap(find.byTooltip('Viewing history'));
       await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsOneWidget);
@@ -119,7 +119,7 @@ void main() {
       await tester.tap(find.text('Back'));
       await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsNothing);
-      expect(find.byType(DiscoverScreen), findsOneWidget);
+      expect(find.byType(SettingsScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

@@ -6,7 +6,7 @@ typedef LiveSource = ({String url, Map<String, String> headers});
 
 const liveSports = {
   1: 'Football', 2: 'Basketball', 3: 'Tennis', 4: 'Baseball', 6: 'Cricket',
-  7: 'Motorsport', 8: 'Rugby', 9: 'American football', 10: 'Australian football',
+  7: 'F1/Motorsport', 8: 'Rugby', 9: 'American football', 10: 'Australian football',
   11: 'Hockey', 12: 'Badminton', 13: 'Volleyball', 14: 'Fighting', 15: 'Cycling',
   16: 'Handball', 17: 'Golf', 18: 'Darts', 19: 'Athletics', 90: 'Other',
 };

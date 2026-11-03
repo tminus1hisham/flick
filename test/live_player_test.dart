@@ -119,7 +119,7 @@ void main() {
     expect(switched, 1);
     await tester.tap(find.text('Queue'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byType(TextField));
+    await tester.scrollUntilVisible(find.byType(TextField), 200, scrollable: find.byType(Scrollable).last);
     await tester.enterText(find.byType(TextField), 'Chelsea');
     tester.view.viewInsets = const FakeViewPadding(bottom: 260);
     await tester.pumpAndSettle();

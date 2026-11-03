@@ -6,9 +6,9 @@ This file is the shared source for continuing the work in a new session. Read it
 
 ## Gates (run before calling anything done)
 - `flutter analyze lib test`: no issues after validation gate cleanup. Scope to app/test rather than the nested worktree in `.claude`.
-- `flutter test --concurrency=1`: latest complete run passes all 496 tests, including automatic Live startup, portrait playback, embedded Queue/Server controls and pull-to-refresh. See Automatic Live startup below.
+- `flutter test --concurrency=1`: latest complete run passes all 502 tests, including the Discover redesign, automatic Live startup, portrait playback, embedded Queue/Server controls and pull-to-refresh. The additional isolated Discover saved-write failure/retry test also passes.
 - Kotlin unit tests: `cd android; ./gradlew :app:testDebugUnitTest`: 48 tests pass, including native trailer and startup-sound checks.
-- `flutter build apk --debug`: final Live/portrait debug build passes; APK at `build/app/outputs/flutter-apk/app-debug.apk`.
+- `flutter build apk --debug`: final Discover redesign debug build passes; APK at `build/app/outputs/flutter-apk/app-debug.apk`.
 - Design rules: `python ~/.claude/skills/build-mobile/scripts/gates.py .`: zero stock-control/colour violations and zero suppressions after cleanup. `design/gates.json` identifies the actual token file, `lib/theme.dart`.
 - `PlayerScreen` cannot be pumped in widget tests without native libmpv. Test pure helpers and the independent TvPlayerControls instead.
 
@@ -21,7 +21,7 @@ This file is the shared source for continuing the work in a new session. Read it
 ## Architecture
 | File | Holds |
 |---|---|
-| `lib/live.dart`, `lib/screens/live.dart` | Typed native Live bridge and phone/TV sports/event/channel screens. Four phone destinations and five TV destinations including Sources. |
+| `lib/live.dart`, `lib/screens/live.dart` | Typed native Live bridge and phone/TV sports/event/channel screens. Five phone destinations and six TV destinations including Sources and Settings. |
 | `android/.../Fctv.kt` | Worker-thread FCTV API, bounded protobuf decoding, request headers/session URLs and direct HLS preflight. Owned and disposed by MainActivity. |
 | `lib/addons.dart` | Stremio addon protocol client: manifest / catalog / meta / stream / subtitles over `http`, 15 s timeout, UTF-8 decoding. Bundled addons are manifest snapshots (Cinemeta locked; Public Domain Movies, WatchHub and OpenSubtitles v3 can be switched on and off). User addons and the switches persist in shared_preferences. Every network failure becomes `AddonException(AddonError.unreachable)`, so the client can't tell offline from an addon that is down. `describe()` parses stream text (quality, seeders, size, origin). `magnetFor()` builds a magnet with `tr=` trackers. `openExternal()` calls the native channel. |
 | `lib/state.dart` | Globals: `settings` (`Settings`: `autoplayNext`, persisted audio/subtitle language and Off preferences), `saved`, `downloads`, `addons`. `addons` and `downloads` are not final so tests can swap in a fake. |
@@ -65,6 +65,48 @@ This file is the shared source for continuing the work in a new session. Read it
 - `lib/addons.dart` has one `// ignore: valid_regexps` on the emoji regex. The lint parses it without `unicode: true`; the regex is valid and pinned by tests.
 
 ## Status (2026-11-03)
+
+### Playback priority and movie recovery
+
+Online player sessions and torrent startup now own shared download priority. Resumable HTTP downloads pause with a persisted ownership journal; new HTTP work waits in background_downloader's native holding queue. Outside playback the queue permits two transfers overall and one per host. Native downloads wait independently of their manual pause/network state, with startup/current torrent IDs protected. Manual kept-torrent pauses are now persisted with a backward-compatible `paused` field. Offline file playback releases priority; PiP/pausing retains it. Downloads expose “Waiting for playback” and priority failure/retry feedback. Nonresumable HTTP transfers continue to preserve progress; normal server range/ETag limitations still apply.
+
+Seek buffering temporarily uses 8 seconds, restoring the normal 3 seconds on recovery unless repeated stalls already escalated it. Open/Retry resets that state. Network callbacks coalesce for 500 ms and reopen torrent sockets/reannounce on validated default-network changes or recovery, respecting download restrictions. Premature movie completion before the existing 90% threshold waits one second for confirmed idle, suppresses queue/autoplay and ignores mpv's close-to-zero reset so Retry retains the position; genuine progress and seek/Retry/source/disposal cancel stale checks.
+
+Verification: the full Flutter run passes all 527 tests, the focused player/download/TV run passes 69 tests, and the final seven download-priority tests pass after the manual-pause handoff adjustment. Final app/test analysis is clean and both design gates report zero violations/suppressions. Logs: `build/streaming-full-tests.log`, `build/streaming-focused-final.log`, `build/streaming-priority-final.log`, `build/streaming-analyze-final.log` and `build/streaming-gates-final.log`.
+
+Android verification passes: all 51 unit tests have zero failures/errors, and `:app:assembleDebug` builds successfully. The stable APK is `build/streaming/flick-debug.apk`; its ZIP integrity, manifest, DEX and debug Flutter payload were checked. Log: `build/streaming-android-final.log`. The normal Gradle attempt hit another process's build-logic lock; an isolated project cache then exposed an incomplete generated downloader dependency JAR. Its compile/runtime JARs were rebuilt successfully without dependency changes, and the plugin class was verified before retrying native validation. The successful final run used the isolated cache, offline dependencies, two workers and a bounded 1536 MiB heap. No project Gradle settings or dependency versions were changed.
+
+No phone or emulator was connected (`adb devices -l` was empty); no physical device was controlled or paid data used. Before/after playback/throughput/memory measurements and hardware acceptance remain in `improvements.md` items 4 and 6. Existing unrelated workspace changes, including concurrent Live-loading/settings work, are preserved.
+
+### Settings tab and dedicated Discover Queue action
+
+Discover now has a dedicated Playback queue icon beside Search. The More menu is removed; autoplay previews and Viewing history live in the new Settings tab on phone and the bottom TV rail destination. TV Sources retains index 4 and its existing callbacks; Settings uses index 5 on TV and index 4 on phone. Existing queue sheet/TV route, preference storage, preview suspension and Discover filter/scroll retention are reused. No dependencies or data migration.
+
+Verification: all 18 Discover tests pass before the combined focused run stalls in an existing phone tab-return test at 26 passes. Isolated phone/TV Settings navigation tests both pass, and all seven Settings save-failure/retry and history tests pass, including larger text and TV history traversal. Both design gates pass with zero violations/suppressions and `git diff --check` passes. The full Flutter run was interrupted at 72 passes while other sessions were also running tests. Final analyzer, Kotlin and APK gates were started; completion is pending. Logs: `build/settings-*.log`. No physical device or paid data was used. Backlog item 10 now reflects the new navigation; unrelated unfinished items remain.
+
+### Sport-specific Live loading
+
+Live event/server lookup, stream opening and retry, Queue/Server lookup/switching, playback buffering and pull feedback now use local sport-specific scenes on phone/TV. All 19 categories have distinct visuals, including a custom open-wheel F1 car; unknown IDs use the Other trophy. Pending switches use the destination sport and clear it on failure/cancellation. Compact panel feedback stays beneath the tabs and the list retains its key/focus. One controller per scene uses the new motion token, isolated repaints, reduced-motion still frames and lifecycle/TickerMode stopping. Movie artwork, recovery actions and buffering timing remain. Reduced motion bypasses zero-duration AnimatedSize to avoid a resize assertion. No new dependencies or native bridge changes. See `design/live-loading.md`; `design/RULES.md` records the Live skeleton exception.
+
+Verification: the full 528-test Flutter run, six final loader/render checks and 33 Live/shell regressions pass. Full app/test analysis and final loader analysis are clean; both design gates have zero violations/suppressions. All 51 Android unit tests and the debug APK build pass. Real-font sport overview and phone/TV layouts at 1.0/1.3 text were inspected in `build/live-loading/`. APK: `build/live-loading/app-debug.apk`.
+
+Shared native caches were locked by concurrent builds, so Android validation used an exact application-source/assets snapshot in `build/ll/`, with a 2 GB heap, one worker and in-process, nonincremental Kotlin compilation. Main project build settings were preserved. The final concurrent native fix was refreshed and retested with the APK build JDK; the final native test/assemble pass reused the already verified Flutter assets. Source and artifact checks pass. Logs: `build/live-loading-full-confirmed.log`, `build/live-loading-analysis-complete.log`, `build/live-loading-visual-final.log`, `build/live-loading-visual-analyze.log`, `build/live-loading-native-package-final.log` and `build/live-loading-apk.log`. Relevant backlog reviewed: item 4 retains physical loader/video/accessibility acceptance; unrelated implementation items remain. No physical device was controlled, and concurrent unrelated workspace changes were preserved.
+
+
+### Smaller queue and Discover controls; previews opt in
+
+Live in-player sport filters and Add to queue actions now use compact 32dp pill surfaces with padded 48dp touch targets. Tighter game-card padding and spacing reduce card height. Discover category pills use the same compact visual height while retaining accessible targets and TV focus. Trailer previews default off when no preference is saved; explicit saved On/Off choices are preserved. Pause/Resume continues to control carousel rotation. No native-player, queue identity or persistence-format changes; existing unrelated workspace edits are preserved. Physical phone/TV readability, remote and TalkBack acceptance remains in `improvements.md` item 10.
+
+Verification: all 505 Flutter tests, 49 focused Discover/queue tests, app/test analysis, both design gates and all 48 Android unit tests pass. Debug APK builds at `build/app/outputs/flutter-apk/app-debug.apk`. Logs: `build/compact-controls-{tests,full-tests,analyze,kotlin,apk}.log`. No physical device was controlled or paid data used. Backlog reviewed; only the relevant outstanding device checks were extended.
+
+Live sport 7 now reads `F1/Motorsport` in the shared sport labels used by the Live screen and playback queue on phone/TV. Targeted analysis is clean and all 32 Live/Live queue tests pass. Backlog reviewed; no items completed or new gaps discovered. Full gates, APK rebuild and device checks were not run for this text-only change.
+
+### Discover reference redesign: phone and TV
+
+Implemented the approved reference direction in the existing home screen: Flick branding, Search and an expandable More menu, Home/Movies/Shows filters and Anime/Live shell callbacks, movie/series artwork heroes with gradient/logo/genre badges, labelled Watch Now/My List actions, secondary info/trailer links, swipe navigation, centered slide indicators and unnumbered compact poster rows. Watch Now retains the existing title/source/resume flow. Personal rows remain available across filters; session picks/catalog requests and tab-return scroll/filter state are retained. Trailer controls remain unobstructed, only one native preview mounts, and suspending previews retains hero geometry.
+
+Verification: Flutter analysis reports no issues; design gates report zero violations/suppressions; the full 502-test Flutter run, additional isolated saved-write regression, four layout exports, 48 Kotlin tests and debug APK build pass. The Flutter runner emitted nonfatal VM finalizer diagnostics; no tests failed. Artifacts: `build/discover-test-final.txt` (full Flutter suite), `build/discover-focused-results.txt` (home/history), `test/home_save_failure_test.dart` (isolated native-preference-channel failed-write/rollback/retry check), `build/discover-kotlin-results.txt` (48 Kotlin tests, zero failures), and `build/discover-apk-results.txt` (debug APK success). Final layout exports are `build/discover-controls/phone-1.0.png`, `phone-1.3.png`, `tv-1.0.png`, and `tv-1.3.png`, at 360x640 phone and 960x540 TV logical pixels. These use missing-artwork fixtures with real fonts, not native video or decoded catalog artwork. Existing unrelated Live test edits were preserved. Physical phone/TV preview, TalkBack and remote acceptance remains in backlog item 10; no physical device or paid data was used. See `design/home.md`.
+
 
 ### Portrait Live Queue/Server and return to live edge
 
@@ -355,6 +397,13 @@ Phase 4, phone pass (2026-10-30, Redmi Note 11 Pro 2201116TG, Android 13, 8 GB, 
 - Not tested: Wi-Fi â†’ LTE switch (paid data, needs the user's go-ahead), Jellyfin (no server reachable), a dead source in the player, a low-RAM phone.
 
 ## Next
+- Live sport loaders are implemented; complete the physical phone/TV animation, TalkBack, remote and playback checks in `improvements.md` item 4.
+
+- Complete movie performance/playback-priority device acceptance in `improvements.md` items 4 and 6. Reuse the implementation and regression tests; measure first-frame/stalls/seeks/recovery/throughput/memory before claiming speed gains.
+- Verify Settings and the Discover Queue icon on physical phone/TV, including TalkBack, larger text, remote entry/Back/focus restoration, preview preference after restart and home return. See `improvements.md` item 10.
+- Verify compact Discover categories and Live sport/queue pills on phone/TV at larger text with TalkBack and remote focus, plus default-off previews and saved opt-in after restart; Pause/Resume remains carousel-only. See `improvements.md` item 10.
+- Confirm the `F1/Motorsport` label with the next regular APK/device verification.
+- Discover reference redesign is implemented on phone/TV. Complete only the remaining hardware checks in `improvements.md` item 10, including Settings and the Queue icon, categories/tab return, labelled hero actions, swipe, trailer lifecycle and accessibility; do not rebuild the redesigned home.
 - Verify automatic first-available Live startup and portrait phone video on hardware: failed startup/Retry/manual servers, Back during loading, fullscreen → portrait without restarting, PiP, game/server changes, larger text and TalkBack. Restore app orientation on leaving. See `improvements.md` item 4; automated layout/platform-call tests do not establish native acceptance.
 - Finish physical phone pull-to-refresh/TalkBack/native download acceptance in `improvements.md` item 12; keep the existing remote TV and playback gesture contracts.
 - Light Cut startup is implemented: finish physical phone/TV splash alignment, frame pacing, sound synchronization/quiet-device policy and TalkBack/remote skip acceptance in `improvements.md` item 11. The widget renders use a placeholder home screen; they do not establish hardware/audio acceptance.

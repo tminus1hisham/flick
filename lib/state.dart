@@ -33,7 +33,7 @@ class Settings {
   bool get autoplayNext => _prefs.getBool('autoplayNext') ?? true;
   set autoplayNext(bool on) => _prefs.setBool('autoplayNext', on);
 
-  bool get autoplayPreviews => _prefs.getBool('autoplayPreviews') ?? true;
+  bool get autoplayPreviews => _prefs.getBool('autoplayPreviews') ?? false;
   Future<void> saveAutoplayPreviews(bool on) async {
     if (!await _prefs.setBool('autoplayPreviews', on)) throw StateError('Could not save preview preference');
   }

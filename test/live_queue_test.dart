@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/sidebar.dart';
+import 'package:flick/kit/live_loading.dart';
 import 'package:flick/live.dart';
 import 'package:flick/screens/live_queue.dart';
 import 'package:flick/state.dart';
@@ -44,7 +45,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: tv), shortcuts: tv ? tvShortcuts : null,
-      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.3)), child: child!),
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.3), disableAnimations: true), child: child!),
       home: Scaffold(body: LiveQueuePanel(client: client, event: current, channel: server(current, 1),
         onSwitch: onSwitch ?? (_, _) async => true))));
     await tester.pump();
@@ -91,9 +92,13 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, find.text('Add to queue'));
       expect(liveQueue.items, [third, another]);
+      await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
+      await tester.pumpAndSettle();
       await tap(tester, find.byTooltip('Move up ${another.name}'));
       expect(liveQueue.items, [another, third]);
       if (tv) expect(FocusManager.instance.primaryFocus!.debugLabel, 'Live queue Close');
+      await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
+      await tester.pumpAndSettle();
       await tap(tester, find.byTooltip('Remove ${another.name}'));
       expect(liveQueue.items, [third]);
       expect(tester.takeException(), isNull);
@@ -217,7 +222,8 @@ void main() {
   }
 
   testWidgets('closing a pending switch cancels preparation and ignores late success', (tester) async {
-    liveQueue.add(another);
+    final target = game(7, 'Grand Prix', sport: 7);
+    liveQueue.add(target);
     final client = _Client();
     final pending = Completer<bool>();
     final navigator = GlobalKey<NavigatorState>();
@@ -226,12 +232,16 @@ void main() {
       client: client, event: current, channel: server(current, 1), onSwitch: (_, _) => pending.future))));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Next game'));
-    await tap(tester, find.text('Server 1'));
+    await tester.ensureVisible(find.text('Server 1'));
+    await tester.tap(find.text('Server 1'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Switching live source…'), findsOneWidget);
+    expect(tester.widget<LiveLoading>(find.byType(LiveLoading)).sport, 7);
     await tap(tester, find.byTooltip('Close live queue'));
     expect(client.cancellations, 1);
     pending.complete(true);
     await tester.pumpAndSettle();
-    expect(liveQueue.items, [another]);
+    expect(liveQueue.items, [target]);
     expect(tester.takeException(), isNull);
   });
 }

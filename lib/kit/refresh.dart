@@ -7,10 +7,11 @@ import 'focus.dart';
 
 /// Pull feedback uses the same skeleton as page loading, including reduced motion.
 class FlickRefresh extends StatefulWidget {
-  const FlickRefresh({required this.onRefresh, required this.child, this.scrollable = true, super.key});
+  const FlickRefresh({required this.onRefresh, required this.child, this.scrollable = true, this.feedback, super.key});
   final Future<void> Function() onRefresh;
   final Widget child;
   final bool scrollable;
+  final Widget? feedback;
 
   @override
   State<FlickRefresh> createState() => _FlickRefreshState();
@@ -51,7 +52,7 @@ class _FlickRefreshState extends State<FlickRefresh> {
         if (_status == RefreshIndicatorStatus.drag || _status == RefreshIndicatorStatus.armed ||
             _status == RefreshIndicatorStatus.refresh || _status == RefreshIndicatorStatus.snap)
           Positioned(top: 0, left: FlickTokens.pageGutter, right: FlickTokens.pageGutter,
-            child: IgnorePointer(child: Semantics(liveRegion: true, label: 'Refreshing',
+            child: IgnorePointer(child: widget.feedback ?? Semantics(liveRegion: true, label: 'Refreshing',
               child: const ExcludeSemantics(child: Skeleton(height: 4))))),
       ])),
     ]));

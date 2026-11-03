@@ -21,6 +21,9 @@ const Playback _playback = (title: 'A television download', subtitle: 'S1 E2 · 
 
 class _Downloads extends Downloads {
   final calls = <String>[];
+  bool playbackWaiting = false;
+  @override
+  bool waitingForPlayback(String id) => playbackWaiting;
   @override
   Future<void> pause(Object r) async => calls.add('pause');
   @override
@@ -45,6 +48,24 @@ int _rings(WidgetTester tester) => tester.widgetList<CustomPaint>(find.byType(Cu
   .where((w) => w.foregroundPainter is FocusRing).length;
 
 void main() {
+  testWidgets('automatically paused HTTP download says Waiting for playback and offers manual Pause', (tester) async {
+    final old = downloads;
+    final fake = _Downloads()..playbackWaiting = true;
+    downloads = fake;
+    addTearDown(() { downloads = old; fake.dispose(); });
+    const stream = StreamDownload(title: 'A television download', playback: _playback);
+    final task = DownloadTask(url: 'https://example.test/video', allowPause: true);
+    await _pump(tester, ListView(children: [http.DownloadRow(
+      record: TaskRecord(task, TaskStatus.paused, .5, 100), poster: File('missing'), stream: stream)]));
+    expect(find.text('Waiting for playback'), findsOneWidget);
+    expect(find.byTooltip('Resume download'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    expect(fake.calls, ['pause']);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final status in [TaskStatus.running, TaskStatus.paused, TaskStatus.failed]) {
     testWidgets('TV HTTP $status action activates once with a visible ring', (tester) async {
       final old = downloads;
@@ -101,6 +122,10 @@ void main() {
 
   for (final automatic in [false, true]) {
     testWidgets('TV torrent ${automatic ? 'startup uses episode label' : 'file choices reveal and activate'}', (tester) async {
+      final oldDownloads = downloads;
+      final manager = Downloads();
+      downloads = manager;
+      addTearDown(() { downloads = oldDownloads; manager.dispose(); });
       final root = Directory.systemTemp.createTempSync('flick-tv-test');
       addTearDown(() => root.deleteSync(recursive: true));
       const channel = MethodChannel('flick/torrent');

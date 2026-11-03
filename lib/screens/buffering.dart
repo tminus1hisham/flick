@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 
 import 'package:flick/stall.dart';
 import '../kit/focus.dart';
+import '../kit/live_loading.dart';
 import 'package:flick/theme.dart';
 import 'package:flick/torrent.dart';
 
 /// Playback status with a pass-through surface and an optional source action.
 class BufferingPanel extends StatefulWidget {
   const BufferingPanel({required this.view, required this.onSwitch,
-    required this.title, this.logo, this.poster, this.waiting = false, super.key});
+    required this.title, this.logo, this.poster, this.waiting = false, this.liveSport, super.key});
 
   final BufferView view;
   final VoidCallback onSwitch;
@@ -18,6 +19,7 @@ class BufferingPanel extends StatefulWidget {
   final String? logo, poster;
   /// A new buffering episode can still be inside its 600 ms suppression window.
   final bool waiting;
+  final int? liveSport;
 
   @override
   State<BufferingPanel> createState() => _BufferingPanelState();
@@ -105,6 +107,87 @@ class _BufferingPanelState extends State<BufferingPanel> {
     final enter = reducedMotion ? Duration.zero : FlickTokens.artworkFadeDuration;
     final exit = reducedMotion ? Duration.zero : FlickTokens.stateDuration;
     final stats = view.phase == BufferPhase.offline ? null : view.stats;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: FlickTokens.grid * 6, vertical: FlickTokens.grid * 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          IgnorePointer(
+            child: _PhaseText(view.phase, enter: enter, exit: exit),
+          ),
+          const SizedBox(height: FlickTokens.grid * 4),
+          IgnorePointer(
+            child: widget.liveSport != null ? TickerMode(enabled: visible,
+              child: LiveLoading(sport: widget.liveSport!, label: '')) : ArtworkProgress(
+              title: widget.title,
+              logo: widget.logo,
+              poster: widget.poster,
+              progress: view.progress,
+            ),
+          ),
+          IgnorePointer(
+            child: _FadeContent(
+              enter: enter,
+              exit: exit,
+              child: stats == null
+                  ? const SizedBox.shrink(key: ValueKey('no-stats'))
+                  : Padding(
+                      key: const ValueKey('stats'),
+                      padding: const EdgeInsets.only(top: FlickTokens.railGap),
+                      child: _BufferStats(stats),
+                    ),
+            ),
+          ),
+          IgnorePointer(
+            ignoring: !offered,
+            child: ExcludeSemantics(
+              excluding: !offered,
+              child: ExcludeFocus(
+                excluding: !offered,
+                child: _FadeContent(
+                  enter: enter,
+                  exit: exit,
+                  child: view.offerSwitch
+                      ? Padding(
+                          key: const ValueKey('action'),
+                          padding: const EdgeInsets.only(
+                            top: FlickTokens.grid * 4,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: double.infinity,
+                              minHeight: FlickTokens.minTouchTarget,
+                            ),
+                            child: context.tv
+                                ? FocusFrame.button(
+                                    semanticLabel: 'Try another source', onActivate: widget.onSwitch,
+                                    child: const Padding(padding: EdgeInsets.all(12),
+                                      child: Text('Try another source', style: FlickTv.body)),
+                                  )
+                                : Material(
+                              type: MaterialType.transparency,
+                              child: OutlinedButton(
+                                onPressed: widget.onSwitch,
+                                child: Text(
+                                  'Try another source',
+                                  style: FlickText.metadata.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(key: ValueKey('no-action')),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     final panel = SizedBox(
       width: FlickTokens.grid * 80,
       child: ExcludeSemantics(
@@ -125,90 +208,11 @@ class _BufferingPanelState extends State<BufferingPanel> {
                   ),
                 ),
               ),
-              AnimatedSize(
+              if (reducedMotion) content else AnimatedSize(
                 alignment: Alignment.topCenter,
                 duration: enter,
                 curve: FlickTokens.curveIn,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: FlickTokens.grid * 6, vertical: FlickTokens.grid * 4),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      IgnorePointer(
-                        child: _PhaseText(view.phase, enter: enter, exit: exit),
-                      ),
-                      const SizedBox(height: FlickTokens.grid * 4),
-                      IgnorePointer(
-                        child: ArtworkProgress(
-                          title: widget.title,
-                          logo: widget.logo,
-                          poster: widget.poster,
-                          progress: view.progress,
-                        ),
-                      ),
-                      IgnorePointer(
-                        child: _FadeContent(
-                          enter: enter,
-                          exit: exit,
-                          child: stats == null
-                              ? const SizedBox.shrink(key: ValueKey('no-stats'))
-                              : Padding(
-                                  key: const ValueKey('stats'),
-                                  padding: const EdgeInsets.only(top: FlickTokens.railGap),
-                                  child: _BufferStats(stats),
-                                ),
-                        ),
-                      ),
-                      IgnorePointer(
-                        ignoring: !offered,
-                        child: ExcludeSemantics(
-                          excluding: !offered,
-                          child: ExcludeFocus(
-                            excluding: !offered,
-                            child: _FadeContent(
-                              enter: enter,
-                              exit: exit,
-                              child: view.offerSwitch
-                                  ? Padding(
-                                      key: const ValueKey('action'),
-                                      padding: const EdgeInsets.only(
-                                        top: FlickTokens.grid * 4,
-                                      ),
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          minWidth: double.infinity,
-                                          minHeight: FlickTokens.minTouchTarget,
-                                        ),
-                                        child: context.tv
-                                            ? FocusFrame.button(
-                                                semanticLabel: 'Try another source', onActivate: widget.onSwitch,
-                                                child: const Padding(padding: EdgeInsets.all(12),
-                                                  child: Text('Try another source', style: FlickTv.body)),
-                                              )
-                                            : Material(
-                                          type: MaterialType.transparency,
-                                          child: OutlinedButton(
-                                            onPressed: widget.onSwitch,
-                                            child: Text(
-                                              'Try another source',
-                                              style: FlickText.metadata.copyWith(
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    )
-                                  : const SizedBox.shrink(key: ValueKey('no-action')),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                child: content,
               ),
             ],
           ),

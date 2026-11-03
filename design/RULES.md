@@ -2,6 +2,7 @@
 
 - Colours, type, spacing, radius, motion: Afterglow tokens only (`lib/theme.dart`: `FlickTokens`, `FlickText`, `context.flick`, `monoStyle`). No raw `Color(...)` or `Colors.*` in screens.
 - No stock dialogs, snackbars, pickers or spinners in new screens (`showDialog`, `AlertDialog`, `SnackBar`, `showDatePicker`, `CircularProgressIndicator`). Loading is a skeleton (`Skeleton` in widgets.dart) that mirrors the real layout; feedback is inline.
+- Live exception: use the shared sport-specific `LiveLoading` scene for event/server lookup, opening, switching, buffering and refresh. Keep recovery actions and announcements; reduced motion shows a still scene.
 - Every screen ships loading, empty, error, offline and success states from the state matrix in design/brief.md.
 - Screens fit 360×640 dp unless listed as allowed-to-scroll in design/brief.md.
 - Motion: `FlickTokens.stateDuration` / `artworkFadeDuration` / `sheetDuration`, `curveIn` / `curveOut`; honour `MediaQuery.disableAnimationsOf`. Transitions follow the map in design/spec.md.

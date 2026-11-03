@@ -288,7 +288,7 @@ class _DownloadRowState extends State<DownloadRow> {
         ? subtitle
         : episode;
 
-    final status = switch (d.state) {
+    final status = d.playbackWaiting && active ? 'Waiting for playback' : switch (d.state) {
       DownloadState.queued =>
         waiting ? (downloads.wifiOnly ? 'Waiting for Wi-Fi / unmetered network' : 'Waiting for connection') : 'Queued',
       DownloadState.downloading => waiting

@@ -143,6 +143,8 @@ class TorrentScreen extends StatefulWidget {
 }
 
 class _TorrentScreenState extends State<TorrentScreen> {
+  final _downloadOwner = Object();
+  late final _downloadManager = downloads;
   TorrentEngine? _engine;
   int? _id; // the torrent this screen owns
   int _attempt = 0; // bumped by each start and by dispose; stale continuations clean up after themselves
@@ -173,11 +175,18 @@ class _TorrentScreenState extends State<TorrentScreen> {
     try {
       final engine = _engine = await torrentEngine();
       if (stale()) return;
+      if (!widget.download) {
+        await _downloadManager.beginPlayback(_downloadOwner).catchError((Object e) => debugPrint('playback priority: $e'));
+        if (stale()) return;
+      }
       final dir = await torrentDir();
       // Delete the directory only while no torrent can be using it; once add is invoked the startup
       // sweep owns any leftovers.
       if (stale()) return dir.delete(recursive: true).ignore();
       final id = await engine.add(widget.magnet, dir.path);
+      if (!widget.download && !stale()) {
+        await _downloadManager.beginPlayback(_downloadOwner, torrentId: id).catchError((Object e) => debugPrint('playback priority: $e'));
+      }
       if (stale()) return _forget(engine.release(id));
       _id = id;
       _poll = Timer.periodic(const Duration(seconds: 1), (_) => _refresh());
@@ -271,6 +280,10 @@ class _TorrentScreenState extends State<TorrentScreen> {
         return;
       }
       final url = await engine.stream(id, f.index);
+      final scheme = Uri.tryParse(url)?.scheme;
+      if (scheme != 'http' && scheme != 'https') {
+        await _downloadManager.endPlayback(_downloadOwner).catchError((Object e) => debugPrint('playback priority: $e'));
+      }
       if (!mounted || id != _id) return;
       Object? result;
       try {
@@ -332,6 +345,9 @@ class _TorrentScreenState extends State<TorrentScreen> {
 
   @override
   void dispose() {
+    if (!widget.download) {
+      _downloadManager.endPlayback(_downloadOwner).catchError((Object e) => debugPrint('playback priority: $e'));
+    }
     _attempt++;
     _teardown();
     super.dispose();

@@ -54,6 +54,7 @@ class Entry(val th: TorrentHandle, var dir: String, val hash: String, val magnet
     var pinConfigured = false
     var paused = false
     var networkWaiting = false
+    var playbackWaiting = false
     var downloadNetworkApplied = false
     var downloadError: String? = null
     var keptFile: Int? = null
@@ -115,14 +116,40 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     private var permission: MethodChannel.Result? = null
     private val downloadPrefs by lazy { context.getSharedPreferences("download-controls", Context.MODE_PRIVATE) }
     private val connectivity by lazy { context.getSystemService(ConnectivityManager::class.java) }
+    private var playbackActive = false
+    private var streamingIds = emptySet<Int>()
+    private val networkRecovery = NetworkRecovery()
+    private var networkUpdate: ScheduledFuture<*>? = null
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = networkChanged()
         override fun onLost(network: Network) = networkChanged()
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = networkChanged()
     }
 
-    private fun networkChanged() {
-        if (!ctl.isShutdown) ctl.execute(::updateDownloadNetworks)
+    @Synchronized private fun networkChanged() {
+        if (timer.isShutdown || ctl.isShutdown) return
+        networkUpdate?.cancel(false)
+        // Detach may shut the timer down between the callback and submission.
+        networkUpdate = runCatching { timer.schedule({
+            if (!ctl.isShutdown) ctl.execute {
+                updateDownloadNetworks()
+                val network = connectivity.activeNetwork
+                val online = connectivity.getNetworkCapabilities(network)
+                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+                if (networkRecovery.changed(network?.toString(), online)) {
+                    runCatching {
+                        session?.let { SessionHandle(it.swig()).reopenNetworkSockets() }
+                        for (e in entries.values) synchronized(e) {
+                            if (e.alive && torrentRecoveryAllowed(e.activeFile != null, e.paused,
+                                    e.networkWaiting, e.playbackWaiting, e.done, e.downloadError != null)) {
+                                e.th.forceReannounce()
+                                e.th.forceDHTAnnounce()
+                            }
+                        }
+                    }.onFailure { Log.w("torrent", "network recovery failed", it) }
+                }
+            }
+        }, 500, TimeUnit.MILLISECONDS) }.getOrNull()
     }
 
     private fun updateDownloadNetworks() {
@@ -140,10 +167,13 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     private fun applyDownloadNetwork(e: Entry) {
         if (!e.alive || (e.keptFile == null && e.pinned == null)) return
         val waiting = !downloadAllowed()
-        val changed = waiting != e.networkWaiting
+        val playback = playbackActive && e.activeFile == null &&
+            entries.entries.none { it.value === e && it.key in streamingIds }
+        val changed = waiting != e.networkWaiting || playback != e.playbackWaiting
         e.networkWaiting = waiting
+        e.playbackWaiting = playback
         if (e.activeFile == null && (changed || !e.downloadNetworkApplied)) {
-            if (waiting || e.paused || e.done || e.downloadError != null) e.th.pause() else e.th.resume()
+            if (waiting || playback || e.paused || e.done || e.downloadError != null) e.th.pause() else e.th.resume()
         } else if (changed && e.pinned != null) {
             want(e)
         }
@@ -244,6 +274,12 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     private fun handle(call: MethodCall): Any? {
         val id = call.argument<Int>("id")
         return when (call.method) {
+            "setPlaybackPriority" -> {
+                playbackActive = call.argument<Boolean>("active") == true
+                streamingIds = call.argument<List<Int>>("streamingIds")?.toSet() ?: emptySet()
+                updateDownloadNetworks()
+                null
+            }
             "downloadEnvironment" -> mapOf(
                 "wifiOnly" to downloadPrefs.getBoolean("wifiOnly", false),
                 "allowed" to downloadAllowed(), "free" to context.filesDir.usableSpace,
@@ -361,7 +397,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     private fun keptRecord(id: Int, e: Entry): Map<String, Any> = mapOf(
         "id" to id, "infoHash" to e.hash, "magnet" to e.magnet,
         "file" to e.keptFile!!, "dir" to e.dir, "titleJson" to e.titleJson,
-        "name" to e.keptName, "size" to e.keptSize, "done" to e.done)
+        "name" to e.keptName, "size" to e.keptSize, "done" to e.done, "paused" to e.paused)
 
     private fun persistKept() {
         val records = JSONArray()
@@ -450,6 +486,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
                     e.keptName = r.getString("name")
                     e.keptSize = r.getLong("size")
                     e.done = r.getBoolean("done")
+                    e.paused = r.optBoolean("paused", false)
                     dataFile(e)
                     e.keptConfigured = false
                     configureKept(e)
@@ -518,6 +555,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             },
             "downloaded" to downloaded, "total" to e.keptSize, "done" to complete,
             "waiting" to e.networkWaiting,
+            "playbackWaiting" to (e.playbackWaiting && !e.paused), "paused" to e.paused,
             "path" to if (complete) dataFile(e)?.path else null)
     }
 
@@ -613,7 +651,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     private fun want(e: Entry) {
         val ti = e.th.torrentFile() ?: return
         val fs = ti.files()
-        val selected = listOfNotNull(e.activeFile, e.pinned.takeUnless { e.networkWaiting || e.paused })
+        val selected = listOfNotNull(e.activeFile, e.pinned.takeUnless { e.networkWaiting || e.playbackWaiting || e.paused })
         require(listOfNotNull(e.activeFile, e.pinned).all { validDownloadFile(it, fs.numFiles()) && !fs.padFileAt(it) }) { "invalid download file" }
         if (!e.pinConfigured && e.pinned != null &&
             !checkRemainingSpace(e, fs.fileSize(e.pinned!!) - e.th.fileProgress()[e.pinned!!])) return
@@ -684,6 +722,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             err.isError -> "error"
             e.paused -> "paused"
             e.networkWaiting -> "waiting"
+            e.playbackWaiting -> "playback"
             else -> "downloading"
         }
         return mapOf("bytes" to bytes, "total" to total, "rate" to s.downloadRate(), "peers" to s.numPeers(),
@@ -699,6 +738,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             e.downloadNetworkApplied = false
             applyDownloadNetwork(e)
             if (e.activeFile != null) want(e)
+            if (e.keptFile != null) persistKept()
         }
         tick()
     }
@@ -732,6 +772,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
                         p["error"] != null -> "error"
                         e.paused -> "paused"
                         e.networkWaiting -> "waiting"
+                        e.playbackWaiting -> "playback"
                         else -> "downloading"
                     })
                 } else null

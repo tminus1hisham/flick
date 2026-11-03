@@ -6,6 +6,7 @@ import 'package:flick/addons.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/home.dart';
 import 'package:flick/screens/discover.dart' show BrowseScreen;
+import 'package:flick/screens/movie_queue.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const film = (id: 'tt123', type: 'movie', name: 'Featured film', poster: null, scope: null, releaseInfo: '2026');
+const show = (id: 'tt789', type: 'series', name: 'Featured show', poster: null, scope: null, releaseInfo: '2026');
 const other = (id: 'tt456', type: 'movie', name: 'Another film', poster: null, scope: null, releaseInfo: '2026');
 
 class HomeAddons extends Addons {
@@ -29,15 +31,17 @@ class HomeAddons extends Addons {
   Future<List<MetaPreview>> catalog(Catalog c, {String? search, String? genre, int skip = 0}) async {
     requests.add(c.type);
     if (fail && c.type == 'series') throw StateError('offline');
-    return [film, other, film];
+    return c.type == 'series' ? [show, show] : [film, other, film];
   }
   @override
   Future<Meta> meta(String type, String id) async => (
     id: id, type: type, name: id, poster: null, background: null, logo: null, description: 'A featured story.',
-    scope: null, releaseInfo: null, runtime: null, imdbRating: null, genres: const <String>[],
+    scope: null, releaseInfo: null, runtime: null, imdbRating: null, genres: const <String>['Fantasy', 'Horror', 'Drama', 'Adventure'],
     trailers: [(source: 'P6AaSMfXHbA', youtube: true)], videos: const <Video>[],
   );
 }
+
+Finder counter(String label) => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label);
 
 void main() {
   late HomeAddons fake;
@@ -52,18 +56,29 @@ void main() {
 
   Future<void> pump(WidgetTester tester, Widget child, {bool tv = false, bool reduce = false, double scale = 1.3}) async {
     device.tv = tv;
-    tester.view.physicalSize = tv ? const Size(1280, 720) : const Size(360, 640);
+    tester.view.physicalSize = tv ? const Size(960, 540) : const Size(360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: tv), navigatorObservers: [homeRouteObserver],
-      home: MediaQuery(data: MediaQueryData(size: tv ? const Size(1280, 720) : const Size(360, 640),
-        textScaler: TextScaler.linear(scale), disableAnimations: reduce), child: Scaffold(body: child is FeaturedMovies ? SingleChildScrollView(child: child) : child))));
+      home: MediaQuery(data: MediaQueryData(size: tv ? const Size(960, 540) : const Size(360, 640),
+        textScaler: TextScaler.linear(scale), disableAnimations: reduce), child: Scaffold(body: child is FeaturedTitles ? SingleChildScrollView(child: child) : child))));
     await tester.pumpAndSettle();
   }
 
+  test('previews default off and retain an explicit preference after reload', () async {
+    expect(settings.autoplayPreviews, isFalse);
+    await settings.saveAutoplayPreviews(true);
+    final restored = Settings();
+    await restored.load();
+    expect(restored.autoplayPreviews, isTrue);
+    await restored.saveAutoplayPreviews(false);
+    await settings.load();
+    expect(settings.autoplayPreviews, isFalse);
+  });
+
   testWidgets('home fits small phone and opens the preserved browser', (tester) async {
     await pump(tester, const DiscoverScreen(), reduce: true);
-    expect(find.text('TONIGHT’S PICK'), findsOneWidget);
+    expect(find.text('Flick'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('Browse / Search'));
     await tester.pumpAndSettle();
@@ -78,13 +93,13 @@ void main() {
     await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
     await tester.pumpAndSettle();
     expect(fake.requests.where((type) => type == 'movie').length, 2);
-    expect(find.text('TONIGHT’S PICK'), findsOneWidget);
+    expect(find.text('Flick'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('carousel timing, pause, reduced motion and hidden tab', (tester) async {
-    Widget feature({bool active = true}) => FeaturedMovies(candidates: Future.value([film, other]), active: active,
+    Widget feature({bool active = true}) => FeaturedTitles(candidates: Future.value([film, other]), active: active,
       autoplay: false, onOpen: (_) {}, onRetry: () {});
     await pump(tester, feature());
     final before = tester.widget<Text>(find.byWidgetPredicate((w) => w is Text && (w.data == film.name || w.data == other.name))).data;
@@ -93,12 +108,12 @@ void main() {
     expect(find.text(before!), findsNothing);
     await tester.ensureVisible(find.byTooltip('Pause rotation'));
     await tester.tap(find.byTooltip('Pause rotation')); await tester.pump();
-    final paused = find.text('1 / 2').evaluate().isNotEmpty;
+    final paused = counter('1 / 2').evaluate().isNotEmpty;
     await tester.pump(const Duration(seconds: 30));
-    expect(find.text(paused ? '1 / 2' : '2 / 2'), findsOneWidget);
+    expect(counter(paused ? '1 / 2' : '2 / 2'), findsOneWidget);
     await tester.tap(find.byTooltip('Resume rotation')); await tester.pump();
     await tester.pump(const Duration(seconds: 10)); await tester.pump();
-    expect(find.text(paused ? '2 / 2' : '1 / 2'), findsOneWidget);
+    expect(counter(paused ? '2 / 2' : '1 / 2'), findsOneWidget);
     await pump(tester, feature(active: false));
     await tester.pump(const Duration(seconds: 30));
     expect(tester.takeException(), isNull);
@@ -106,6 +121,7 @@ void main() {
   });
 
   testWidgets('one fake preview stops on hidden tab, route cover and background', (tester) async {
+    await settings.saveAutoplayPreviews(true);
     var created = 0, disposed = 0;
     Widget home(bool active) => DiscoverScreen(active: active, previewBuilder: (_, event) => _FakePreview(
       onMount: () { created++; event('playing'); }, onDispose: () => disposed++));
@@ -128,7 +144,18 @@ void main() {
     expect(find.byType(_FakePreview), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
+    final previewHeight = tester.getSize(find.byType(FeaturedTitles)).height;
     await pump(tester, home(false));
+    expect(find.byType(_FakePreview), findsNothing);
+    expect(tester.getSize(find.byType(FeaturedTitles)).height, previewHeight);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('default home keeps trailers unmounted', (tester) async {
+    var created = 0;
+    await pump(tester, DiscoverScreen(previewBuilder: (_, event) => _FakePreview(
+      onMount: () => created++, onDispose: () {})));
+    expect(created, 0);
     expect(find.byType(_FakePreview), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -163,7 +190,7 @@ void main() {
 
   testWidgets('late featured response after disposal is ignored', (tester) async {
     final pending = Completer<List<MetaPreview>>();
-    await pump(tester, FeaturedMovies(candidates: pending.future, active: true, autoplay: false,
+    await pump(tester, FeaturedTitles(candidates: pending.future, active: true, autoplay: false,
       onOpen: (_) {}, onRetry: () {}));
     await tester.pumpWidget(const SizedBox());
     pending.complete([film]); await tester.pump();
@@ -172,7 +199,7 @@ void main() {
 
   testWidgets('blocked preview falls back and reduced motion never starts a preview', (tester) async {
     late ValueChanged<String> event;
-    Widget feature() => FeaturedMovies(candidates: Future.value([film, other]), active: true, autoplay: true,
+    Widget feature() => FeaturedTitles(candidates: Future.value([film, other]), active: true, autoplay: true,
       onOpen: (_) {}, onRetry: () {}, previewBuilder: (_, callback) {
         event = callback;
         return _FakePreview(onMount: () => callback('playing'), onDispose: () {});
@@ -185,9 +212,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await pump(tester, feature(), reduce: true);
     expect(find.byType(_FakePreview), findsNothing);
-    final before = find.text('1 / 2').evaluate().isNotEmpty;
+    final before = counter('1 / 2').evaluate().isNotEmpty;
     await tester.pump(const Duration(seconds: 30));
-    expect(find.text(before ? '1 / 2' : '2 / 2'), findsOneWidget);
+    expect(counter(before ? '1 / 2' : '2 / 2'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -211,20 +238,25 @@ void main() {
   testWidgets('compact actions keep targets, carousel order, saved state and failures', (tester) async {
     MetaPreview? opened;
     final semantics = tester.ensureSemantics();
-    await pump(tester, FeaturedMovies(candidates: Future.value([film, other]), active: true, autoplay: false,
+    await pump(tester, FeaturedTitles(candidates: Future.value([film, other]), active: true, autoplay: false,
       onOpen: (p) => opened = p, onRetry: () {}), reduce: true);
     for (final label in ['Previous', 'Pause rotation', 'Next', 'More Info', 'My List', 'Watch Trailer']) {
       final target = find.byTooltip(label);
       expect(tester.getSize(target).shortestSide, greaterThanOrEqualTo(48));
       expect(find.bySemanticsLabel(label), findsOneWidget);
-      expect(find.text(label), findsNothing);
+
     }
-    final start = tester.widget<Text>(find.textContaining(' / ')).data;
+    final start = tester.widget<Semantics>(find.byWidgetPredicate((w) => w is Semantics && (w.properties.label?.contains(' / ') ?? false))).properties.label;
+    await tester.ensureVisible(find.byTooltip('Next'));
     await tester.tap(find.byTooltip('Next')); await tester.pump();
-    expect(tester.widget<Text>(find.textContaining(' / ')).data, isNot(start));
+    expect(counter(start!), findsNothing);
     await tester.tap(find.byTooltip('Previous')); await tester.pump();
-    expect(tester.widget<Text>(find.textContaining(' / ')).data, start);
+    expect(counter(start), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Watch Now'));
+    await tester.tap(find.byTooltip('Watch Now')); await tester.pump();
+    final watched = opened;
     await tester.tap(find.byTooltip('More Info')); await tester.pump();
+    expect(opened, watched);
     expect(opened, isNotNull);
     await tester.tap(find.byTooltip('My List')); await tester.pumpAndSettle();
     expect(saved.inMyList(opened!), isTrue);
@@ -242,31 +274,18 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('TV icon labels reveal without shifting controls and retain focus on save', (tester) async {
-    await pump(tester, FeaturedMovies(candidates: Future.value([film, other]), active: true, autoplay: false,
-      onOpen: (_) => Navigator.of(tester.element(find.byType(FeaturedMovies))).push(MaterialPageRoute<void>(
+  testWidgets('TV labelled actions retain focus on save and title return', (tester) async {
+    await pump(tester, FeaturedTitles(candidates: Future.value([film, other]), active: true, autoplay: false,
+      onOpen: (_) => Navigator.of(tester.element(find.byType(FeaturedTitles))).push(MaterialPageRoute<void>(
         builder: (_) => const Scaffold(body: Text('Title details')))), onRetry: () {}), tv: true, reduce: true);
-    final info = find.byTooltip('More Info'), list = find.byTooltip('My List');
-    final origin = tester.getRect(info);
+    final list = find.byTooltip('My List');
     final focus = tester.widget<FocusableActionDetector>(find.descendant(of: list,
       matching: find.byType(FocusableActionDetector))).focusNode!;
     focus.requestFocus(); await tester.pumpAndSettle();
-    expect(find.text('My List'), findsOneWidget);
-    expect(tester.getRect(info), origin);
     await tester.sendKeyEvent(LogicalKeyboardKey.select); await tester.pumpAndSettle();
     expect(focus.hasFocus, isTrue);
     expect(find.text('Remove from My List'), findsOneWidget);
-    expect(tester.getRect(info), origin);
-    focus.unfocus(); await tester.pumpAndSettle();
-    final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(info)); await tester.pumpAndSettle();
-    expect(find.text('More Info'), findsOneWidget);
-    await mouse.moveTo(Offset.zero); await tester.pumpAndSettle();
-    expect(find.text('More Info'), findsNothing);
-    expect(tester.getRect(info), origin);
-    expect(tester.takeException(), isNull);
-    await mouse.removePointer();
+    final info = find.byTooltip('More Info');
     final infoFocus = tester.widget<FocusableActionDetector>(find.descendant(of: info,
       matching: find.byType(FocusableActionDetector))).focusNode!;
     infoFocus.requestFocus(); await tester.pumpAndSettle();
@@ -274,7 +293,74 @@ void main() {
     expect(find.text('Title details'), findsOneWidget);
     await tester.binding.handlePopRoute(); await tester.pumpAndSettle();
     expect(infoFocus.hasFocus, isTrue);
-    expect(find.text('More Info'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('categories filter hero and rows, preserve personal rows and invoke shell callbacks', (tester) async {
+    var anime = 0, live = 0;
+    await saved.toggleMyList(film);
+    await pump(tester, DiscoverScreen(onAnime: () => anime++, onLive: () => live++), reduce: true);
+    await tester.tap(find.byTooltip('Shows')); await tester.pumpAndSettle();
+    expect(tester.widget<FeaturedTitles>(find.byType(FeaturedTitles)).candidates, isNotNull);
+    expect(find.text(show.name), findsWidgets);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -350)); await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((w) => w is HomeRow && w.label == 'My List'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is HomeRow && w.label == 'Popular Movies'), findsNothing);
+    await tester.drag(find.byType(ListView).first, const Offset(0, 1000)); await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Anime')); await tester.tap(find.byTooltip('Anime'));
+    await tester.ensureVisible(find.byTooltip('Live')); await tester.tap(find.byTooltip('Live'));
+    expect(anime, 1); expect(live, 1);
+    await tester.ensureVisible(find.byTooltip('Movies')); await tester.tap(find.byTooltip('Movies')); await tester.pumpAndSettle();
+    expect(find.text(show.name), findsNothing);
+    expect(fake.requests.where((type) => type == 'movie').length, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('queue opens directly beside Search without the More menu', (tester) async {
+    await pump(tester, const DiscoverScreen(), reduce: true);
+    expect(find.byTooltip('More'), findsNothing);
+    expect(find.text('Viewing history'), findsNothing);
+    final search = tester.getRect(find.byTooltip('Browse / Search'));
+    final queue = tester.getRect(find.byTooltip('Playback queue'));
+    expect(queue.left, greaterThan(search.right));
+    expect(queue.top, search.top);
+    await tester.tap(find.byTooltip('Playback queue')); await tester.pumpAndSettle();
+    expect(find.byType(MovieQueueScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('artwork swipe changes slide with long title and capped genres', (tester) async {
+    final long = (id: 'tt999', type: 'movie', name: 'A very long title that wraps over multiple lines on a small phone',
+      poster: null, scope: null, releaseInfo: null);
+    final semantics = tester.ensureSemantics();
+    await pump(tester, FeaturedTitles(candidates: Future.value([long, film]), active: true, autoplay: false,
+      onOpen: (_) {}, onRetry: () {}), reduce: true);
+    expect(find.text('Fantasy'), findsOneWidget);
+    expect(find.text('Adventure'), findsNothing);
+    expect(counter('1 / 2'), findsOneWidget);
+    await tester.flingFrom(tester.getTopLeft(find.byType(FeaturedTitles)) + const Offset(220, 60), const Offset(-200, 0), 800); await tester.pumpAndSettle();
+    expect(counter('2 / 2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    semantics.dispose();
+  });
+
+  testWidgets('featured empty and failed catalogs retain useful feedback and retry', (tester) async {
+    await pump(tester, FeaturedTitles(candidates: Future.value([]), active: true, autoplay: false,
+      onOpen: (_) {}, onRetry: () {}), reduce: true);
+    expect(find.text('No featured titles listed yet.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    var retries = 0;
+    final pending = Completer<List<MetaPreview>>();
+    await pump(tester, FeaturedTitles(candidates: pending.future, active: true, autoplay: false,
+      onOpen: (_) {}, onRetry: () => retries++), reduce: true);
+    pending.completeError(StateError('offline')); await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Retry featured titles')); await tester.pump();
+    expect(retries, 1);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -304,9 +390,9 @@ void main() {
         });
         final boundary = GlobalKey();
         await pump(tester, RepaintBoundary(key: boundary,
-          child: const ColoredBox(color: FlickTokens.background, child: DiscoverScreen())), tv: tv, reduce: true, scale: scale);
-        final heading = tester.renderObject<RenderParagraph>(find.text('Discover'));
-        expect(heading.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 8)), hasLength(1));
+          child: ColoredBox(color: FlickTokens.background, child: DiscoverScreen(onAnime: () {}, onLive: () {}))), tv: tv, reduce: true, scale: scale);
+        final heading = tester.renderObject<RenderParagraph>(find.text('Flick'));
+        expect(heading.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 5)), hasLength(1));
         await tester.runAsync(() async {
           final image = await (boundary.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage();
           try {

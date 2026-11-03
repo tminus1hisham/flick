@@ -85,6 +85,7 @@ class TorrentDownload {
   bool get active => info?.active ?? true;
   TaskStatus get status => info?.error != null ? TaskStatus.failed
       : info?.done == true ? TaskStatus.complete
+      : info?.paused == true ? TaskStatus.paused
       : info == null ? TaskStatus.enqueued : TaskStatus.running;
   double get progress => info?.progress ?? 0;
   int get expectedFileSize => info?.total ?? kept.size;
@@ -132,6 +133,7 @@ class Download {
   int bytes = 0, total, rate = 0, peers = 0;
   String? error;
   bool waiting = false;
+  bool playbackWaiting = false;
 
   Map<String, Object?> toJson() => {
         'hash': hash, 'magnet': magnet, 'file': file, 'poster': poster, 'path': path, 'state': state.name,
@@ -187,6 +189,98 @@ class Downloads extends ChangeNotifier {
   bool _polling = false;
 
   Future<TorrentEngine> get _e async => _engine ??= await torrentEngine();
+  final _playbacks = <Object, int?>{};
+  final _autoPaused = <String>{};
+  final _pauseRequested = <String>{};
+  final _manualPauses = <String>{};
+  bool? _queueActive;
+  (bool, List<int>)? _nativePriority;
+  Future<void> _priorityWork = Future.value();
+  StreamSubscription<TaskRecord>? _recordUpdates;
+  bool _closed = false;
+  String? priorityError;
+
+  bool waitingForPlayback(String id) => _autoPaused.contains(id) ||
+      (_playbacks.isNotEmpty && records.any((r) => r.taskId == id && r.status == TaskStatus.enqueued));
+
+  Future<void> beginPlayback(Object owner, {int? torrentId}) {
+    _playbacks[owner] = torrentId;
+    return _syncPlaybackPriority();
+  }
+
+  Future<void> endPlayback(Object owner) {
+    _playbacks.remove(owner);
+    return _syncPlaybackPriority();
+  }
+
+  Future<void> _serializePriority(Future<void> Function() action) {
+    final work = _priorityWork.then((_) => action());
+    _priorityWork = work.catchError((Object e) {
+      priorityError = 'Could not update playback priority. Refresh Downloads to retry.';
+      if (!_closed) notifyListeners();
+      debugPrint('download priority: $e');
+    });
+    return work;
+  }
+
+  Future<void> _savePlaybackPauses() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (setEquals((prefs.getStringList('playbackPausedDownloads') ?? []).toSet(), _autoPaused)) return;
+    if (!await prefs.setStringList('playbackPausedDownloads', _autoPaused.toList())) {
+      throw StateError('Could not save automatic download pauses');
+    }
+  }
+
+  Future<void> _syncPlaybackPriority() => _serializePriority(() async {
+    if (_closed) return;
+    final active = _playbacks.isNotEmpty;
+    final ids = _playbacks.values.whereType<int>().toList();
+    if (_nativePriority?.$1 != active || !listEquals(_nativePriority?.$2, ids)) {
+      await (await _e).setPlaybackPriority(active, ids);
+      _nativePriority = (active, ids);
+    }
+    if (!_directReady) return;
+    if (_queueActive != active) {
+      final result = await _fd.configure(globalConfig: (Config.holdingQueue, (active ? 0 : 2, 1, null)));
+      if (result.any((r) => r.$2.isNotEmpty)) throw StateError('Download queue configuration failed');
+      _queueActive = active;
+    }
+    for (final r in List<TaskRecord>.of(records)) {
+      final task = r.task;
+      if (task is! DownloadTask || _deleted.contains(r.taskId)) continue;
+      if (r.status == TaskStatus.paused) _pauseRequested.remove(r.taskId);
+      if (_autoPaused.contains(r.taskId)) {
+        if (r.status.isFinalState || (!active && r.status == TaskStatus.running && !_pauseRequested.contains(r.taskId))) {
+          _autoPaused.remove(r.taskId);
+          _pauseRequested.remove(r.taskId);
+          await _savePlaybackPauses();
+        } else if (!active && r.status == TaskStatus.paused) {
+          if (!await _fd.resume(task)) throw StateError('Could not resume ${r.taskId}');
+          _autoPaused.remove(r.taskId);
+          _pauseRequested.remove(r.taskId);
+          await _savePlaybackPauses();
+        }
+      }
+      if (active && r.status == TaskStatus.running && !_pauseRequested.contains(r.taskId) && !_manualPauses.contains(r.taskId)) {
+        // A server without byte ranges must finish rather than lose its partial download.
+        final resumable = await _fd.taskCanResume(task).timeout(const Duration(seconds: 1), onTimeout: () => false);
+        if (!resumable || _playbacks.isEmpty || _deleted.contains(r.taskId)) continue;
+        _autoPaused.add(r.taskId);
+        await _savePlaybackPauses();
+        _pauseRequested.add(r.taskId);
+        if (!await _fd.pause(task)) {
+          _pauseRequested.remove(r.taskId);
+          _autoPaused.remove(r.taskId);
+          await _savePlaybackPauses();
+          throw StateError('Could not pause ${r.taskId}');
+        }
+      }
+    }
+    _autoPaused.removeWhere((id) => !records.any((r) => r.taskId == id));
+    await _savePlaybackPauses();
+    priorityError = null;
+    if (!_closed) notifyListeners();
+  });
   static bool _active(Download d) => d.state == DownloadState.queued || d.state == DownloadState.downloading;
 
   Future<void> load() async {
@@ -323,6 +417,7 @@ class Downloads extends ChangeNotifier {
         persist |= state != d.state || (p != null && (p.total != d.total || (p.path ?? d.path) != d.path));
         d.state = state;
         d.waiting = p?.state == 'waiting';
+        d.playbackWaiting = p?.state == 'playback';
         if (p == null) {
           d.error = 'Download stopped';
           continue;
@@ -406,6 +501,7 @@ class Downloads extends ChangeNotifier {
 
   Future<void> init() async {
     await load();
+    _autoPaused.addAll(_prefs.getStringList('playbackPausedDownloads') ?? []);
     _posters = Directory('${(await getApplicationDocumentsDirectory()).path}/posters');
     await _posters.create(recursive: true);
     _fd.configureNotification(
@@ -418,27 +514,36 @@ class Downloads extends ChangeNotifier {
     await _fd.configure(globalConfig: (Config.runInForeground, true));
     // The worker checks Content-Length against remaining capacity; unknown sizes still report write failures.
     await _fd.configure(globalConfig: (Config.checkAvailableSpace, 1));
+    final playbackActive = _playbacks.isNotEmpty;
+    final queue = await _fd.configure(globalConfig: (Config.holdingQueue, (playbackActive ? 0 : 2, 1, null)));
+    if (queue.any((r) => r.$2.isNotEmpty)) throw StateError('Download queue configuration failed');
+    _queueActive = playbackActive;
     await refreshEnvironment();
     if (environmentError == null && !await _fd.requireWiFi(wifiOnly ? RequireWiFi.forAllTasks : RequireWiFi.forNoTasks)) {
       throw StateError('Could not restore the download network choice');
     }
     // database.updates fires after the record is stored; _fd.updates fires before.
-    _fd.database.updates.listen((r) async {
+    _recordUpdates = _fd.database.updates.listen((r) async {
       if (_deleted.contains(r.taskId)) await _fd.database.deleteRecordWithId(r.taskId);
       await refresh();
     });
     await _fd.start();
     _directReady = true;
     await refresh();
+    await _syncPlaybackPriority();
     await restoreTorrents();
   }
 
   Future<void> refresh() async {
     await refreshNative();
     if (!_directReady) return;
-    records = await _fd.database.allRecords();
-    records.sort((a, b) => b.task.creationTime.compareTo(a.task.creationTime));
-    notifyListeners();
+    await _serializePriority(() async {
+      if (_closed) return;
+      records = await _fd.database.allRecords();
+      records.sort((a, b) => b.task.creationTime.compareTo(a.task.creationTime));
+      if (!_closed) notifyListeners();
+    });
+    await _syncPlaybackPriority().catchError((Object _) {});
   }
 
   Future<void> restoreTorrents() async {
@@ -564,7 +669,7 @@ class Downloads extends ChangeNotifier {
     );
     if (!await _fd.enqueue(task)) throw StateError('Download was not queued');
     await refresh();
-    if (poster != null) await _cachePoster(taskId, poster);
+    if (poster != null) unawaited(_cachePoster(taskId, poster));
   }
 
   Future<void> _cachePoster(String taskId, String poster) async {
@@ -585,15 +690,51 @@ class Downloads extends ChangeNotifier {
 
   Future<void> pause(Object r) async {
     if (r is Download) return pauseNative(r);
-    await _fd.pause((r as TaskRecord).task as DownloadTask);
+    if (r is TorrentDownload) {
+      await (await _e).pause(r.kept.id);
+      return _refreshTorrents();
+    }
+    await _serializePriority(() async {
+      final record = r as TaskRecord;
+      _manualPauses.add(record.taskId);
+      final wasAutomatic = _autoPaused.remove(record.taskId);
+      _pauseRequested.remove(record.taskId);
+      await _savePlaybackPauses();
+      if (!wasAutomatic) {
+        if (!await _fd.pause(record.task as DownloadTask)) throw StateError('Could not pause download');
+      }
+      if (!_closed) notifyListeners();
+    });
   }
   Future<void> resume(Object r) async {
     if (r is Download) return resumeNative(r);
-    await _fd.resume((r as TaskRecord).task as DownloadTask);
+    if (r is TorrentDownload) {
+      await (await _e).resume(r.kept.id);
+      return _refreshTorrents();
+    }
+    await _serializePriority(() async {
+      final record = r as TaskRecord;
+      _manualPauses.remove(record.taskId);
+      if (_playbacks.isNotEmpty && record.status == TaskStatus.paused) {
+        _autoPaused.add(record.taskId);
+        await _savePlaybackPauses();
+      } else {
+        if (!await _fd.resume(record.task as DownloadTask)) throw StateError('Could not resume download');
+        _autoPaused.remove(record.taskId);
+        await _savePlaybackPauses();
+      }
+      if (!_closed) notifyListeners();
+    });
   }
 
   Future<void> retry(TaskRecord r) async {
-    if (!await _fd.enqueue(r.task.copyWith(retries: 5))) throw StateError('Download was not queued');
+    await _serializePriority(() async {
+      _manualPauses.remove(r.taskId);
+      _pauseRequested.remove(r.taskId);
+      _autoPaused.remove(r.taskId);
+      await _savePlaybackPauses();
+      if (!await _fd.enqueue(r.task.copyWith(retries: 5))) throw StateError('Download was not queued');
+    });
     await refresh();
   }
 
@@ -620,13 +761,19 @@ class Downloads extends ChangeNotifier {
     if (record is Download) return deleteNative(record);
     final r = record as TaskRecord;
     _deleted.add(r.taskId);
-    await _fd.cancelTaskWithId(r.taskId);
-    final f = File(await r.task.filePath());
-    if (f.existsSync()) await f.delete();
-    await subtitles.remove(r.taskId);
-    final p = posterOf(r.taskId);
-    if (p.existsSync()) await p.delete();
-    await _fd.database.deleteRecordWithId(r.taskId);
+    await _serializePriority(() async {
+      await _fd.cancelTaskWithId(r.taskId);
+      final f = File(await r.task.filePath());
+      if (f.existsSync()) await f.delete();
+      await subtitles.remove(r.taskId);
+      final p = posterOf(r.taskId);
+      if (p.existsSync()) await p.delete();
+      await _fd.database.deleteRecordWithId(r.taskId);
+      _autoPaused.remove(r.taskId);
+      _pauseRequested.remove(r.taskId);
+      _manualPauses.remove(r.taskId);
+      await _savePlaybackPauses();
+    });
     await refresh();
   }
 
@@ -659,6 +806,8 @@ class Downloads extends ChangeNotifier {
 
   @override
   void dispose() {
+    _closed = true;
+    _recordUpdates?.cancel();
     _torrentPoll?.cancel();
     _poll?.cancel();
     super.dispose();

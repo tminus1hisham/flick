@@ -1,3 +1,5 @@
+import 'dart:async';
+
 /// Counts playback stalls in a sliding window.
 /// ponytail: stall-count heuristic; add bandwidth measurement if it misfires.
 class StallDetector {
@@ -18,8 +20,8 @@ class StallDetector {
   void reset() => _stalls.clear();
 }
 
-/// Addon playback's mpv `cache-pause-wait`: short until playback keeps
-/// stalling, then long, so each stall rebuilds a real buffer. Rises once.
+/// Addon playback's mpv `cache-pause-wait`: brief initially, longer during
+/// seek buffering or after repeated genuine stalls.
 class PauseWait {
   PauseWait({this.initial = 3, this.escalated = 8});
 
@@ -32,7 +34,20 @@ class PauseWait {
   DateTime? _jump, _since;
   bool _seek = false;
 
-  int get seconds => _escalated ? escalated : initial;
+  int get seconds => _escalated || (_seek && _since != null) ? escalated : initial;
+
+  void reset() {
+    _stalls.reset();
+    _genuine.reset();
+    _escalated = _repeated = _seek = false;
+    _position = null;
+    _jump = _since = null;
+  }
+
+  void seek(DateTime t) {
+    _jump = t;
+    if (_since != null) _seek = true;
+  }
 
   /// True once 3 genuine stalls have fallen inside 2 minutes; stays true.
   bool get repeated => _repeated;
@@ -42,11 +57,10 @@ class PauseWait {
     final last = _position;
     _position = p;
     if (last == null || (p - last).abs() <= const Duration(seconds: 5)) return;
-    _jump = t;
-    if (_since != null) _seek = true; // the jump arrived after its buffering began
+    seek(t); // the jump may arrive after its buffering began
   }
 
-  /// Records a buffering change; returns true once, when [seconds] has just risen.
+  /// Records buffering; returns true once when genuine stalls cause permanent escalation.
   bool buffering(bool on, DateTime t) {
     if (on) {
       if (_position == null || _since != null) return false;
@@ -62,6 +76,39 @@ class PauseWait {
     if (_genuine.record(since)) _repeated = true;
     if (_escalated) return false;
     return _escalated = _stalls.record(since);
+  }
+}
+
+/// A demuxer may briefly signal EOF during a seek; confirm idle before failing playback.
+class EarlyEndCheck {
+  Timer? _timer;
+  int _generation = 0;
+  Duration? _position;
+  bool get pending => _position != null;
+
+  void position(Duration value) {
+    if (value > Duration.zero && _position != null && value != _position) cancel();
+  }
+
+  void cancel() {
+    _generation++;
+    _timer?.cancel();
+    _timer = null;
+    _position = null;
+  }
+
+  void schedule(Duration position, {required Future<bool> Function() idle,
+      required void Function() ended, required void Function() recovered}) {
+    cancel();
+    _position = position;
+    final generation = _generation;
+    _timer = Timer(const Duration(seconds: 1), () async {
+      bool stopped;
+      try { stopped = await idle(); } catch (_) { stopped = false; }
+      if (generation != _generation) return;
+      cancel();
+      if (stopped) { ended(); } else { recovered(); }
+    });
   }
 }
 

@@ -10,6 +10,7 @@ import 'screens/anime.dart';
 import 'screens/downloads.dart';
 import 'screens/live.dart';
 import 'screens/sources.dart';
+import 'screens/settings.dart';
 import 'screens/torrent.dart';
 import 'state.dart';
 import 'theme.dart';
@@ -47,7 +48,7 @@ class FlickApp extends StatelessWidget {
       );
 }
 
-/// Discover, Anime, Live and Downloads: bottom bar on phone, [FlickRail] plus Sources on TV.
+/// Bottom navigation on phone; [FlickRail] adds Sources on TV.
 class Shell extends StatefulWidget {
   const Shell({super.key});
 
@@ -61,7 +62,7 @@ class _ShellState extends State<Shell> {
   // TV only. One scope per tab remembers its last focused item; Left at a tab's edge searches the shell.
   final _rail = FocusScopeNode(debugLabel: 'rail');
   final _tabs = List.generate(
-      5, (i) => FocusScopeNode(debugLabel: 'tab $i', directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope));
+      6, (i) => FocusScopeNode(debugLabel: 'tab $i', directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope));
 
   @override
   void initState() {
@@ -114,11 +115,12 @@ class _ShellState extends State<Shell> {
               padding: const EdgeInsets.only(left: FlickTv.railColumn + FlickTv.contentGap),
               child: IndexedStack(index: _tab, children: [
                 for (final (i, tab) in [
-                  DiscoverScreen(active: _tab == 0, onAddSources: () => _select(4)),
+                  DiscoverScreen(active: _tab == 0, onAddSources: () => _select(4), onAnime: () => _select(1), onLive: () => _select(2)),
                   AnimeTab(onAddSources: () => _select(4)),
                   LiveTab(active: _tab == 2),
                   const DownloadsScreen(),
                   const SourcesScreen(),
+                  const SettingsScreen(),
                 ].indexed)
                   // Only the visible tab's posters fly: a title in two tabs' grids would be two Heroes with one tag.
                   FocusScope(node: _tabs[i], child: HeroMode(enabled: i == _tab, child: tab)),
@@ -136,8 +138,9 @@ class _ShellState extends State<Shell> {
                   (icon: animeIcon, label: 'Anime'),
                   (icon: Icons.live_tv_outlined, label: 'Live'),
                   (icon: Icons.download_outlined, label: 'Downloads'),
+                  (icon: Icons.extension_outlined, label: 'Sources'),
                 ],
-                bottom: (icon: Icons.settings_outlined, label: 'Sources'),
+                bottom: (icon: Icons.settings_outlined, label: 'Settings'),
                 selected: _tab,
                 onSelect: _select,
                 onRight: _enter,
@@ -150,7 +153,7 @@ class _ShellState extends State<Shell> {
   Widget _phone() => Scaffold(
         // Discover and Anime draw their own headers.
         appBar: _tab == 3 ? _downloadsBar() : null,
-        body: IndexedStack(index: _tab, children: [DiscoverScreen(active: _tab == 0), const AnimeTab(), LiveTab(active: _tab == 2), const DownloadsScreen()]),
+        body: IndexedStack(index: _tab, children: [DiscoverScreen(active: _tab == 0, onAnime: () => _select(1), onLive: () => _select(2)), const AnimeTab(), LiveTab(active: _tab == 2), const DownloadsScreen(), const SettingsScreen()]),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: (i) => setState(() => _tab = i),
@@ -163,6 +166,8 @@ class _ShellState extends State<Shell> {
                 icon: Icon(Icons.live_tv_outlined), selectedIcon: Icon(Icons.live_tv), label: 'Live'),
             NavigationDestination(
                 icon: Icon(Icons.download_outlined), selectedIcon: Icon(Icons.download), label: 'Downloads'),
+            NavigationDestination(
+                icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
           ],
         ),
       );

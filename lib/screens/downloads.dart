@@ -163,8 +163,9 @@ class _DownloadRowState extends State<DownloadRow> {
     final cs = Theme.of(context).colorScheme;
     final fc = context.flick;
     final done = status == TaskStatus.complete;
-    final running = status == TaskStatus.running || status == TaskStatus.enqueued;
-    final paused = status == TaskStatus.paused;
+    final playbackWaiting = torrent?.info?.playbackWaiting == true || downloads.waitingForPlayback(_taskId);
+    final running = status == TaskStatus.running || status == TaskStatus.enqueued || playbackWaiting;
+    final paused = status == TaskStatus.paused && !playbackWaiting;
 
     final (String label, IconData icon, Color color) = switch (status) {
       TaskStatus.running => ('Downloading', Icons.arrow_downward, cs.primary),
@@ -223,7 +224,7 @@ class _DownloadRowState extends State<DownloadRow> {
                     Icon(icon, size: 16, color: color),
                     const SizedBox(width: 4),
                     Flexible(
-                      child: Text(waiting ? (downloads.wifiOnly ? 'Waiting for Wi-Fi / unmetered network' : 'Waiting for connection')
+                      child: Text(playbackWaiting ? 'Waiting for playback' : waiting ? (downloads.wifiOnly ? 'Waiting for Wi-Fi / unmetered network' : 'Waiting for connection')
                         : label, style: t.labelMedium?.copyWith(color: color), overflow: TextOverflow.ellipsis),
                     ),
                   ]),
@@ -248,20 +249,26 @@ class _DownloadRowState extends State<DownloadRow> {
               ),
             ),
           ),
-          if (running && r != null && r.task.allowPause)
+          if (running && (torrent != null || r!.task.allowPause))
             TvControl(child: IconButton(
               tooltip: 'Pause download',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: const Icon(Icons.pause),
-              onPressed: () => downloads.pause(r),
+              onPressed: () async {
+                try { await downloads.pause(torrent ?? r!); }
+                catch (_) { if (mounted) setState(() => _error = 'Could not pause this download. Try again.'); }
+              },
             )),
           // Tasks keep their own request headers, so they resume as they were queued.
-          if (paused && r != null)
+          if (paused)
             TvControl(child: IconButton(
               tooltip: 'Resume download',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: const Icon(Icons.play_arrow),
-              onPressed: () => downloads.resume(r),
+              onPressed: () async {
+                try { await downloads.resume(torrent ?? r!); }
+                catch (_) { if (mounted) setState(() => _error = 'Could not resume this download. Try again.'); }
+              },
             )),
           if (status == TaskStatus.failed)
             TvControl(child: IconButton(

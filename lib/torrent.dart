@@ -66,10 +66,12 @@ class KeptTorrent {
 class TorrentProgress {
   const TorrentProgress({
     required this.downloaded, required this.total, required this.done, this.path, this.error, this.waiting = false,
+    this.playbackWaiting = false, this.paused = false,
   });
   final int downloaded, total;
   final bool done;
   final bool waiting;
+  final bool playbackWaiting, paused;
   final String? path, error;
 
   double get progress => total > 0 ? (downloaded / total).clamp(0.0, 1.0).toDouble() : 0;
@@ -89,6 +91,8 @@ class TorrentProgress {
       path: done ? path : null,
       error: error,
       waiting: m['waiting'] == true,
+      playbackWaiting: m['playbackWaiting'] == true,
+      paused: m['paused'] == true,
     );
   }
 }
@@ -105,6 +109,9 @@ class TorrentEngine {
       (await _ch.invokeMapMethod<String, Object?>('downloadEnvironment'))!;
 
   Future<void> setDownloadWifiOnly(bool on) => _ch.invokeMethod('setDownloadWifiOnly', {'on': on});
+
+  Future<void> setPlaybackPriority(bool active, List<int> streamingIds) =>
+      _ch.invokeMethod('setPlaybackPriority', {'active': active, 'streamingIds': streamingIds});
 
   /// Null once the torrent has been removed.
   Future<TorrentStatus?> status(int id) async {
@@ -214,7 +221,7 @@ Future<bool> networkOnline() async {
   }
 }
 
-/// state is downloading | paused | done | error.
+/// state is downloading | waiting | playback | paused | done | error.
 typedef NativeTorrentProgress = ({int bytes, int total, int rate, int peers, String state, String? error, String? path});
 
 /// The lowercase v1 info-hash in [magnet], or null.

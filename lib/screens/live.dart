@@ -3,10 +3,10 @@ import 'package:flutter/services.dart';
 
 import '../kit/focus.dart';
 import '../kit/refresh.dart';
+import '../kit/live_loading.dart';
 import '../live.dart';
 import '../playback.dart';
 import '../theme.dart';
-import '../widgets.dart';
 import 'discover.dart';
 
 typedef LivePlayerLauncher = Future<void> Function(BuildContext context, String title,
@@ -123,15 +123,16 @@ class _LiveTabState extends State<LiveTab> {
       ),
       const SizedBox(height: 12),
     ]);
-    return Material(color: FlickTokens.background, child: SafeArea(bottom: false,
+    return TickerMode(enabled: widget.active, child: Material(color: FlickTokens.background, child: SafeArea(bottom: false,
       child: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
         child: Padding(padding: EdgeInsets.fromLTRB(
           context.tv ? FlickTv.gridPad : FlickTokens.pageGutter, context.tv ? FlickTv.insetV : 8,
           context.tv ? FlickTv.gridPad : FlickTokens.pageGutter, 0),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             header,
-            Expanded(child: FlickRefresh(onRefresh: _load, child: _busy ? ListView(children: [for (var i = 0; i < 5; i++)
-              const Padding(padding: EdgeInsets.only(bottom: 12), child: Skeleton(width: double.infinity, height: 76))])
+            Expanded(child: FlickRefresh(onRefresh: _load,
+              feedback: _busy ? const SizedBox.shrink() : LiveLoading(sport: _sport, label: 'Refreshing events…', compact: true),
+              child: _busy ? ListView(children: [LiveLoading(sport: _sport, label: 'Loading events…')])
               : _error != null ? _LiveNotice(_error!, retry: _load)
               : _events.isEmpty ? _LiveNotice('No events for ${liveSports[_sport]}.', retry: _load)
               : events.isEmpty ? _LiveNotice('No games match your search.', retry: _clearSearch, actionLabel: 'Clear search')
@@ -147,7 +148,7 @@ class _LiveTabState extends State<LiveTab> {
           ]),
         ),
       ),
-    ));
+    )));
   }
 }
 
@@ -241,10 +242,11 @@ class _ChannelsState extends State<_Channels> {
     appBar: AppBar(title: Text(widget.event.name)),
     body: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
       child: FlickRefresh(onRefresh: () async { if (!_busy && _resolving == null) await _load(autoplay: false); },
+        feedback: _busy || _resolving != null ? const SizedBox.shrink()
+          : LiveLoading(sport: widget.event.sport, label: 'Refreshing servers…', compact: true),
         scrollable: !_busy && _resolving == null,
-        child: _busy || _resolving != null ? Semantics(liveRegion: true,
-          label: _busy ? 'Loading servers…' : 'Opening live stream…',
-          child: const Padding(padding: EdgeInsets.all(24), child: Skeleton(width: double.infinity, height: 76)))
+        child: _busy || _resolving != null ? LiveLoading(sport: widget.event.sport,
+          label: _busy ? 'Loading servers…' : 'Opening live stream…')
         : _error != null ? _LiveNotice(_error!, retry: _load)
         : _channels.isEmpty ? _LiveNotice('No channels are available for this event yet.', retry: _load)
         : ListView(padding: EdgeInsets.all(context.tv ? FlickTv.insetV : FlickTokens.pageGutter), children: [

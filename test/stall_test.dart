@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flick/stall.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,6 +37,38 @@ void main() {
       w.buffering(true, at(from));
       return w.buffering(false, at(from + secs));
     }
+
+    test('explicit seeks raise the wait only while buffering and reset after recovery', () {
+      final w = PauseWait()..position(s(10), at(0));
+      w.seek(at(1));
+      expect(w.seconds, 3); // cached seeks do not wait
+      w.buffering(true, at(1));
+      expect(w.seconds, 8);
+      w.buffering(false, at(5));
+      expect(w.seconds, 3);
+      expect(w.repeated, isFalse);
+      w.seek(at(6));
+      w.reset();
+      w.buffering(true, at(6));
+      expect(w.seconds, 3);
+    });
+
+    test('late position jumps raise an existing wait and permanent escalation survives a seek', () {
+      final w = PauseWait()..position(s(10), at(0));
+      w.buffering(true, at(1));
+      w.position(s(600), at(1, 200));
+      expect(w.seconds, 8);
+      w.buffering(false, at(5));
+      expect(w.seconds, 3);
+      stall(w, 20, 3);
+      stall(w, 40, 3);
+      w.seek(at(45));
+      w.buffering(true, at(45));
+      w.buffering(false, at(50));
+      expect(w.seconds, 8);
+      w.reset();
+      expect(w.seconds, 3);
+    });
 
     test('two genuine stalls inside 60 s escalate once', () {
       final w = PauseWait()..position(s(10), at(0));
@@ -99,6 +133,58 @@ void main() {
       stall(w, 100, 3); // escalated already; still counted
       expect(w.repeated, isTrue);
       expect(w.seconds, 8);
+    });
+  });
+
+  group('EarlyEndCheck', () {
+    testWidgets('confirms idle only after one second', (tester) async {
+      final check = EarlyEndCheck();
+      addTearDown(check.cancel);
+      var ends = 0, checks = 0;
+      check.schedule(const Duration(minutes: 40), idle: () async { checks++; return true; },
+        ended: () => ends++, recovered: () => fail('unexpected recovery'));
+      await tester.pump(const Duration(milliseconds: 999));
+      expect(checks, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(ends, 1);
+      expect(check.pending, isFalse);
+    });
+
+    testWidgets('position progress, seeking/retry/disposal cancellation and late replies cannot end a new session', (tester) async {
+      final check = EarlyEndCheck();
+      addTearDown(check.cancel);
+      var ends = 0;
+      void schedule(Future<bool> Function() idle) => check.schedule(const Duration(minutes: 40),
+        idle: idle, ended: () => ends++, recovered: () {});
+      schedule(() async => true);
+      check.position(Duration.zero); // mpv close reset is not progress
+      expect(check.pending, isTrue);
+      check.position(const Duration(minutes: 40, seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(ends, 0);
+      final idle = Completer<bool>();
+      schedule(() => idle.future);
+      await tester.pump(const Duration(seconds: 1));
+      check.cancel();
+      idle.complete(true);
+      await tester.pump();
+      expect(ends, 0);
+      schedule(() async => true);
+      check.cancel();
+      await tester.pump(const Duration(seconds: 1));
+      expect(ends, 0);
+    });
+
+    testWidgets('a transient EOF or unavailable idle query recovers', (tester) async {
+      final check = EarlyEndCheck();
+      addTearDown(check.cancel);
+      var recoveries = 0;
+      for (final idle in <Future<bool> Function()>[() async => false, () async => throw StateError('disposed')]) {
+        check.schedule(const Duration(minutes: 40), idle: idle,
+          ended: () => fail('unexpected end'), recovered: () => recoveries++);
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(recoveries, 2);
     });
   });
 

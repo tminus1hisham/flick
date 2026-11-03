@@ -60,7 +60,7 @@ class _DownloadControlsState extends State<DownloadControls> with WidgetsBinding
   Widget build(BuildContext context) => ListenableBuilder(listenable: downloads, builder: (context, _) {
     final text = context.tv ? FlickTv.meta : FlickText.metadata;
     final label = 'Wi-Fi only: ${downloads.wifiOnly ? 'On' : 'Off'}';
-    final error = _error ?? downloads.environmentError;
+    final error = _error ?? downloads.environmentError ?? downloads.priorityError;
     final child = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       child: Text(label, style: context.tv ? FlickTv.body : FlickText.body),
@@ -84,6 +84,9 @@ class _DownloadControlsState extends State<DownloadControls> with WidgetsBinding
         if (error != null) ...[
           Semantics(liveRegion: true, child: Text(error, style: text.copyWith(color: context.flick.danger))),
           TvControl(child: TextButton(onPressed: downloads.refreshEnvironment, child: const Text('Refresh download storage'))),
+          if (downloads.priorityError != null)
+            TvControl(child: TextButton(onPressed: () => downloads.refresh().catchError((Object _) {}),
+              child: const Text('Retry playback priority'))),
         ],
       ]),
     );

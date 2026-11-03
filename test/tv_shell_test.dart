@@ -6,6 +6,8 @@ import 'package:flick/main.dart';
 import 'package:flick/screens/anime.dart';
 import 'package:flick/screens/discover.dart';
 import 'package:flick/screens/sources.dart';
+import 'package:flick/screens/settings.dart';
+import 'package:flick/screens/history.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -57,6 +59,9 @@ void main() {
   });
 
   Future<void> pumpApp(WidgetTester tester, {bool tv = true}) async {
+    const live = MethodChannel('flick/live');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(live, (call) async => call.method == 'events' ? [] : null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(live, null));
     SharedPreferences.setMockInitialValues({});
     addons = _Addons();
     downloads = _Downloads();
@@ -134,7 +139,7 @@ void main() {
       expect(railFocus(), tab);
       expect(tester.getSize(find.byKey(const ValueKey('rail-panel'))).width, FlickTv.railExpanded);
       expect(tester.getTopLeft(find.byKey(const ValueKey('rail-panel'))).dx, 0);
-      for (final label in ['Discover', 'Anime', 'Live', 'Downloads', 'Sources']) {
+      for (final label in ['Discover', 'Anime', 'Live', 'Downloads', 'Sources', 'Settings']) {
         expect(labelOpacity(tester, label), 1, reason: label);
       }
       expect(tester.getTopLeft(find.byType(screen)).dx, FlickTv.railColumn + FlickTv.contentGap,
@@ -224,11 +229,81 @@ void main() {
     await pumpApp(tester, tv: false);
     expect(find.byType(FlickRail), findsNothing);
     expect(find.byType(NavigationBar), findsOneWidget);
-    for (final tab in ['Discover', 'Anime', 'Live', 'Downloads']) {
+    for (final tab in ['Discover', 'Anime', 'Live', 'Downloads', 'Settings']) {
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)), findsOneWidget);
     }
     expect(find.byType(SourcesScreen), findsNothing);
   });
+
+  for (final tv in [false, true]) {
+    testWidgets('${tv ? 'TV' : 'phone'} Settings saves previews and opens history', (tester) async {
+      await pumpApp(tester, tv: tv);
+      if (tv) {
+        await systemBack(tester);
+        for (var i = 0; i < 5; i++) {
+          await key(tester, LogicalKeyboardKey.arrowDown);
+        }
+        expect(railFocus(), 'Settings');
+        await key(tester, LogicalKeyboardKey.select);
+      } else {
+        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Settings')));
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byType(DiscoverScreen), findsNothing);
+      if (tv) {
+        expect(FocusScope.of(tester.element(find.byType(SettingsScreen))).hasFocus, isTrue);
+        await key(tester, LogicalKeyboardKey.select);
+      } else {
+        await tester.tap(find.byTooltip('Autoplay previews: Off'));
+        await tester.pumpAndSettle();
+      }
+      expect(settings.autoplayPreviews, isTrue);
+      final restored = Settings();
+      await restored.load();
+      expect(restored.autoplayPreviews, isTrue);
+      await tester.tap(find.byTooltip('Viewing history')); await tester.pumpAndSettle();
+      expect(find.byType(HistoryScreen), findsOneWidget);
+      await tester.tap(find.text('Back')); await tester.pumpAndSettle();
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      if (tv) {
+        await systemBack(tester);
+        expect(railFocus(), 'Settings');
+        tester.widget<FlickRail>(find.byType(FlickRail)).onSelect(0);
+      } else {
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).onDestinationSelected!(0);
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(DiscoverScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('${tv ? 'TV' : 'phone'} Discover category tabs preserve filter and scroll on return', (tester) async {
+      await pumpApp(tester, tv: tv);
+      await tester.tap(find.byTooltip('Movies')); await tester.pumpAndSettle();
+      final home = tester.widget<DiscoverScreen>(find.byType(DiscoverScreen));
+      final list = find.descendant(of: find.byType(DiscoverScreen), matching: find.byType(ListView)).first;
+      final controller = tester.widget<ListView>(list).controller!;
+      controller.jumpTo(80); await tester.pumpAndSettle();
+      final offset = controller.offset;
+      for (final (callback, tab) in [(home.onAnime!, 1), (home.onLive!, 2)]) {
+        callback(); await tester.pumpAndSettle();
+        expect(shownTab(tester), tab);
+        if (tv) {
+          tester.widget<FlickRail>(find.byType(FlickRail)).onSelect(0);
+        } else {
+          tester.widget<NavigationBar>(find.byType(NavigationBar)).onDestinationSelected!(0);
+        }
+        await tester.pumpAndSettle();
+        expect(controller.offset, offset);
+        expect(tester.widget<Semantics>(find.ancestor(of: find.byTooltip('Movies'), matching: find.byType(Semantics)).first)
+          .properties.selected, isTrue);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('i: entering the rail paints the ring on the selected item (Left, then Back)', (tester) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);

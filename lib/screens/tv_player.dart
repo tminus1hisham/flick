@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../kit/focus.dart';
+import '../kit/live_loading.dart';
 import '../player_keys.dart';
 import '../stall.dart';
 import '../theme.dart';
@@ -17,11 +18,12 @@ class TvPlayerControls extends StatefulWidget {
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
     required this.muted, required this.onVolume, this.onSpeed,
     required this.onTracks, required this.onCloseTracks, required this.onRetry,
-    this.logo, this.poster, this.waiting = false, this.live = false, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
+    this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
   final String? subtitle, error, logo, poster;
   final bool waiting;
   final bool live;
+  final int? liveSport;
   final bool modal;
   final LiveSeekRange? liveRange;
   final Duration position, duration, buffer;
@@ -289,8 +291,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                   if (widget.subtitle != null) Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickTv.body),
                 ]))),
               Positioned.fill(child: FocusScope(node: _waiting, canRequestFocus: widget.buffering.offerSwitch,
-                child: BufferingPanel(view: widget.buffering, title: widget.title, logo: widget.logo, poster: widget.poster,
-                  waiting: widget.waiting, onSwitch: widget.onExit))),
+                  child: TickerMode(enabled: !widget.panel, child: BufferingPanel(view: widget.buffering, title: widget.title, logo: widget.logo, poster: widget.poster, liveSport: widget.liveSport,
+                    waiting: widget.waiting, onSwitch: widget.onExit)))),
               if (widget.upNext != null) Positioned(right: FlickTv.insetH + FlickTv.gridPad,
                 bottom: FlickTv.insetV + 112,
                 child: FocusScope(node: _card, child: widget.upNext!)),
@@ -305,6 +307,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
               padding: const EdgeInsets.all(FlickTv.insetH),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.report_outlined, color: context.flick.danger),
+                if (widget.live && widget.retrying)
+                  LiveLoading(sport: widget.liveSport ?? 90, label: 'Opening live stream…', compact: true),
                 const SizedBox(height: 16), Text("Couldn't play this video", style: FlickTv.railHeading),
                 const SizedBox(height: 8), Text("The source didn't respond or the file can't be played.", style: FlickTv.body),
                 const SizedBox(height: 24), Wrap(spacing: 16, runSpacing: 16, children: [
