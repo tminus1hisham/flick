@@ -66,6 +66,12 @@ This file is the shared source for continuing the work in a new session. Read it
 
 ## Status (2026-11-03)
 
+### Windows and iOS port: Phase 1 groundwork (branch `cross-platform`, worktree `../stremio-xplat`, unmerged)
+
+Plan: `~/.claude/plans/i-want-you-to-joyful-pretzel.md` (user decisions: torrents phased in later, iOS via cloud macOS build + Sideloadly, Windows uses the TV shell with mouse, new packages allowed: `window_manager`, `webview_windows`, `webview_flutter`; `crypto` to be promoted for the Live port). `windows/` and `ios/` scaffolds added. `Device.android` / `Device.torrents` (from `defaultTargetPlatform`, so tests flip them with `debugDefaultTargetPlatformOverride`) gate native-only paths: Title hides torrent rows with an "N torrent streams need the Android app" count, Up Next and the movie queue skip them (`playable` in playback.dart), Downloads init no longer awaits native torrent priority/restore/environment calls (a missing channel crashed startup), Wi-Fi-only/storage and App updates are hidden off Android. Windows sets `device.tv` and opens external links through `rundll32 url.dll,FileProtocolHandler` (argument list, http/https only).
+
+Verification: analyze clean, design gates zero, all 550 Flutter tests pass (`build/xplat-phase1a-tests.log`); the three new regressions fail with their fixes set aside. Not built for Windows yet: this laptop's VS 2019 Build Tools lack the "Desktop development with C++" workload (user installing). Android APK/Kotlin gates not rerun (no Android code changed).
+
 ### Distinct addon timeout and failure messages
 
 The shared addon client preserves timeouts separately from transport, HTTP and invalid-response failures. `friendlyError` provides actionable addon messages; Browse first-page/pagination/partial-search failures, phone/TV title metadata and per-source stream notices use them. Source setup retains link/duplicate-specific validation with a distinct timeout message. Browse/title no longer label one failed request as device offline or use its Wi-Fi-off icon. Existing link/query/results, source isolation and Retry/focus behavior remain. No dependencies, connectivity monitor, request policy or native source changes.
@@ -425,6 +431,7 @@ Phase 4, phone pass (2026-10-30, Redmi Note 11 Pro 2201116TG, Android 13, 8 GB, 
 - Not tested: Wi-Fi â†’ LTE switch (paid data, needs the user's go-ahead), Jellyfin (no server reachable), a dead source in the player, a low-RAM phone.
 
 ## Next
+- Windows/iOS port (`cross-platform`): once the VS C++ workload is installed, `flutter build windows` and run it; then Phase 1 items 4–8 (mouse/keyboard on the TV shell via build-mobile, `window_manager`, Dart Live port, Miruro/trailer WebViews), then Phase 2 iOS CI. Live, Miruro fallback and trailer previews still call Android channels and fail on Windows/iOS until ported.
 - Next implementation item: stream quality filters (`improvements.md` item 15). Addon timeout/failure messages are implemented; physical phone/TV checks remain under device item 7. Likes/queue ownership and reliable like saving are implemented; finish only their physical phone/TV checks under device items 4 and 10.
 - Include the Sources controls embedded in Settings in physical phone/TV add/remove/Undo/update/error and TalkBack/remote checks; reuse backlog item 7.
 - Live sport loaders are implemented; complete the physical phone/TV animation, TalkBack, remote and playback checks in `improvements.md` item 4.
