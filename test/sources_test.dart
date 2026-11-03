@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flick/addons.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/sources.dart';
+import 'package:flick/screens/settings.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Addon implements Addon {
   @override
@@ -71,7 +73,11 @@ class _Addons extends Addons {
 
 late _Addons _fake;
 
-Future<void> _pump(WidgetTester tester, {double textScale = 1, bool tv = false}) async {
+Future<void> _pump(WidgetTester tester, {double textScale = 1, bool tv = false, bool settingsTab = false}) async {
+  if (settingsTab) {
+    SharedPreferences.setMockInitialValues({});
+    await settings.load();
+  }
   device.tv = tv;
   addTearDown(() => device.tv = false);
   tester.view.devicePixelRatio = 1;
@@ -84,7 +90,7 @@ Future<void> _pump(WidgetTester tester, {double textScale = 1, bool tv = false})
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
       child: child!,
     ),
-    home: const SourcesScreen(),
+    home: settingsTab ? const SettingsScreen() : const SourcesScreen(),
   ));
 }
 
@@ -107,6 +113,41 @@ void main() {
     ]);
     addons = _fake;
   });
+
+  for (final tv in [false, true]) {
+    testWidgets('Settings includes source management and app updates (${tv ? 'TV' : 'phone'})', (tester) async {
+      await _pump(tester, tv: tv, textScale: 1.3, settingsTab: true);
+      await tester.pumpAndSettle();
+      Future<void> reveal(Finder target) async {
+        await tester.scrollUntilVisible(target, 200, scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.byTooltip('Autoplay previews: Off'), findsOneWidget);
+      expect(find.byTooltip('Viewing history'), findsOneWidget);
+      final previews = tester.getRect(find.byTooltip('Autoplay previews: Off'));
+      final history = tester.getRect(find.byTooltip('Viewing history'));
+      expect(previews.center.dy, history.center.dy);
+      expect(previews.right, lessThan(history.left));
+      expect(previews.height, greaterThanOrEqualTo(48));
+      expect(history.height, greaterThanOrEqualTo(48));
+      await reveal(find.text('WatchHub'));
+      await tester.tap(find.text('WatchHub')); await tester.pumpAndSettle();
+      expect(_fake.calls, ['setEnabled watchhub false']);
+      final remove = tv ? find.text('Northstar') : find.byTooltip('Remove Northstar');
+      await reveal(remove); await tester.tap(remove); await tester.pumpAndSettle();
+      expect(find.text('Northstar removed'), findsOneWidget);
+      await tester.tap(find.text('Undo')); await tester.pumpAndSettle();
+      expect(_fake.calls.last, 'restore northstar');
+      await reveal(find.byType(TextField));
+      await _submit(tester, 'nope'); await tester.pumpAndSettle();
+      expect(find.text("That isn't a Stremio addon link"), findsOneWidget);
+      await reveal(find.text('Check for updates'));
+      expect(find.text('App updates'), findsOneWidget);
+      expect(find.text('Check for updates').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('TV remote reveals rows and keeps focus through Remove and Undo at larger text', (tester) async {
     await _pump(tester, tv: true, textScale: 1.3);

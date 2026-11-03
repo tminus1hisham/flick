@@ -66,6 +66,22 @@ This file is the shared source for continuing the work in a new session. Read it
 
 ## Status (2026-11-03)
 
+### Settings preference/history row
+
+Autoplay previews and Viewing history now share one row with equal-width controls and wrapping labels. Existing activation, preview persistence, error feedback and initial TV focus are retained. All 16 focused Sources/Settings/history tests pass, including phone/TV at 1.3× text, side-by-side geometry and 48dp target checks. Targeted analysis, both design gates and whitespace checks pass. Logs: `build/settings-row-{tests,analyze}.log`. Full suite, native tests and APK were not rerun for this layout-only change; physical accessibility checks remain in backlog item 7, reviewed and updated to describe the row.
+
+### Complete Sources controls in Settings
+
+Settings now includes built-in addon switches, user-added sources with Remove/Undo, the add-source link form and App updates below autoplay previews and Viewing history. It composes the existing Sources screen with a Settings title and preferences header in one scrollable list, sharing all source operations, inline errors, refresh and TV focus controls. Standalone Sources callers retain their default page. No dependencies, data migration or native changes.
+
+Verification: all 530 Flutter tests pass. All nine focused Sources tests also pass, including phone/TV Settings integration at 1.3× text, toggles, Remove/Undo, invalid links and the update controls; the other 21 affected Settings failure/history/shell tests pass. Full app/test analysis and both design gates pass; whitespace checks pass. Android `:app:testDebugUnitTest :app:assembleDebug` succeeds using the existing isolated project cache, offline dependencies, two workers and a bounded 1536 MiB heap; unit tests are up to date. Debug APK: `build/app/outputs/flutter-apk/app-debug.apk`. Logs: `build/settings-sources-{full-tests,final-tests,analyze,android}.log`. Physical remote/TalkBack and native update installation remain unverified. Backlog reviewed: item 7 now includes the Settings entry point; no unrelated implementation work was done.
+
+### Pull-to-refresh icon visibility
+
+The shared phone refresh overlay now shows a contrasting circular refresh-icon badge during drag, armed and active refresh states, above the existing skeleton or Live sport scene. Previously `RefreshIndicator.noSpinner` provided only a 4dp skeleton, leaving no refresh icon visible. The badge ignores pointer input and adds no duplicate spoken status; refresh handlers and TV behavior are unchanged.
+
+Verification: all 79 focused refresh/Live-loading/Discover/home/Live/title tests pass, including badge visibility during pulling and pending refresh, removal after completion, short/empty lists, errors and screen-reader activation. Full app/test analysis is clean, both design gates report zero violations and `git diff --check` passes. Logs: `build/refresh-icon-tests.log` and `build/refresh-icon-analyze.log`. Native tests, APK rebuild and physical-device checks were not run for this Dart-only overlay change. Backlog item 12 retains physical badge/accessibility/native refresh acceptance; no unrelated items were implemented.
+
 ### Playback priority and movie recovery
 
 Online player sessions and torrent startup now own shared download priority. Resumable HTTP downloads pause with a persisted ownership journal; new HTTP work waits in background_downloader's native holding queue. Outside playback the queue permits two transfers overall and one per host. Native downloads wait independently of their manual pause/network state, with startup/current torrent IDs protected. Manual kept-torrent pauses are now persisted with a backward-compatible `paused` field. Offline file playback releases priority; PiP/pausing retains it. Downloads expose “Waiting for playback” and priority failure/retry feedback. Nonresumable HTTP transfers continue to preserve progress; normal server range/ETag limitations still apply.
@@ -397,6 +413,7 @@ Phase 4, phone pass (2026-10-30, Redmi Note 11 Pro 2201116TG, Android 13, 8 GB, 
 - Not tested: Wi-Fi â†’ LTE switch (paid data, needs the user's go-ahead), Jellyfin (no server reachable), a dead source in the player, a low-RAM phone.
 
 ## Next
+- Include the Sources controls embedded in Settings in physical phone/TV add/remove/Undo/update/error and TalkBack/remote checks; reuse backlog item 7.
 - Live sport loaders are implemented; complete the physical phone/TV animation, TalkBack, remote and playback checks in `improvements.md` item 4.
 
 - Complete movie performance/playback-priority device acceptance in `improvements.md` items 4 and 6. Reuse the implementation and regression tests; measure first-frame/stalls/seeks/recovery/throughput/memory before claiming speed gains.

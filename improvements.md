@@ -70,6 +70,8 @@ For every relevant scenario, check phone/TV accessibility: TalkBack, larger text
 
 ### 7. TV Downloads, Sources and torrent startup: device acceptance
 
+Sources controls are also embedded in Settings, below a shared row for Autoplay previews and Viewing history. Include that entry point in the remaining add/remove/Undo/update/error, larger-text, remote reveal and TalkBack device checks; it reuses the same implementation as the standalone page.
+
 - **Already implemented:** TV safe-area spacing, house headings, larger rows/artwork and TV typography across HTTP/kept/legacy downloads, Sources and torrent startup. Existing Material actions retain their activation behavior with kit focus rings; traversal reveals download/file rows. Sources Remove/Undo preserves focus. Automatic torrent startup uses the episode/title label; manual file choices retain paths to distinguish files. Widget checks cover remote activation, scrolling, menu Back/focus restoration and 1.3× text.
 - **Remaining:** Physical Android TV remote and TalkBack checks for mixed download backends and their state changes, deletion/confirmation/cancellation, storage Retry, Sources add/remove/Undo/update/error actions, magnet entry, torrent errors/Retry/Back and returning from playback. Check visible rings/reveal, larger text, reduced motion, keyboard dismissal and shell/route Back behavior on the device.
 - **Evidence:** `lib/kit/tv_surface.dart`, the four utility screens, `test/tv_utilities_test.dart`, `test/sources_test.dart`, `test/download_controls_test.dart` and existing shell/offline regressions. No physical device was controlled.
@@ -95,8 +97,8 @@ For every relevant scenario, check phone/TV accessibility: TalkBack, larger text
 
 ### 12. Pull-to-refresh: device acceptance
 
-- **Implemented:** Shared phone pull-to-refresh with skeleton feedback and a screen-reader Refresh action on Discover, Browse/search/favourites, Anime catalogs/search/episodes/sources, Live events/channels, Downloads, Sources, history, the movie queue, saved-video source lookup and torrent startup/file selection. Remote-only TV layouts and player gestures retain their existing behavior. Local registries redraw their current in-memory state without reloading persisted data over pending edits.
-- **Remaining:** Physical phone checks for short/empty/error lists, refresh after network recovery, selected search/sport/genre preservation and pulling after scrolling back to the top. Verify TalkBack's Refresh action, announcements, larger text and reduced motion; check native download/storage refresh and confirm Live channel refresh does not start playback. No physical device was controlled during implementation.
+- **Implemented:** Shared phone pull-to-refresh with a contrasting refresh-icon badge above skeleton/sport feedback and a screen-reader Refresh action on Discover, Browse/search/favourites, Anime catalogs/search/episodes/sources, Live events/channels, Downloads, Sources, history, the movie queue, saved-video source lookup and torrent startup/file selection. Remote-only TV layouts and player gestures retain their existing behavior. Local registries redraw their current in-memory state without reloading persisted data over pending edits.
+- **Remaining:** Physical phone checks for badge visibility over artwork/lists during pulling and refresh, short/empty/error lists, refresh after network recovery, selected search/sport/genre preservation and pulling after scrolling back to the top. Verify TalkBack's Refresh action, announcements, larger text and reduced motion; check native download/storage refresh and confirm Live channel refresh does not start playback. No physical device was controlled during implementation.
 - **Evidence:** `lib/kit/refresh.dart`, screen refresh handlers, `test/refresh_test.dart` and Discover/Live/home/title regressions.
 
 ## Scope notes

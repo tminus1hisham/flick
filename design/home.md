@@ -16,6 +16,8 @@ All colours, typography, focus/reveal, corner radii and transitions reuse Afterg
 
 ## Preview lifecycle
 
+Settings places Autoplay previews and Viewing history side by side in one row, with wrapping labels and at least 48dp targets. It also embeds the complete existing Sources interface below that row: built-in addon switches, user-added sources with Remove/Undo, the manifest-link form and App updates. It shares the same scrolling surface, source operations and error feedback as the standalone Sources page.
+
 Artwork rotates after ten seconds; a playing trailer advances on completion. Previous/Next and Pause/Resume rotation are explicit actions. Focus, hover and pointer interaction independently suspend rotation. Reduced motion disables automatic rotation and previews. Autoplay previews is persisted in Settings, off by default; every enabled preview starts muted. Category pills have compact 32dp surfaces within touch targets of at least 48dp.
 
 Only one preview platform view exists. Tab activity, app lifecycle, route coverage and the actual video area's intersection with the scroll viewport govern mounting. Opening a title, Browse, history, queue or Continue Watching suspends previews. Returning restores the home and its scroll position. The native Activity also pauses preview WebViews on pause and destroys them on teardown. Previews never use movie playback, history, PiP or Up Next.

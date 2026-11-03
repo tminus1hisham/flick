@@ -5,6 +5,7 @@ import '../state.dart';
 import '../theme.dart';
 import 'history.dart';
 import 'home.dart' show HomeAction;
+import 'sources.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -31,23 +32,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(child: FocusTraversalGroup(
+  Widget build(BuildContext context) => SourcesScreen(title: 'Settings', header: FocusTraversalGroup(
     policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
-    child: ListView(
-      padding: EdgeInsets.symmetric(horizontal: context.tv ? FlickTv.insetH : FlickTokens.pageGutter,
-        vertical: context.tv ? FlickTv.insetV : FlickTokens.pageGutter),
-      children: [
-        Text('Settings', style: context.tv ? FlickTv.page : FlickText.pageTitle),
-        const SizedBox(height: FlickTokens.sectionGap),
-        Align(alignment: Alignment.centerLeft, child: InitialFocus(child: HomeAction(
-          'Autoplay previews: ${settings.autoplayPreviews ? 'On' : 'Off'}',
-          settings.autoplayPreviews ? Icons.videocam_outlined : Icons.videocam_off_outlined, _previews))),
-        const SizedBox(height: FlickTokens.railGap),
-        Align(alignment: Alignment.centerLeft, child: HomeAction('Viewing history', Icons.history,
-          () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history))))),
+    child: Padding(
+      padding: const EdgeInsets.all(FlickTokens.pageGutter),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: InitialFocus(child: HomeAction(
+            'Autoplay previews: ${settings.autoplayPreviews ? 'On' : 'Off'}',
+            settings.autoplayPreviews ? Icons.videocam_outlined : Icons.videocam_off_outlined, _previews))),
+          const SizedBox(width: FlickTokens.railGap),
+          Expanded(child: HomeAction('Viewing history', Icons.history,
+            () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history))))),
+        ]),
         if (_notice != null) Semantics(liveRegion: true,
           child: Text(_notice!, style: context.tv ? FlickTv.body : FlickText.body)),
-      ],
+        const SizedBox(height: FlickTokens.sectionGap),
+        Semantics(header: true, child: Text('Sources', style: context.tv ? FlickTv.railHeading : FlickText.railHeading)),
+      ]),
     ),
   ));
 }

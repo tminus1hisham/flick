@@ -22,9 +22,17 @@ void main() {
       await pump(tester, () { calls++; return pending.future; }, ListView(children: [
         if (!empty) const Text('One item'),
       ]));
-      await tester.drag(find.byType(ListView), const Offset(0, 400));
+      expect(find.byIcon(Icons.refresh), findsNothing);
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(ListView)));
+      await gesture.moveBy(const Offset(0, 100));
+      await tester.pump();
+      expect(find.byIcon(Icons.refresh), findsOneWidget);
+      expect(tester.getRect(find.byIcon(Icons.refresh)).top, greaterThan(0));
+      await gesture.moveBy(const Offset(0, 300));
+      await gesture.up();
       await tester.pumpAndSettle();
       expect(calls, 1);
+      expect(find.byIcon(Icons.refresh), findsOneWidget);
       expect(find.bySemanticsLabel('Refreshing'), findsOneWidget);
       await tester.drag(find.byType(ListView), const Offset(0, 400));
       await tester.pump();
@@ -32,6 +40,7 @@ void main() {
       pending.complete();
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Refreshing'), findsNothing);
+      expect(find.byIcon(Icons.refresh), findsNothing);
     });
   }
 

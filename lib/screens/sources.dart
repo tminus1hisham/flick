@@ -13,7 +13,9 @@ import '../kit/tv_surface.dart';
 /// D4 Sources: installed addons (bundled with switches, user-added with remove + inline Undo)
 /// and an inline field to add one by its link.
 class SourcesScreen extends StatefulWidget {
-  const SourcesScreen({super.key});
+  const SourcesScreen({this.title = 'Sources', this.header, super.key});
+  final String title;
+  final Widget? header;
 
   @override
   State<SourcesScreen> createState() => _SourcesScreenState();
@@ -91,8 +93,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
   Widget build(BuildContext context) {
     final fade = MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.artworkFadeDuration;
     return Scaffold(
-      appBar: context.tv ? null : AppBar(title: const Text('Sources'), toolbarHeight: 48),
-      body: TvSurface(title: 'Sources', back: Navigator.canPop(context), child: FlickRefresh(
+      appBar: context.tv ? null : AppBar(title: Text(widget.title), toolbarHeight: 48),
+      body: TvSurface(title: widget.title, back: Navigator.canPop(context), child: FlickRefresh(
         onRefresh: () async { setState(() {}); }, child: ListenableBuilder(
         listenable: addons,
         builder: (context, _) {
@@ -104,6 +106,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
           return ListView(
             padding: EdgeInsets.fromLTRB(0, 8, 0, 4 + MediaQuery.paddingOf(context).bottom),
             children: [
+              ?widget.header,
               const _Label('Built-in'),
               for (final a in all.where((a) => a.bundled)) ...[
                 a.locked ? _LockedRow(a) : _switchRow(a),
