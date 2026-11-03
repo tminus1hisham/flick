@@ -10,6 +10,8 @@ import 'package:flick/screens/settings.dart';
 import 'package:flick/screens/history.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -125,6 +127,72 @@ void main() {
     }
     expect(find.byKey(const ValueKey('rail-panel')), findsNothing, reason: 'collapsed while content has focus');
     expect(tester.getTopLeft(find.byType(DiscoverScreen)).dx, FlickTv.railColumn + FlickTv.contentGap);
+  });
+
+  testWidgets('k: on Windows the rail opens under the mouse, Escape or the mouse back button is Back, F11 is fullscreen', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      final calls = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await pumpApp(tester);
+      leftmost(tester, DiscoverScreen).requestFocus();
+      await tester.pumpAndSettle();
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(FlickTv.railColumn / 2, 270));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(const ValueKey('rail-panel'))).width, FlickTv.railExpanded);
+      expect(railFocus(), isNull, reason: 'hovering opens the rail without taking focus from the content');
+      // Still over the open panel, past the closed column: it stays open.
+      await mouse.moveTo(const Offset(FlickTv.railExpanded - 8, 270));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rail-panel')), findsOneWidget);
+      await mouse.moveTo(const Offset(700, 270));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rail-panel')), findsNothing);
+
+      await key(tester, LogicalKeyboardKey.escape);
+      expect(railFocus(), 'Discover', reason: 'Escape takes the Back contract: content to the rail');
+      // A click in the content takes focus from the rail, so it closes instead of covering the content.
+      final content = leftmost(tester, DiscoverScreen);
+      // Shows is clear of the open panel; choosing a category opens nothing that Escape would pop.
+      await tester.tapAt(tester.getCenter(find.ancestor(of: find.text('Shows'), matching: find.byType(FocusFrame)).first),
+          kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(railFocus(), isNull);
+      expect(find.byKey(const ValueKey('rail-panel')), findsNothing);
+      content.requestFocus();
+      await key(tester, LogicalKeyboardKey.escape);
+      expect(railFocus(), 'Discover');
+
+      leftmost(tester, DiscoverScreen).requestFocus();
+      await tester.pumpAndSettle();
+      final back = await tester.createGesture(kind: PointerDeviceKind.mouse, buttons: kBackMouseButton);
+      await back.down(const Offset(700, 270));
+      await back.up();
+      await back.removePointer();
+      await tester.pumpAndSettle();
+      expect(railFocus(), 'Discover', reason: 'the mouse back button is Back too');
+      expect(calls, isNot(contains('SystemNavigator.pop')));
+
+      const window = MethodChannel('com.alexmercerind/media_kit_video');
+      final fullscreen = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(window, (call) async {
+        fullscreen.add(call.method);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(window, null));
+      await key(tester, LogicalKeyboardKey.f11);
+      await key(tester, LogicalKeyboardKey.f11);
+      expect(fullscreen, ['Utils.EnterNativeFullscreen', 'Utils.ExitNativeFullscreen']);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('b: Left from the content edge lands on the selected destination and expands the rail', (tester) async {

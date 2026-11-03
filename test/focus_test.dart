@@ -1,6 +1,9 @@
 import 'package:flick/kit/focus.dart';
 import 'package:flick/theme.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -83,6 +86,61 @@ void main() {
     await tester.pump();
     expect(c.hasFocus, isTrue);
     expect(ring, findsOneWidget, reason: 'c is focused');
+  });
+
+  testWidgets('a mouse over a frame shows the ring and a click cursor without taking focus', (tester) async {
+    // Desktop starts in traditional mode, and a mouse keeps it there.
+    highlight(FocusHighlightStrategy.alwaysTraditional);
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await pump(tester, FocusFrame(focusNode: node, onActivate: () {}, child: const SizedBox.expand()));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await tester.pump();
+    expect(ring, findsNothing);
+
+    await mouse.moveTo(tester.getCenter(find.byType(FocusFrame)));
+    await tester.pump();
+    expect(ring, findsOneWidget);
+    expect(node.hasFocus, isFalse, reason: 'hovering never moves focus, so rows do not scroll under the mouse');
+    expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.click);
+
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(ring, findsNothing);
+  });
+
+  testWidgets('a left click focuses a frame; a touch or another mouse button does not', (tester) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await pump(tester, FocusFrame(focusNode: node, onActivate: () {}, child: const SizedBox.expand()));
+    final at = tester.getCenter(find.byType(FocusFrame));
+    await tester.tapAt(at);
+    await tester.pump();
+    expect(node.hasFocus, isFalse, reason: 'touch');
+    await tester.tapAt(at, kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    await tester.pump();
+    expect(node.hasFocus, isFalse, reason: 'right click');
+    await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+    await tester.pump();
+    expect(node.hasFocus, isTrue);
+  });
+
+  test('Escape is Back under tvShortcuts on Windows only', () {
+    Intent? escape() => tvShortcuts.entries
+        .where((e) => e.key.triggers?.contains(LogicalKeyboardKey.escape) ?? false)
+        .map((e) => e.value)
+        .singleOrNull;
+    expect(escape(), isA<DismissIntent>(), reason: 'Android TV keeps the default; its Back arrives as popRoute');
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      expect(escape(), isA<BackIntent>());
+      expect(tvShortcuts[tvShortcuts.keys.firstWhere((a) => a.triggers?.contains(LogicalKeyboardKey.f11) ?? false)],
+          isA<FullscreenIntent>());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('Select and Enter activate once per press', (tester) async {

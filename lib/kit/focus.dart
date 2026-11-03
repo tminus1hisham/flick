@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrimaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -20,11 +22,29 @@ const _activateKeys = [
   LogicalKeyboardKey.space,
 ];
 
+/// Escape on Windows: Back, through the same PopScopes as a remote's Back (Android sends that as popRoute).
+class BackIntent extends Intent {
+  const BackIntent();
+}
+
+/// F11 on Windows: the window in and out of fullscreen.
+class FullscreenIntent extends Intent {
+  const FullscreenIntent();
+}
+
+bool get _windows => defaultTargetPlatform == TargetPlatform.windows;
+
 /// `MaterialApp.shortcuts` on TV: the defaults, but a held activation key activates once. Arrows still repeat.
 Map<ShortcutActivator, Intent> get tvShortcuts => {
       for (final e in WidgetsApp.defaultShortcuts.entries)
-        if (!(e.key.triggers?.any(_activateKeys.contains) ?? false)) e.key: e.value,
+        if (!(e.key.triggers?.any((k) => _activateKeys.contains(k) || (_windows && k == LogicalKeyboardKey.escape)) ??
+            false))
+          e.key: e.value,
       for (final key in _activateKeys) SingleActivator(key, includeRepeats: false): const ActivateIntent(),
+      if (_windows) ...{
+        const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false): const BackIntent(),
+        const SingleActivator(LogicalKeyboardKey.f11, includeRepeats: false): const FullscreenIntent(),
+      },
     };
 
 /// The focus ring: a [FlickTv.ringWidth] stroke outside the painted box, past a [FlickTv.ringGap] gap the
@@ -106,6 +126,9 @@ class _FocusFrameState extends State<FocusFrame> {
   FocusNode? _own;
   bool _ring = false;
 
+  /// A mouse over the frame shows the same ring and lift as focus.
+  bool _hover = false;
+
   FocusNode get _node => widget.focusNode ?? (_own ??= FocusNode(debugLabel: 'FocusFrame'));
 
   // Read from the node itself, not FocusableActionDetector.onShowFocusHighlight: the detector keeps its own
@@ -147,33 +170,43 @@ class _FocusFrameState extends State<FocusFrame> {
   @override
   Widget build(BuildContext context) {
     final onActivate = widget.onActivate;
-    final lifted = _ring && widget.lift && !MediaQuery.disableAnimationsOf(context);
+    final ring = _ring || _hover;
+    final lifted = ring && widget.lift && !MediaQuery.disableAnimationsOf(context);
     final radius = BorderRadius.circular(widget.radius);
     return Semantics(
       container: widget.semanticLabel != null,
       button: onActivate != null,
       label: widget.semanticLabel,
       onTap: onActivate,
-      child: FocusableActionDetector(
-        focusNode: _node,
-        autofocus: widget.autofocus,
-        actions: {
-          if (onActivate != null) ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => onActivate()),
+      // A mouse click moves keyboard focus here, as on any desktop app, so the rail closes and arrows go on
+      // from the clicked item. Touch never does: a phone has no focus to keep.
+      child: Listener(
+        onPointerDown: (e) {
+          if (e.kind == PointerDeviceKind.mouse && e.buttons == kPrimaryMouseButton) _node.requestFocus();
         },
-        child: AnimatedScale(
-          scale: lifted ? FlickTv.lift : 1,
-          duration: FlickTv.liftDuration,
-          curve: FlickTokens.curveIn,
-          child: CustomPaint(
-            foregroundPainter: _ring ? FocusRing(radius: widget.radius) : null,
-            child: AnimatedContainer(
-              duration: FlickTv.liftDuration,
-              curve: FlickTokens.curveIn,
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                boxShadow: [if (lifted) FlickTv.liftShadow],
+        child: FocusableActionDetector(
+          focusNode: _node,
+          autofocus: widget.autofocus,
+          mouseCursor: onActivate != null ? SystemMouseCursors.click : MouseCursor.defer,
+          onShowHoverHighlight: (on) => setState(() => _hover = on),
+          actions: {
+            if (onActivate != null) ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => onActivate()),
+          },
+          child: AnimatedScale(
+            scale: lifted ? FlickTv.lift : 1,
+            duration: FlickTv.liftDuration,
+            curve: FlickTokens.curveIn,
+            child: CustomPaint(
+              foregroundPainter: ring ? FocusRing(radius: widget.radius) : null,
+              child: AnimatedContainer(
+                duration: FlickTv.liftDuration,
+                curve: FlickTokens.curveIn,
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  boxShadow: [if (lifted) FlickTv.liftShadow],
+                ),
+                child: widget.child,
               ),
-              child: widget.child,
             ),
           ),
         ),

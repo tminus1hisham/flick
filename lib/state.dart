@@ -78,6 +78,9 @@ class Device {
   /// Torrents, Wi-Fi-only downloads and app updates are native Kotlin, so Android only for now.
   bool get android => defaultTargetPlatform == TargetPlatform.android;
 
+  /// Windows: the TV shell driven by mouse and keyboard.
+  bool get desktop => defaultTargetPlatform == TargetPlatform.windows;
+
   /// Torrent streams play only where the native engine exists.
   bool get torrents => android;
 }
