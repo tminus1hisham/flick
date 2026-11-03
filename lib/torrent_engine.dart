@@ -244,18 +244,20 @@ class LibtorrentEngine implements TorrentEngine {
       if (!meta.v1) _fail('v2-only torrents are not supported');
       if (meta.pieceLength > 32 << 20) _fail('piece size ${meta.pieceLength} not supported');
       if (file < 0 || file >= meta.files.length || meta.files[file].pad) _fail('no file $file');
+      final f = meta.files[file];
+      final (first, last) = pieceRange(f.offset, f.size, meta.pieceLength) ?? _fail('no file $file');
       e.closeConns();
       e.gen++;
       e.activeFile = file;
+      // Reset with activeFile, so a tick during the awaits below schedules from this file's head, not the old reader.
+      e.due.clear();
+      e.rate = _defaultRate;
+      e.reader = first;
       await _want(id, e);
-      final f = meta.files[file];
-      final (first, last) = pieceRange(f.offset, f.size, meta.pieceLength) ?? _fail('no file $file');
       // The window covers the head mpv reads first; the last piece holds MKV cues or an MP4 moov, which mpv
       // probes at startup. The player reports the real bitrate once it knows the duration.
       await _deadlines(id, clear: true);
       e.due.clear();
-      e.rate = _defaultRate;
-      e.reader = first;
       await _reschedule(e);
       final have = await _pieces(id);
       if (!(last < have.length && have[last] == 1) && !e.due.containsKey(last)) {
@@ -289,14 +291,16 @@ class LibtorrentEngine implements TorrentEngine {
   Future<void> release(int id) async {
     final e = _entries[id];
     if (e == null) return;
-    await _stop(id, e);
+    // Scheduled before the awaits in _stop, so an add that reuses this torrent meanwhile cancels the removal.
     _releases.remove(id)?.cancel();
-    if (!e.alive) return;
-    late final Timer pending;
-    pending = Timer(releaseDelay, () {
-      if (identical(_releases[id], pending) && e.alive) remove(id).catchError((Object err) => debugPrint('$err'));
-    });
-    _releases[id] = pending;
+    if (e.alive) {
+      late final Timer pending;
+      pending = Timer(releaseDelay, () {
+        if (identical(_releases[id], pending) && e.alive) remove(id).catchError((Object err) => debugPrint('$err'));
+      });
+      _releases[id] = pending;
+    }
+    await _stop(id, e);
   }
 
   @override

@@ -222,6 +222,16 @@ void main() {
     expect(await engine.status(id), isNull);
   });
 
+  test('an add while release is still stopping keeps the torrent', () async {
+    final id = await engine.add(_magnet, dir.path);
+    await engine.stream(id, 0);
+    final releasing = engine.release(id);
+    expect(await engine.add(_magnet, dir.path), id);
+    await releasing;
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(bridge.calls.where((c) => c.method == 'remove'), isEmpty);
+  });
+
   test('a bad file fails and rolls back; download methods are unsupported off Android', () async {
     final id = await engine.add(_magnet, dir.path);
     expect(engine.stream(id, 1), throwsA(isA<PlatformException>().having((e) => e.message, 'message', 'no file 1')));

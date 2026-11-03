@@ -482,7 +482,7 @@ class Downloads extends ChangeNotifier {
       throw StateError('Could not apply the download network choice');
     }
     try {
-      await (await _e).setDownloadWifiOnly(on);
+      if (device.torrentDownloads) await (await _e).setDownloadWifiOnly(on);
     } catch (_) {
       await _fd.requireWiFi(old ? RequireWiFi.forAllTasks : RequireWiFi.forNoTasks);
       rethrow;
