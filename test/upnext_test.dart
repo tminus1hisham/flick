@@ -2,6 +2,7 @@ import 'package:flick/addons.dart';
 import 'package:flick/playback.dart';
 import 'package:flick/state.dart';
 import 'package:flick/upnext.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Video _v(int season, int episode) =>
@@ -70,6 +71,20 @@ void main() {
     expect(bingeMatch(streams, 'y')?.name, 'b');
     expect(bingeMatch(streams, 'z'), isNull);
     expect(bingeMatch([_s('a', null)], null), isNull);
+  });
+
+  test('off Android, Up Next never binge-matches a torrent', () async {
+    final direct = (name: 'd', title: null, infoHash: null, fileIdx: null, url: 'https://video.example/e2.mp4',
+      externalUrl: null, trackers: const <String>[], filename: null, headers: const <String, String>{},
+      subtitles: const <Subtitle>[], videoSize: null, videoHash: null, bingeGroup: 'y');
+    expect(playable(_s('a', 'y')), isTrue);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      expect(playable(_s('a', 'y')), isFalse);
+      expect(playable(direct), isTrue);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   test('upNextAt: 30 s before the end, nothing for short clips', () {

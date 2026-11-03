@@ -151,8 +151,11 @@ class _SourcesScreenState extends State<SourcesScreen> {
               const SizedBox(height: 12),
               _form(),
               const SizedBox(height: 24),
-              const _Label('App updates'),
-              const _UpdateRow(),
+              // The updater installs Android APKs.
+              if (device.android) ...[
+                const _Label('App updates'),
+                const _UpdateRow(),
+              ],
             ],
           );
         },

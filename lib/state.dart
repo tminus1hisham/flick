@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'addons.dart';
@@ -73,4 +74,10 @@ class Settings {
 class Device {
   /// An Android TV (UiModeManager television mode): D-pad focus, 10-foot layout. Width never sets it.
   bool tv = false;
+
+  /// Torrents, Wi-Fi-only downloads and app updates are native Kotlin, so Android only for now.
+  bool get android => defaultTargetPlatform == TargetPlatform.android;
+
+  /// Torrent streams play only where the native engine exists.
+  bool get torrents => android;
 }

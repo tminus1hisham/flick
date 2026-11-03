@@ -445,9 +445,19 @@ String magnetFor(AddonStream s) {
       '${trackers.map((t) => '&tr=${Uri.encodeComponent(t)}').join()}';
 }
 
-/// Opens [url] outside Flick (Android ACTION_VIEW, handled natively on `flick/torrent`).
-Future<void> openExternal(String url) =>
-    const MethodChannel('flick/torrent').invokeMethod('openExternal', {'url': url});
+/// Opens [url] outside Flick: Android ACTION_VIEW on `flick/torrent`, or the default browser on Windows.
+/// Only http/https; anything else fails like the native side does.
+Future<void> openExternal(String url) async {
+  if (defaultTargetPlatform != TargetPlatform.windows) {
+    return const MethodChannel('flick/torrent').invokeMethod('openExternal', {'url': url});
+  }
+  final uri = Uri.tryParse(url);
+  if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
+    throw PlatformException(code: 'external', message: 'only http/https URLs are allowed');
+  }
+  // An argument list, never a shell string: the URL cannot inject a command.
+  await Process.start('rundll32', ['url.dll,FileProtocolHandler', uri.toString()]);
+}
 
 // Snapshots trimmed to the fields Flick reads; Kitsu and Torrentio verified 2026-10-30.
 const _bundledManifests = <({String base, bool locked, Map<String, dynamic> manifest})>[

@@ -537,7 +537,7 @@ class _StreamListState extends State<_StreamList> {
       for (final a in from)
         if (_results[a.id] case final List<AddonStream> l)
           for (final s in l)
-            if (s.externalUrl == null) describeStream(s).quality,
+            if (s.externalUrl == null && playable(s)) describeStream(s).quality,
     };
     int rank(String q) => q == 'Unknown' ? order.length : order.indexOf(q);
     return found.toList()..sort((a, b) => rank(a).compareTo(rank(b)));
@@ -680,15 +680,22 @@ class _StreamListState extends State<_StreamList> {
     if (r is List<AddonStream>) {
       final rows = [
         for (final s in r)
-          if (s.externalUrl == null && (quality == null || describeStream(s).quality == quality))
+          if (s.externalUrl == null && playable(s) && (quality == null || describeStream(s).quality == quality))
             _StreamRow(s, widget.playback, a, start: _startOver ? Duration.zero : null,
               poster: widget.poster, key: ValueKey((a.id, s))),
       ];
       // A services-only answer lives under "Where to watch" and must not read as streams found.
       if (rows.isEmpty && r.isNotEmpty && r.every((s) => s.externalUrl != null)) { return const []; }
+      final torrents = r.where((s) => s.externalUrl == null && !playable(s)).length;
       children = [
         _Heading(a.name),
-        if (rows.isEmpty)
+        if (torrents > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text('$torrents torrent ${torrents == 1 ? 'stream needs' : 'streams need'} the Android app',
+              style: (context.tv ? FlickTv.meta : FlickText.metadata).merge(_muted)),
+          ),
+        if (rows.isEmpty && (torrents == 0 || quality != null))
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Text(quality == null ? 'Nothing found' : 'No $quality streams from this source', style: (context.tv ? FlickTv.meta : FlickText.metadata).merge(_muted)),

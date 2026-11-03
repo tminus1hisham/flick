@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -26,7 +27,8 @@ Future<void> main() async {
   await saved.load();
   await history.load();
   await movieQueue.load();
-  device.tv = await isTv();
+  // Windows uses the landscape TV shell (rail, two-pane Title) with mouse and keyboard.
+  device.tv = defaultTargetPlatform == TargetPlatform.windows || await isTv();
   // The remote is a keyboard: the ring shows from the first frame, even before a key press.
   if (device.tv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   runApp(const FlickApp());

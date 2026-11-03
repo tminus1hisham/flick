@@ -145,12 +145,15 @@ Future<NextUp?>? _nextUp(AddonStream s, Playback p, Addon? addon) {
   return Future.value(up);
 }
 
+/// Whether this device can play [s]: torrent streams need the native engine ([Device.torrents]).
+bool playable(AddonStream s) => device.torrents || s.infoHash == null;
+
 /// The stremio-core rule: the same addon's stream in the same binge group plays on; no addon, no group, no match
 /// or a failed fetch means the user picks a stream. Never throws.
 Future<AddonNext> resolveNext(Addon? addon, Meta meta, Video video, String? group) async {
   if (addon != null && group != null) {
     try {
-      final match = bingeMatch(await addons.streams(addon, meta.type, video.id), group);
+      final match = bingeMatch((await addons.streams(addon, meta.type, video.id)).where(playable).toList(), group);
       if (match != null) return NextStream(match, episodePlayback(meta, video), addon);
     } catch (_) {}
   }
