@@ -36,5 +36,24 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
+# Torrent streaming (design/windows-torrents.md): libtorrent from vcpkg, built with
+#   vcpkg install libtorrent:x64-windows-static-md
+# in $VCPKG_ROOT (default C:/src/vcpkg). Its own library: libtorrent and boost need exceptions and warnings off,
+# unlike apply_standard_settings.
+if(DEFINED ENV{VCPKG_ROOT})
+  set(FLICK_VCPKG "$ENV{VCPKG_ROOT}")
+else()
+  set(FLICK_VCPKG "C:/src/vcpkg")
+endif()
+list(APPEND CMAKE_PREFIX_PATH "${FLICK_VCPKG}/installed/x64-windows-static-md")
+find_package(LibtorrentRasterbar CONFIG REQUIRED)
+add_library(flick_torrents STATIC "torrents.cpp")
+target_compile_features(flick_torrents PUBLIC cxx_std_17)
+target_compile_options(flick_torrents PRIVATE /EHsc /bigobj)
+target_compile_definitions(flick_torrents PRIVATE "NOMINMAX" "WIN32_LEAN_AND_MEAN")
+target_link_libraries(flick_torrents PRIVATE flutter flutter_wrapper_app LibtorrentRasterbar::torrent-rasterbar)
+target_include_directories(flick_torrents PRIVATE "${CMAKE_SOURCE_DIR}")
+target_link_libraries(${BINARY_NAME} PRIVATE flick_torrents)
+
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

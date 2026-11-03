@@ -361,7 +361,8 @@ class LibtorrentEngine implements TorrentEngine {
       final c = _Conn(socket);
       _allConns.add(c);
       _serve(c).catchError((Object err) {
-        if (!c.cancelled && err is! _Cancelled) debugPrint('torrent-http: request failed: $err');
+        // mpv drops connections it no longer needs (a seek, a probe); a write to a hung-up client is not a failure.
+        if (!c.cancelled && err is! _Cancelled && err is! SocketException) debugPrint('torrent-http: request failed: $err');
       }).whenComplete(() {
         c.cancel();
         _allConns.remove(c);
