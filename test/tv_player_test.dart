@@ -45,6 +45,7 @@ class _HarnessState extends State<_Harness> {
   late bool waiting = widget.waiting;
   String? error;
   int toggles = 0, exits = 0, retry = 0, nextCalls = 0, closes = 0;
+  int liveCalls = 0;
   final seeks = <Duration>[];
   void showNext(bool value) => setState(() => next = value);
   void wait() => setState(() => waiting = true);
@@ -53,6 +54,7 @@ class _HarnessState extends State<_Harness> {
   @override
   Widget build(BuildContext context) => Scaffold(body: TvPlayerControls(
     live: widget.live,
+    onLive: () { liveCalls++; },
     onSpeed: speed ? () async { speedCalls++; } : null,
     liveRange: widget.liveRange,
     title: 'Flash Gordon', subtitle: 'S1 E2 · The Tunnel of Terror',
@@ -149,6 +151,18 @@ void main() {
     expect(find.text('2:00 / 10:00'), findsNothing);
   });
 
+  testWidgets('Live is remote accessible without a seekable cache or while paused', (tester) async {
+    final h = await pump(tester, live: true);
+    h.currentState!.pause();
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(focused(), 'Live');
+    await key(tester, LogicalKeyboardKey.select);
+    expect(h.currentState!.liveCalls, 1);
+    expect(h.currentState!.seeks, isEmpty);
+  });
+
   testWidgets('live Left/Right seeks with unknown duration and stays within the cached range', (tester) async {
     final h = await pump(tester, live: true, duration: Duration.zero,
       liveRange: (start: const Duration(seconds: 115), end: const Duration(seconds: 125)));
@@ -198,6 +212,7 @@ void main() {
       await key(tester, LogicalKeyboardKey.arrowRight);
       await key(tester, LogicalKeyboardKey.arrowRight);
       await key(tester, LogicalKeyboardKey.arrowRight);
+      if (live) await key(tester, LogicalKeyboardKey.arrowRight);
       expect(focused(), 'Volume');
       await key(tester, LogicalKeyboardKey.select);
       expect(find.byType(Slider), findsOneWidget);

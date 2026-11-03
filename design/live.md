@@ -1,8 +1,14 @@
 # Live sports through FCTV
 
-Flick's Live destination browses FCTV sports events on phones and Android TV. It uses the existing player for directly accessible HTTP(S) streams. Live player controls hide seeking and duration, retain embedded audio/subtitles, and resolve a fresh source on Retry. Addon subtitle searches and Up Next are absent for live playback.
+Flick's Live destination browses FCTV sports events on phones and Android TV. It uses the existing player for directly accessible HTTP(S) streams. Live controls omit file duration, allow seeking within the cached range, retain embedded audio/subtitles, and resolve a fresh source on Retry. Addon subtitle searches and Up Next are absent for live playback.
+
+Selecting a game loads its servers and opens the first entry marked available in provider order. Loading is announced with a skeleton. A failed server offers Retry and manual server selection without automatic failover; empty/unavailable lists retain refresh. Back cancels pending startup, ignores late replies and releases the owned session. Returning from the player goes directly to the event list. Pulling to refresh the fallback server list only reloads the list.
+
+Phone Live playback starts in portrait with system bars visible, a 16:9 video, and scrollable game/league/server details and embedded Queue/Server controls below. Fullscreen retains the translucent sidebar. Buffering and playback recovery feedback remain below the inline video. Compact inline controls retain cached seeking, pause, volume, subtitles, fullscreen and PiP. Fullscreen uses landscape immersive playback and returns to portrait without reopening the source; a fatal fullscreen failure returns to the page for Retry/source selection. Video height is bounded during short viewport/rotation transitions. Tracks use the full portrait page width. TV and movie playback retain their existing full-screen layouts. Physical playback, fullscreen/PiP and accessibility acceptance remain in backlog item 4.
 
 ## Source and protocol
+
+Pressing Live in portrait, fullscreen or TV controls returns to the provider's current live edge: cancel pending seek bursts, resolve the current channel again and open without a start timestamp. Playback resumes after pause as well as rewind. This also works without a seekable cache; reconnection may briefly rebuffer and uses the existing failure/Retry flow. Movie resume timestamps are unchanged.
 
 Assessed local `com.fctv77.app-release-323-v3.0.323.apk`, package `com.fctv77.app`, version 3.0.323 (323), SHA-256 `30f18beae073838d17713db1cc4a1e78f22367b5a9c0df06aa85557feb072571`. JADX output and probing scripts are ignored artifacts under `.scratch/`. JADX finished with 49 errors; the relevant API definitions, protobuf schemas, URL decoder, and session signer were readable.
 

@@ -7,6 +7,7 @@ import '../addons.dart' show Subtitle;
 import '../kit/route.dart';
 import '../kit/sheet.dart';
 import '../kit/focus.dart';
+import '../kit/refresh.dart';
 import '../kit/tv_surface.dart';
 import '../playback.dart';
 import '../state.dart';
@@ -354,7 +355,10 @@ class _TorrentScreenState extends State<TorrentScreen> {
     return Scaffold(
       appBar: context.tv ? null : AppBar(title: Text(widget.download ? 'Download' : widget.title ?? 'Stream a link')),
       body: TvSurface(title: widget.download ? 'Download' : widget.title ?? 'Stream a link', back: true,
-        child: error != null
+        child: FlickRefresh(onRefresh: () async {
+          if (_opening) return;
+          if (_error != null) { await _retry(); } else { await _refresh(); }
+        }, child: error != null
           ? _Notice(
               icon: Icons.report_outlined,
               title: widget.download ? "Couldn't download this torrent" : "Couldn't play this torrent",
@@ -422,7 +426,7 @@ class _TorrentScreenState extends State<TorrentScreen> {
                       ],
                     ],
                   ],
-                )),
+                ))),
     );
   }
 }

@@ -17,7 +17,7 @@ class TvPlayerControls extends StatefulWidget {
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
     required this.muted, required this.onVolume, this.onSpeed,
     required this.onTracks, required this.onCloseTracks, required this.onRetry,
-    this.logo, this.poster, this.waiting = false, this.live = false, this.liveRange, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
+    this.logo, this.poster, this.waiting = false, this.live = false, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
   final String? subtitle, error, logo, poster;
   final bool waiting;
@@ -32,7 +32,7 @@ class TvPlayerControls extends StatefulWidget {
   final VoidCallback onToggle, onExit, onTracks, onCloseTracks, onRetry;
   final Future<void> Function() onVolume;
   final Future<void> Function()? onSpeed;
-  final VoidCallback? onNext, onQueue, onChooseSource;
+  final VoidCallback? onNext, onQueue, onChooseSource, onLive;
   final ValueChanged<Duration> onSeek;
   @override
   State<TvPlayerControls> createState() => _TvPlayerControlsState();
@@ -232,8 +232,10 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       _button(widget.playing ? Icons.pause : Icons.play_arrow_rounded, widget.playing ? 'Pause' : 'Play',
         () { widget.onToggle(); _arm(); }, node: _play, disc: true),
       const SizedBox(width: 16),
-      Expanded(child: Text(widget.live ? 'Live' : '${playerTime(widget.position)} / ${playerTime(widget.duration)}',
-        style: monoStyle.copyWith(fontSize: 16, height: 22 / 16))),
+      Expanded(child: widget.live && widget.onLive != null
+        ? Align(alignment: Alignment.centerLeft, child: _button(Icons.live_tv, 'Live', () { widget.onLive!(); _arm(); }))
+        : Text(widget.live ? 'Live' : '${playerTime(widget.position)} / ${playerTime(widget.duration)}',
+          style: monoStyle.copyWith(fontSize: 16, height: 22 / 16))),
       _button(Icons.closed_caption_outlined, 'Subtitles', widget.onTracks, node: _tracks, selected: widget.subtitlesOn),
       if (widget.onSpeed != null) ...[
         const SizedBox(width: 16),

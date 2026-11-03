@@ -40,14 +40,18 @@ class _Addons extends Addons {
   final Meta m;
   final List<Addon> sources;
   final Map<String, Object> results;
+  int metaRequests = 0;
+  final streamRequests = <String>[];
 
   @override
-  Future<Meta> meta(String type, String id) async => m;
+  Future<Meta> meta(String type, String id) async { metaRequests++; return m; }
   @override
   List<Addon> streamSources(String type, String videoId) => sources;
   @override
-  Future<List<AddonStream>> streams(Addon a, String type, String videoId) async =>
-      switch (results[a.name]) { final List<AddonStream> l => l, final e => throw e! };
+  Future<List<AddonStream>> streams(Addon a, String type, String videoId) async {
+    streamRequests.add(a.name);
+    return switch (results[a.name]) { final List<AddonStream> l => l, final e => throw e! };
+  }
 }
 
 class _Downloads extends Downloads {
@@ -138,6 +142,20 @@ void main() {
     addons = originalAddons;
     downloads = originalDownloads;
     describeStream = originalDescribe;
+  });
+
+  testWidgets('movie refresh reloads metadata and all stream providers', (tester) async {
+    final fake = _Addons(_meta('movie'), sources: [_Addon('One'), _Addon('Two')],
+      results: {'One': [_stream('First')], 'Two': [_stream('Second')]});
+    await _open(tester, fake, 'movie');
+    expect(fake.metaRequests, 1);
+    fake.streamRequests.clear();
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
+    expect(fake.metaRequests, 2);
+    expect(fake.streamRequests, ['One', 'Two']);
+    expect(find.text('First'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('stream filenames sanitize titles and keep the URL extension without its query', () {

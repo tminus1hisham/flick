@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/refresh.dart';
+import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +23,7 @@ void main() {
         if (!empty) const Text('One item'),
       ]));
       await tester.drag(find.byType(ListView), const Offset(0, 400));
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
       expect(calls, 1);
       expect(find.bySemanticsLabel('Refreshing'), findsOneWidget);
       await tester.drag(find.byType(ListView), const Offset(0, 400));
@@ -60,11 +60,36 @@ void main() {
     expect(calls, 0);
   });
 
+  testWidgets('scrolling below the top does not refresh', (tester) async {
+    var calls = 0;
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await pump(tester, () async { calls++; }, ListView(controller: scroll,
+      children: [for (var i = 0; i < 100; i++) SizedBox(height: 50, child: Text('Item $i'))]));
+    scroll.jumpTo(500);
+    await tester.pump();
+    await tester.drag(find.byType(ListView), const Offset(0, 100));
+    await tester.pumpAndSettle();
+    expect(calls, 0);
+    expect(scroll.offset, greaterThan(0));
+  });
+
+  testWidgets('screen readers have a refresh action', (tester) async {
+    var calls = 0;
+    await pump(tester, () async { calls++; }, ListView(children: const [Text('Content')]));
+    final semantics = tester.widget<Semantics>(find.byWidgetPredicate((w) => w is Semantics &&
+      w.properties.customSemanticsActions?.keys.any((a) => a.label == 'Refresh') == true));
+    semantics.properties.customSemanticsActions!.values.single();
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect(find.text('Content'), findsOneWidget);
+  });
+
   testWidgets('completion after disposal is safe', (tester) async {
     final pending = Completer<void>();
     await pump(tester, () => pending.future, ListView());
     await tester.drag(find.byType(ListView), const Offset(0, 400));
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     pending.completeError(StateError('offline'));
     await tester.pumpAndSettle();

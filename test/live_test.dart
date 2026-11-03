@@ -20,6 +20,7 @@ class _Client extends LiveClient {
   int stops = 0;
   List<LiveChannel>? channelRows;
   Completer<List<LiveChannel>>? pendingChannels;
+  Object? channelsError;
   final resolved = <LiveChannel>[];
   Future<LiveSource> Function(LiveChannel)? resolver;
   @override
@@ -32,11 +33,13 @@ class _Client extends LiveClient {
     return (pending[sport] = Completer<List<LiveEvent>>()).future;
   }
   @override
-  Future<List<LiveChannel>> channels(LiveEvent event) async => pendingChannels != null
-    ? await pendingChannels!.future : channelRows ?? [
+  Future<List<LiveChannel>> channels(LiveEvent event) async {
+    if (channelsError != null) throw channelsError!;
+    return pendingChannels != null ? await pendingChannels!.future : channelRows ?? [
     (id: 1, sport: event.sport, eventId: event.id, site: 2001, name: 'English', available: true),
     (id: 2, sport: event.sport, eventId: event.id, site: 2001, name: 'Backup', available: false),
   ];
+  }
   @override
   Future<LiveSource> resolve(LiveChannel channel) async {
     resolved.add(channel);
@@ -101,12 +104,27 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Lakers');
     await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, 400));
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     expect(client.requests, [1, 2, 2]);
     client.pending[2]!.complete([event('Lakers game', sport: 2)]);
     await tester.pumpAndSettle();
     expect(find.text('Lakers game'), findsOneWidget);
     expect(find.text('Lakers'), findsOneWidget);
+  });
+
+  testWidgets('refreshing channels does not launch playback again', (tester) async {
+    final client = _Client();
+    await pump(tester, client);
+    client.pending[1]!.complete([event('Game')]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Game'));
+    await tester.pumpAndSettle();
+    expect(client.resolved.length, 1);
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
+    expect(client.resolved.length, 1);
+    expect(find.text('English'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('sport switches ignore late results and show channel failure inline', (tester) async {
@@ -194,6 +212,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(client.resolved.map((channel) => channel.id), [1, 1, 2]);
     expect(client.stops, 3);
+  });
+
+  testWidgets('channel loading failure retries before selecting the first server', (tester) async {
+    final client = _Client()..channelsError = PlatformException(code: 'unreachable', message: 'Could not load servers.');
+    await pump(tester, client);
+    await selectGame(tester, client);
+    expect(find.text('Could not load servers.'), findsOneWidget);
+    expect(client.resolved, isEmpty);
+    client.channelsError = null;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(client.resolved.map((channel) => channel.id), [1]);
   });
 
   for (final empty in [false, true]) {

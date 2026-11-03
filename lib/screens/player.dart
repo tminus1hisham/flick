@@ -43,14 +43,17 @@ import 'volume.dart';
 
 /// Phone Live pages are portrait; fullscreen, movies and TV remain immersive.
 Future<void> setPlayerPresentation({bool portrait = false}) async {
-  await SystemChrome.setEnabledSystemUIMode(
-    portrait ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
-  );
-  await SystemChrome.setPreferredOrientations(
-    portrait
-        ? [DeviceOrientation.portraitUp]
-        : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
-  );
+  // Dispatch both before yielding so a quick Back cannot leave a late rotation lock.
+  await Future.wait([
+    SystemChrome.setEnabledSystemUIMode(
+      portrait ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
+    ),
+    SystemChrome.setPreferredOrientations(
+      portrait
+          ? [DeviceOrientation.portraitUp]
+          : [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight],
+    ),
+  ]);
 }
 
 typedef Caption = ({
@@ -299,6 +302,13 @@ Duration nudgeTarget({
 class SeekBurst {
   Duration? _target;
   int side = 0, total = 0;
+
+  void cancel() {
+    _target = null;
+    _landing = null;
+    side = 0;
+    total = 0;
+  }
 
   /// Adds a nudge; false (nothing to show) without a seekable interval.
   bool nudge(
@@ -566,6 +576,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   final _tvRefresh = ValueNotifier(0);
   final _controlNotice = ValueNotifier<String?>(null);
   final _liveRange = ValueNotifier<LiveSeekRange?>(null);
+  final _inlineQueue = GlobalKey();
   final _video = GlobalKey<VideoState>();
   late final _pip = PictureInPicture(
     onStop: () => _player.pause().catchError(_showError),
@@ -727,6 +738,12 @@ class _PlayerScreenState extends State<PlayerScreen>
   }) async {
     if (_queueShowing || _movieAdvancing || _retrying) return;
     if (_panel) _togglePanel(false);
+    if (_portraitLive && _video.currentState?.isFullscreen() != true) {
+      FocusScope.of(context).unfocus();
+      final panel = _inlineQueue.currentContext;
+      if (panel != null) await Scrollable.ensureVisible(panel);
+      return;
+    }
     _queueShowing = true;
     _tvRefresh.value++;
     try {
@@ -801,7 +818,13 @@ class _PlayerScreenState extends State<PlayerScreen>
     var handedOff = false;
     try {
       final source = await widget.liveClient!.prepare(channel);
-      if (!mounted || !_queueShowing) return false;
+      if (!mounted ||
+          (!_queueShowing &&
+              !(_portraitLive &&
+                  !_pip.active &&
+                  _video.currentState?.isFullscreen() != true))) {
+        return false;
+      }
       await widget.liveClient!.commit(source);
       if (!mounted) return false;
       handedOff = true;
@@ -821,6 +844,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (mounted && handedOff) _showError(e);
       return false;
     } finally {
+      if (!handedOff) {
+        widget.liveClient!.cancelPrepared().catchError((_) {});
+      }
       if (mounted) setState(() => _retrying = false);
     }
   }
@@ -1534,6 +1560,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _retry() async {
     if (_retrying) return;
+    _cancelSeek();
     setState(() => _retrying = true);
     try {
       if (widget.resolveLive != null || widget.liveClient != null) {
@@ -1594,6 +1621,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _open(Duration start) async {
+    _cancelSeek();
     _trackGeneration++;
     _started = false;
     _manual = false;
@@ -1612,7 +1640,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     if (!mounted) return;
     await _player.open(
-      Media(_source.url, start: start, httpHeaders: _source.headers),
+      Media(
+        _source.url,
+        start: widget.live ? null : start,
+        httpHeaders: _source.headers,
+      ),
     );
   }
 
@@ -1737,6 +1769,12 @@ class _PlayerScreenState extends State<PlayerScreen>
         _controlNotice.value = 'Could not change playback speed. Try again.';
       }
     }
+  }
+
+  void _cancelSeek() {
+    _seekTimer?.cancel();
+    _burst.cancel();
+    _seek.value = (0, 0);
   }
 
   void _nudge(int seconds) {
@@ -1956,7 +1994,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             ),
           ),
         if (widget.live)
-          const Text('Live', style: FlickText.button)
+          GoLiveButton(onPressed: _retry)
         else
           const MaterialPositionIndicator(),
         const Spacer(),
@@ -2162,7 +2200,20 @@ class _PlayerScreenState extends State<PlayerScreen>
                           title: _displayTitle,
                           event: _currentEvent,
                           channel: _currentChannel,
-                          onQueue: () => _showQueue(context),
+                          onLive: _retry,
+                          queue:
+                              _currentEvent != null &&
+                                  _currentChannel != null &&
+                                  widget.liveClient != null
+                              ? LiveQueuePanel(
+                                  key: _inlineQueue,
+                                  client: widget.liveClient!,
+                                  event: _currentEvent!,
+                                  channel: _currentChannel!,
+                                  onSwitch: _switchLive,
+                                  embedded: true,
+                                )
+                              : const SizedBox.shrink(),
                           feedback: _error != null
                               ? _playbackFailure()
                               : BufferingPanel(
@@ -2289,6 +2340,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 onSpeed: widget.live ? null : () => _showSpeed(context),
                 live: widget.live,
                 liveRange: _liveRange.value,
+                onLive: _retry,
                 title: _displayTitle,
                 subtitle: widget.playback?.subtitle,
                 position: _player.state.position,

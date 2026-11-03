@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 
 import '../theme.dart';
 import '../widgets.dart' show Skeleton;
@@ -16,6 +17,7 @@ class FlickRefresh extends StatefulWidget {
 }
 
 class _FlickRefreshState extends State<FlickRefresh> {
+  final _indicator = GlobalKey<RefreshIndicatorState>();
   RefreshIndicatorStatus? _status;
   String? _error;
 
@@ -34,11 +36,14 @@ class _FlickRefreshState extends State<FlickRefresh> {
     final child = widget.scrollable ? widget.child : CustomScrollView(slivers: [
       SliverFillRemaining(hasScrollBody: false, child: widget.child),
     ]);
-    return Column(children: [
+    return Semantics(container: true, explicitChildNodes: true,
+      customSemanticsActions: {const CustomSemanticsAction(label: 'Refresh'): () { _indicator.currentState?.show(); }},
+      child: Column(children: [
       if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: FlickText.body)),
       Expanded(key: const ValueKey('refresh-content'), child: Stack(children: [
         Positioned.fill(child: ScrollConfiguration(behavior: const _RefreshScrollBehavior(),
           child: RefreshIndicator.noSpinner(
+            key: _indicator,
             onRefresh: _refresh,
             onStatusChange: (status) { if (mounted) setState(() => _status = status); },
             child: child,
@@ -49,7 +54,7 @@ class _FlickRefreshState extends State<FlickRefresh> {
             child: IgnorePointer(child: Semantics(liveRegion: true, label: 'Refreshing',
               child: const ExcludeSemantics(child: Skeleton(height: 4))))),
       ])),
-    ]);
+    ]));
   }
 }
 

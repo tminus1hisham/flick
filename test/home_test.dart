@@ -72,6 +72,17 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('refresh invalidates the shared featured catalog once', (tester) async {
+    await pump(tester, const DiscoverScreen(), reduce: true);
+    expect(fake.requests.where((type) => type == 'movie').length, 1);
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
+    expect(fake.requests.where((type) => type == 'movie').length, 2);
+    expect(find.text('TONIGHT’S PICK'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('carousel timing, pause, reduced motion and hidden tab', (tester) async {
     Widget feature({bool active = true}) => FeaturedMovies(candidates: Future.value([film, other]), active: active,
       autoplay: false, onOpen: (_) {}, onRetry: () {});

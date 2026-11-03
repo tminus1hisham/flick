@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -21,10 +22,28 @@ void main() {
       calls.clear();
       await setPlayerPresentation(portrait: portrait);
       expect(calls.map((call) => call.method), ['SystemChrome.setEnabledSystemUIMode', 'SystemChrome.setPreferredOrientations']);
-      expect(calls.first.arguments, {'mode': portrait ? 'SystemUiMode.edgeToEdge' : 'SystemUiMode.immersiveSticky'});
+      expect(calls.first.arguments, portrait ? 'SystemUiMode.edgeToEdge' : 'SystemUiMode.immersiveSticky');
       expect(calls.last.arguments, portrait ? ['DeviceOrientation.portraitUp']
         : ['DeviceOrientation.landscapeLeft', 'DeviceOrientation.landscapeRight']);
     }
+  });
+
+  test('rotation request is dispatched even while system-bar acknowledgement is pending', () async {
+    final mode = Completer<void>();
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform, (call) async {
+        calls.add(call.method);
+        if (call.method == 'SystemChrome.setEnabledSystemUIMode') await mode.future;
+        return null;
+      });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform, null));
+    final pending = setPlayerPresentation(portrait: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, contains('SystemChrome.setPreferredOrientations'));
+    mode.complete();
+    await pending;
   });
 
   group('stoppedEarly', () {
@@ -190,6 +209,16 @@ void main() {
       expect(burst.settle(), const Duration(seconds: 110));
     });
     const duration = Duration(minutes: 40), at = Duration(seconds: 100);
+
+    test('reopening clears pending seeks and stale landing suppression', () {
+      final burst = SeekBurst()..nudge(-10, position: at, duration: duration);
+      burst.settle();
+      burst.nudge(-10, position: at, duration: duration);
+      burst.cancel();
+      expect(burst.settle(), isNull);
+      expect(burst.current(Duration.zero), isTrue);
+      expect((burst.side, burst.total), (0, 0));
+    });
 
     test('taps add up to one target; settle ends the burst', () {
       final burst = SeekBurst();

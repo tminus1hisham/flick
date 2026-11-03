@@ -484,7 +484,8 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                         // Keyed by the list so unfavouriting on Title shows here on return.
                         ? CatalogFeed.saved(favourites, key: ValueKey(favourites.map((f) => f.id).join(',')))
                         : selected == null
-                            ? const CatalogNotice(Icons.video_library_outlined, 'No catalogs for this type yet.')
+                            ? FlickRefresh(onRefresh: () async { setState(() {}); },
+                                child: const CatalogNotice(Icons.video_library_outlined, 'No catalogs for this type yet.'))
                             : CatalogFeed(selected, key: ValueKey(_key(selected))),
                   ),
                   HeroMode(
@@ -492,8 +493,9 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                     child: !searching
                         ? const SizedBox.shrink()
                         : searchable.isEmpty
-                            ? CatalogNotice(Icons.search, "Your sources can't search these titles.",
-                                action: 'Clear search', onAction: _clear)
+                            ? FlickRefresh(onRefresh: () async { setState(() {}); },
+                                child: CatalogNotice(Icons.search, "Your sources can't search these titles.",
+                                  action: 'Clear search', onAction: _clear))
                             : CatalogFeed.search(searchable,
                                 query: _query, onClear: _clear,
                                 key: ValueKey((Object.hashAll(searchable.map(_key)), _query))),

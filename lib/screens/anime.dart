@@ -238,12 +238,12 @@ class _AnimeTabState extends State<AnimeTab> {
                           ],
                           Expanded(
                             child: selected == null
-                                ? CatalogNotice(
+                                ? FlickRefresh(onRefresh: () async { setState(() {}); }, child: CatalogNotice(
                                     Icons.video_library_outlined,
                                     'No anime catalogs are switched on.',
                                     action: 'Sources',
                                     onAction: () => Navigator.pushNamed(context, '/sources'),
-                                  )
+                                  ))
                                 : CatalogFeed(
                                     selected,
                                     key: ValueKey((selected.addon.base, selected.type, selected.id)),

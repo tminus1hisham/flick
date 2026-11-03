@@ -18,15 +18,19 @@ Native `prepare` preflights a candidate proxy without replacing the active proxy
 
 The sidebar owns a modal focus scope above normal/fullscreen playback. Back, Close and the outside barrier dismiss it and restore trigger focus. TV player shortcuts, timers and delayed focus requests are suspended while it is open. The pinned Back/Close controls and house focus rings remain visible at larger text. Loading uses skeletons; empty, error and save-retry feedback stays inline. Motion uses existing tokens and respects reduced motion. Queue contents are allowed to scroll; there is no scheduled switching or mixed episode queue.
 
-As of 2026-11-03, Live uses this translucent right sidebar on phones as well as TV. Queue/Server tabs and Close stay pinned above the scrolling content. Phone width is capped at 440 dp and leaves at least 48 dp of playback exposed for outside dismissal. Safe areas and keyboard insets constrain the panel; reduced motion skips its slide. Movie queue presentation is unchanged.
+As of 2026-11-03, portrait phone Live embeds Queue/Server below the video. Game details and recovery feedback scroll above the embedded tabs, with the video staying mounted; the embedded panel has no modal Close action. The player's queue action reveals this panel. Fullscreen phones and TV retain the translucent right sidebar, with pinned tabs/Close and scrolling content. Phone sidebar width is capped at 440 dp and leaves at least 48 dp of playback exposed for outside dismissal. Safe areas and keyboard insets constrain the panel; reduced motion skips its slide. Movie queue presentation is unchanged.
 
 Tab changes start their list at the top. Server dismisses the search keyboard so channel actions regain room in short landscape layouts.
+
+Live is an accessible action in portrait, fullscreen and TV controls. It cancels pending seek bursts, resolves the current channel again and reopens with no explicit start timestamp, resuming at the provider's live edge even after pause or without a seekable cache. This reconnects and can briefly rebuffer; errors use existing Retry recovery. Cached seeking remains available separately.
 
 ## Mobile sheet (2026-11-02)
 
 Movie playback queues use the house bottom sheet on mobile, including Discover's movie queue entry. It opens at 65% height, supports compact/expanded stops and a full-height view, and reserves at least 240 dp for controls on short screens. Dragging the handle resizes it; dragging down to the minimum closes it. The primary list expands the sheet before scrolling. The handle exposes accessible increase/decrease actions. Reduced motion skips handle animations and list snapping. Keyboard insets resize the available sheet space. Back/Close remain pinned. TV keeps the translucent right sidebar; Discover on TV keeps its full queue page. Live's former mobile sheet was replaced by the sidebar described above.
 
 ## Verification and remaining acceptance
+
+Portrait/Live-action validation (2026-11-03): final 80 affected player/portrait/queue/TV/refresh tests pass. Full app/test analysis, both design gates and all 48 Android unit tests pass; the debug APK builds. The full Flutter run passed 19 tests then stalled loading unrelated Anime screen tests and was interrupted; this is not a full-suite pass. Logs: `build/live-portrait-*.log`. Physical live-edge timing, TalkBack, native video and fullscreen acceptance remain in backlog item 4.
 
 Live-sidebar validation (2026-11-03): final 17 focused Live/sidebar/movie-sheet tests pass, as do 48 Android unit tests, final touched-file analysis and both design gates. The debug APK builds. The full Flutter run had 464 passes and one landscape regression before the keyboard fix; that corrected suite passes on rerun. Full app/test analysis passed before the final keyboard fix. Logs: `build/live-sidebar-*.log`. Physical video contrast, TalkBack and native fullscreen acceptance remain outstanding in backlog item 4.
 

@@ -242,7 +242,9 @@ class _ChannelsState extends State<_Channels> {
     body: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
       child: FlickRefresh(onRefresh: () async { if (!_busy && _resolving == null) await _load(autoplay: false); },
         scrollable: !_busy && _resolving == null,
-        child: _busy || _resolving != null ? const Padding(padding: EdgeInsets.all(24), child: Skeleton(width: double.infinity, height: 76))
+        child: _busy || _resolving != null ? Semantics(liveRegion: true,
+          label: _busy ? 'Loading servers…' : 'Opening live stream…',
+          child: const Padding(padding: EdgeInsets.all(24), child: Skeleton(width: double.infinity, height: 76)))
         : _error != null ? _LiveNotice(_error!, retry: _load)
         : _channels.isEmpty ? _LiveNotice('No channels are available for this event yet.', retry: _load)
         : ListView(padding: EdgeInsets.all(context.tv ? FlickTv.insetV : FlickTokens.pageGutter), children: [
