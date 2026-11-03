@@ -138,7 +138,7 @@ void main() {
     await pump(tester, _Addons(metadata.future));
     metadata.completeError(AddonException(AddonError.unreachable));
     await tester.pumpAndSettle();
-    expect(find.textContaining("Couldn't connect"), findsOneWidget);
+    expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
     expect(focusedText(), 'Try again');
   });
 

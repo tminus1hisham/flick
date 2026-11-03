@@ -6,11 +6,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' show ClientException;
 
+import 'addons.dart';
 import 'theme.dart';
 
 /// A sentence a viewer can act on, instead of an exception dump.
 String friendlyError(Object e) => switch (e) {
-      SocketException() || ClientException() || TimeoutException() =>
+      AddonException(:final kind) => switch (kind) {
+        AddonError.timeout => 'This addon took too long to respond. Try again.',
+        AddonError.unreachable => "Couldn't reach this addon. Check your connection or try again later.",
+        AddonError.server => "The addon's server had a problem. Try again in a moment.",
+        AddonError.invalid => 'This addon returned an invalid response.',
+        AddonError.duplicate => 'This addon is already added.',
+      },
+      TimeoutException() => 'This addon took too long to respond. Try again.',
+      SocketException() || ClientException() =>
         "Can't reach this addon. Check your connection and try again.",
       _ => '$e',
     };

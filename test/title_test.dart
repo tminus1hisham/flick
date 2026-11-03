@@ -261,8 +261,25 @@ void main() {
     expect(find.text('Northstar'), findsWidgets); // group heading + filter chip
     expect(find.text('The.Kid.1921.1080p'), findsOneWidget);
     expect(find.text("Open Reel didn't answer"), findsOneWidget);
+    expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'All'), findsOneWidget);
+  });
+
+  testWidgets('timed out stream lookup explains the delay and retries only the failed source', (tester) async {
+    final fake = _Addons(_meta('movie'), sources: [_Addon('Northstar'), _Addon('Open Reel')], results: {
+      'Northstar': [_stream('Available movie')],
+      'Open Reel': AddonException(AddonError.timeout),
+    });
+    await _open(tester, fake, 'movie');
+    expect(find.text('This addon took too long to respond. Try again.'), findsOneWidget);
+    expect(find.text('Available movie'), findsOneWidget);
+    fake.results['Open Reel'] = [_stream('Recovered movie')];
+    await tester.ensureVisible(find.text('Retry')); await tester.pumpAndSettle();
+    await tester.tap(find.text('Retry')); await tester.pumpAndSettle();
+    expect(fake.streamRequests, ['Northstar', 'Open Reel', 'Open Reel']);
+    expect(find.text('Recovered movie'), findsOneWidget);
+    expect(find.text('This addon took too long to respond. Try again.'), findsNothing);
   });
 
   testWidgets('unknown seeders read "—", never 0', (tester) async {

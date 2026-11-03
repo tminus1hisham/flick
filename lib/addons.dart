@@ -50,7 +50,7 @@ typedef AddonStream = ({
 typedef StreamInfo = ({String quality, int? seeders, String? size, String? origin, List<String> lines});
 typedef Subtitle = ({String id, String url, String lang});
 
-enum AddonError { invalid, unreachable, duplicate, server }
+enum AddonError { invalid, unreachable, duplicate, server, timeout }
 
 class AddonException implements Exception {
   AddonException(this.kind);
@@ -216,7 +216,7 @@ class Addons extends ChangeNotifier {
     try {
       r = await _http.get(Uri.parse(url)).timeout(_timeout);
     } on TimeoutException {
-      throw AddonException(AddonError.unreachable);
+      throw AddonException(AddonError.timeout);
     } on http.ClientException {
       throw AddonException(AddonError.unreachable);
     } on IOException {

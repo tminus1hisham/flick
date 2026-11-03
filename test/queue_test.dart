@@ -166,4 +166,44 @@ void main() {
     await restored.load();
     expect(restored.items, hasLength(3));
   });
+
+  test('custom queue identity follows catalog ownership rather than the stream provider', () async {
+    final queue = MovieQueue(); await queue.load();
+    const a = (provider: 'catalog-a', titleId: 'custom');
+    const b = (provider: 'catalog-b', titleId: 'custom');
+    final other = Addon({'id': 'other', 'name': 'Other'}, 'https://other.example');
+    final first = QueuedMovie.fromStream('custom', 'First', null, provider, source(), scope: a);
+    final second = QueuedMovie.fromStream('custom', 'Second', null, provider, source(), scope: b);
+    expect(await queue.add(first), isTrue);
+    expect(queue.contains('custom', provider: provider.base, scope: b), isFalse);
+    expect(await queue.add(second), isTrue);
+    expect(await queue.add(QueuedMovie.fromStream('custom', 'First again', null, other, source(), scope: a)), isFalse);
+    expect(first.sameMovie('custom', null, scope: a), isTrue);
+    expect(first.sameMovie('custom', provider.base), isFalse);
+    expect(queue.contains('custom'), isFalse);
+    final restored = MovieQueue(); await restored.load();
+    expect(restored.items.map((item) => item.scope), [a, b]);
+    await restored.remove(restored.items.first);
+    await queue.load();
+    expect(queue.items.single.scope, b);
+    expect(queue.contains('custom', provider: other.base, scope: a), isFalse);
+  });
+
+  test('legacy custom queue ownership is not inferred and canonical IDs remain shared', () async {
+    final legacy = movie('custom');
+    SharedPreferences.setMockInitialValues({'movieQueue': jsonEncode([legacy.toJson()..remove('scope')])});
+    final queue = MovieQueue(); await queue.load();
+    const owner = (provider: 'catalog', titleId: 'custom');
+    expect(queue.items.single.scope, isNull);
+    expect(queue.contains('custom', provider: provider.base, scope: owner), isFalse);
+    expect(await queue.add(QueuedMovie.fromStream('custom', 'Owned', null, provider, source(), scope: owner)), isTrue);
+    for (final id in ['tt1', 'kitsu:123', 'anilist:123:1']) {
+      await queue.add(movie(id));
+      expect(await queue.add(QueuedMovie.fromStream(id, 'Shared', null, provider, source(), scope: owner)), isFalse);
+    }
+    final restored = MovieQueue(); await restored.load();
+    expect(restored.items, hasLength(5));
+    expect(restored.items.first.scope, isNull);
+    expect(restored.items[1].scope, owner);
+  });
 }

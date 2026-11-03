@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flick/addons.dart';
 import 'package:flick/torrent.dart';
@@ -127,10 +129,26 @@ void main() {
       expect(await kind((_) async => http.Response('<html>', 200), 'https://x.example'), AddonError.invalid);
       expect(await kind((_) async => throw http.ClientException('down'), 'https://x.example'),
           AddonError.unreachable);
+      expect(await kind((_) async => throw const SocketException('down'), 'https://x.example'),
+          AddonError.unreachable);
+      expect(await kind((_) async => throw TimeoutException('slow'), 'https://x.example'),
+          AddonError.timeout);
       expect(await kind((_) async => json({}, 404), 'https://x.example'), AddonError.server);
       expect(await kind(ok, 'https://v3-cinemeta.strem.io/manifest.json'), AddonError.duplicate);
       expect(await kind((_) async => json(manifest('com.linvo.cinemeta')), 'https://other.example'),
           AddonError.duplicate);
+    });
+
+    testWidgets('a request that never answers expires with a timeout error', (tester) async {
+      final response = Completer<http.Response>();
+      final a = await loaded((_) => response.future);
+      final result = expectLater(a.add('https://slow.example'),
+        throwsA(isA<AddonException>().having((e) => e.kind, 'kind', AddonError.timeout)));
+      await tester.pump(const Duration(seconds: 16));
+      await result;
+      response.complete(json(manifest('slow')));
+      await tester.pump();
+      expect(a.all.any((addon) => addon.base == 'https://slow.example'), isFalse);
     });
   });
 

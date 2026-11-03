@@ -52,6 +52,9 @@ class _Addons extends Addons {
     return switch (input) {
       'nope' => Future.error(AddonException(AddonError.invalid)),
       'twice' => Future.error(AddonException(AddonError.duplicate)),
+      'slow' => Future.error(AddonException(AddonError.timeout)),
+      'down' => Future.error(AddonException(AddonError.unreachable)),
+      'server' => Future.error(AddonException(AddonError.server)),
       _ => (pendingAdd = Completer()).future,
     };
   }
@@ -220,6 +223,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Already added'), findsOneWidget);
   });
+
+  for (final tv in [false, true]) {
+    testWidgets('source failures distinguish timeouts and retain the link for retry (TV: $tv)', (tester) async {
+      await _pump(tester, tv: tv, textScale: 1.3);
+      for (final entry in {
+        'slow': 'This addon took too long to respond. Try again.',
+        'down': "Couldn't reach it. Check the link and your connection.",
+        'server': "The addon's server had a problem. Try again in a moment.",
+      }.entries) {
+        await tester.scrollUntilVisible(find.byType(TextField), 200, scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
+        await _submit(tester, entry.key); await tester.pumpAndSettle();
+        expect(find.text(entry.value), findsOneWidget);
+        expect(find.text(entry.key), findsOneWidget);
+        expect(find.textContaining("You're offline"), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
 
   testWidgets('removing shows an inline Undo row; Undo restores at the same position', (tester) async {
     await _pump(tester);

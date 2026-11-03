@@ -29,8 +29,6 @@ final _glass = FlickTokens.background.withValues(alpha: 0.45);
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 String _day(DateTime d) => '${d.day} ${_months[d.month - 1]}';
-// The client can't tell offline from an addon being down: both are AddonError.unreachable.
-bool _offline(Object e) => e is AddonException && e.kind == AddonError.unreachable;
 void _openSources(BuildContext context) => Navigator.pushNamed(context, '/sources');
 
 /// D2 Title: a movie's streams inline, or a series' seasons and episodes (an episode opens [StreamsScreen]).
@@ -153,12 +151,11 @@ class _TitleScreenState extends State<TitleScreen> {
 
   List<Widget> _body(AsyncSnapshot<Meta> s) {
     if (s.hasError) {
-      final offline = _offline(s.error!);
       return [
         SliverToBoxAdapter(
           child: _Notice(
-            offline ? Icons.wifi_off : Icons.report_outlined,
-            offline ? "Couldn't connect. Check your connection and try again." : "Couldn't load this title.",
+            Icons.report_outlined,
+            s.error is AddonException ? friendlyError(s.error!) : "Couldn't load this title.",
             live: true,
             actions: [OutlinedButton(onPressed: _retry, child: const Text('Try again'))],
           ),
@@ -296,8 +293,8 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
   Widget _right(AsyncSnapshot<Meta> snapshot) {
     if (snapshot.hasError) { return _pane([
       SliverToBoxAdapter(child: InitialFocus(child: _Notice(
-        _offline(snapshot.error!) ? Icons.wifi_off : Icons.report_outlined,
-        _offline(snapshot.error!) ? "Couldn't connect. Check your connection and try again." : "Couldn't load this title.",
+        Icons.report_outlined,
+        snapshot.error is AddonException ? friendlyError(snapshot.error!) : "Couldn't load this title.",
         live: true, actions: [OutlinedButton(onPressed: _retry, child: const Text('Try again'))],
       ))),
     ]); }
@@ -452,8 +449,8 @@ class _SavingState extends State<_Saving> {
         Wrap(spacing: 8, runSpacing: 8, children: [
           _action(saved.isFavourite(p.id, scope: p.scope, type: p.type), Icons.favorite_border_rounded, Icons.favorite_rounded,
             'Add to favourites', 'Remove from favourites', () => saved.toggleFavourite(p)),
-          _action(saved.isLiked(p.id), Icons.thumb_up_outlined, Icons.thumb_up_rounded,
-            'Like title', 'Unlike title', () => saved.toggleLike(p.id)),
+          _action(saved.isLiked(p.id, scope: p.scope, type: p.type), Icons.thumb_up_outlined, Icons.thumb_up_rounded,
+            'Like title', 'Unlike title', () => saved.toggleLike(p.id, scope: p.scope, type: p.type)),
           _action(saved.inMyList(p), Icons.playlist_add, Icons.playlist_add_check,
             'Add to My List', 'Remove from My List', () => saved.toggleMyList(p)),
         ]),
@@ -688,6 +685,7 @@ class _StreamListState extends State<_StreamList> {
           _Notice(
             Icons.warning_amber_rounded,
             "${a.name} didn't answer",
+            detail: r is AddonException ? friendlyError(r) : null,
             live: true,
             actions: [TextButton(onPressed: () => setState(() { _ask(a); }), child: const Text('Retry'))],
           ),
@@ -793,7 +791,7 @@ class _StreamRowState extends State<_StreamRow> {
     final downloadable = (stream.url != null || stream.infoHash != null) && stream.externalUrl == null;
     final queueAction = playback.type == 'movie' && downloadable
       ? ListenableBuilder(listenable: movieQueue, builder: (context, _) => QueueIconButton(
-          tooltip: movieQueue.contains(playback.videoId, provider: addon.base) ? 'Already in playback queue' : 'Add to playback queue',
+          tooltip: movieQueue.contains(playback.videoId, provider: addon.base, scope: playback.scope) ? 'Already in playback queue' : 'Add to playback queue',
           onPressed: () async {
             final added = await movieQueue.add(QueuedMovie.fromStream(playback.videoId, playback.title,
               playback.poster ?? widget.poster, addon, stream, start: widget.start, scope: playback.scope));
@@ -801,7 +799,7 @@ class _StreamRowState extends State<_StreamRow> {
               setState(() => _playbackQueueNotice = movieQueue.error ??
                 (added ? 'Added to playback queue.' : 'Already in playback queue.'));
             }
-          }, icon: Icon(movieQueue.contains(playback.videoId, provider: addon.base) ? Icons.playlist_add_check : Icons.playlist_add)))
+          }, icon: Icon(movieQueue.contains(playback.videoId, provider: addon.base, scope: playback.scope) ? Icons.playlist_add_check : Icons.playlist_add)))
       : null;
     final downloadLabel = stream.infoHash != null ? 'Download torrent' : 'Download';
     final status = _playbackQueueNotice ?? (_queued ? 'Queued' : _queuing ? 'Queuing…' : _failed ? "Couldn't queue download. Try again." : null);

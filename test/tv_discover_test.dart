@@ -451,11 +451,11 @@ void main() {
     expect(outlined('Movies'), findsNothing, reason: 'segments sit on their track instead');
   });
 
-  testWidgets('14: offline, the grid becomes a notice whose Retry the D-pad reaches and that reloads', (tester) async {
+  testWidgets('14: an unreachable addon offers remote Retry without claiming the device is offline', (tester) async {
     final fake = _Addons()..respond = (_, _, _) => Future.error(AddonException(AddonError.unreachable));
     await pumpApp(tester, with_: fake);
-    expect(find.text("You're offline. Check your connection and try again."), findsOneWidget);
-    expect(find.byIcon(Icons.wifi_off), findsOneWidget);
+    expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
+    expect(find.byIcon(Icons.wifi_off), findsNothing);
 
     await key(tester, LogicalKeyboardKey.arrowDown);
     await key(tester, LogicalKeyboardKey.arrowDown);
@@ -552,7 +552,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('19: Anime loading and offline keep chip focus; Retry reloads the feed', (tester) async {
+  testWidgets('19: Anime loading and source failure keep chip focus; Retry reloads the feed', (tester) async {
     final page = Completer<List<MetaPreview>>();
     final fake = withAnime()..respond = (c, _, _) => c.type == 'anime' ? page.future : null;
     await pumpApp(tester, with_: fake, settle: false);
@@ -564,7 +564,7 @@ void main() {
     page.completeError(AddonException(AddonError.unreachable));
     await tester.pumpAndSettle();
     expect(focusedText(), 'Trending');
-    expect(find.text("You're offline. Check your connection and try again."), findsOneWidget);
+    expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
     await key(tester, LogicalKeyboardKey.arrowDown);
     expect(focusedText(), 'Retry');
     fake.respond = (_, _, _) => null;

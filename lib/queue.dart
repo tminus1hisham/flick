@@ -39,8 +39,9 @@ class QueuedMovie {
   final int? fileIdx;
   final Duration? start;
 
-  bool sameMovie(String id, String? provider) => this.id == id &&
-    (RegExp(r'^tt\d+$').hasMatch(id) || this.provider == provider);
+  bool sameMovie(String id, String? provider, {ContentScope? scope}) => this.id == id &&
+    (canonicalVideoId(id) ||
+      (this.scope != null || scope != null ? this.scope == scope : this.provider == provider));
 
   factory QueuedMovie.fromStream(String id, String title, String? poster, Addon addon, AddonStream stream,
       {Duration? start, ContentScope? scope}) => QueuedMovie(id: id, title: title, poster: poster, provider: addon.base, scope: scope,
@@ -83,8 +84,8 @@ class MovieQueue extends ChangeNotifier {
   Future<void>? _pending;
   String? error;
   List<QueuedMovie> get items => List.unmodifiable(_items);
-  bool contains(String id, {String? provider}) => _items.any((m) =>
-    provider == null ? m.id == id : m.sameMovie(id, provider));
+  bool contains(String id, {String? provider, ContentScope? scope}) =>
+    _items.any((m) => m.sameMovie(id, provider, scope: scope));
 
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
@@ -93,7 +94,7 @@ class MovieQueue extends ChangeNotifier {
       for (final row in jsonDecode(_prefs!.getString('movieQueue') ?? '[]') as List) {
         try {
           final item = QueuedMovie.fromJson(Map<String, dynamic>.from(row as Map));
-          if (!contains(item.id, provider: item.provider)) _items.add(item);
+          if (!contains(item.id, provider: item.provider, scope: item.scope)) _items.add(item);
         } catch (_) { /* One damaged row must not lose the rest of the queue. */ }
       }
     } catch (_) { /* A damaged registry must not block startup. */ }
@@ -101,7 +102,7 @@ class MovieQueue extends ChangeNotifier {
   }
 
   Future<bool> add(QueuedMovie item) async {
-    if (contains(item.id, provider: item.provider)) return false;
+    if (contains(item.id, provider: item.provider, scope: item.scope)) return false;
     _items.add(item);
     await save();
     return true;

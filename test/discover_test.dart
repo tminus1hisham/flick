@@ -214,11 +214,23 @@ void main() {
     await tester.pumpAndSettle();
     await search(tester, 'film');
     expect(find.text('Nothing found for “film”'), findsNothing);
-    expect(find.text("Couldn't connect. Check your connection and try again."), findsOneWidget);
+    expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
     fail = false;
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Nothing found for “film”'), findsOneWidget);
+  });
+
+  testWidgets('a timed out catalog explains the delay and retries without losing the catalog', (tester) async {
+    var fail = true;
+    _fake.respond = (_, _, _) => fail ? Future.error(AddonException(AddonError.timeout)) : null;
+    await _pump(tester); await tester.pumpAndSettle();
+    expect(find.text('This addon took too long to respond. Try again.'), findsOneWidget);
+    expect(find.textContaining("You're offline"), findsNothing);
+    fail = false;
+    await tester.tap(find.text('Try again')); await tester.pumpAndSettle();
+    expect(find.text('movie top 0'), findsOneWidget);
+    expect(find.text('This addon took too long to respond. Try again.'), findsNothing);
   });
 
   testWidgets('genre tabs reset paging, survive empty results, and ignore stale pages', (tester) async {

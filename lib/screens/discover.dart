@@ -20,9 +20,6 @@ export 'home.dart' show DiscoverScreen;
 (String, String, String) _key(Catalog c) => (c.addon.base, c.type, c.id);
 const _favourites = ('', '', 'favourites');
 
-// The client can't tell offline from an addon being down: both are AddonError.unreachable.
-bool _offline(Object? e) => e is AddonException && e.kind == AddonError.unreachable;
-
 /// D1: addon catalogs as a poster wall, with search over the current type.
 class BrowseScreen extends StatefulWidget {
   const BrowseScreen({this.onAddSources, this.initialCatalog, super.key});
@@ -669,6 +666,7 @@ class CatalogFeed extends StatefulWidget {
 }
 
 class _CatalogFeedState extends State<CatalogFeed> {
+  String _errorMessage(String fallback) => _error is AddonException ? friendlyError(_error!) : fallback;
   final _items = <MetaPreview>[];
   final _ids = <(String, String, ContentScope?)>{};
   final _searchOffsets = <Catalog, int>{};
@@ -883,8 +881,8 @@ class _CatalogFeedState extends State<CatalogFeed> {
     if (_items.isEmpty && _error != null) {
       slivers.add(SliverToBoxAdapter(
         child: TvNotice(
-          _offline(_error) ? Icons.wifi_off : Icons.report_outlined,
-          _offline(_error) ? "You're offline. Check your connection and try again." : "Couldn't load these titles.",
+          Icons.report_outlined,
+          _errorMessage("Couldn't load these titles."),
           action: 'Retry',
           onAction: _more,
         ),
@@ -921,9 +919,9 @@ class _CatalogFeedState extends State<CatalogFeed> {
       if (_items.isNotEmpty && _error != null) {
         slivers.add(SliverToBoxAdapter(
           child: TvNotice(
-            _offline(_error) ? Icons.wifi_off : Icons.report_outlined,
-            widget.searchCatalogs != null ? "Some sources couldn't be searched." :
-                _offline(_error) ? "You're offline. Check your connection." : "Couldn't load more titles.",
+            Icons.report_outlined,
+            widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('Try again.')}" :
+                _errorMessage("Couldn't load more titles."),
             action: 'Retry',
             onAction: _more,
           ),
@@ -972,9 +970,8 @@ class _CatalogFeedState extends State<CatalogFeed> {
 
         if (_items.isEmpty) {
           if (_error != null) {
-            return _offline(_error)
-                ? CatalogNotice(Icons.wifi_off, "Couldn't connect. Check your connection and try again.", action: 'Try again', onAction: _more)
-                : CatalogNotice(Icons.report_outlined, "Couldn't load these titles", action: 'Try again', onAction: _more);
+            return CatalogNotice(Icons.report_outlined, _errorMessage("Couldn't load these titles"),
+                action: 'Try again', onAction: _more);
           }
           if (!_done) return GridSkeleton(padding: gutters, delegate: grid);
           return widget.query == null
@@ -1010,12 +1007,11 @@ class _CatalogFeedState extends State<CatalogFeed> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 12, FlickTokens.pageGutter, 0),
                     child: Row(children: [
-                      Icon(_offline(_error) ? Icons.wifi_off : Icons.report_outlined,
-                          color: FlickTokens.textSecondary),
+                      const Icon(Icons.report_outlined, color: FlickTokens.textSecondary),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Text(widget.searchCatalogs != null ? "Some sources couldn't be searched." :
-                            _offline(_error) ? "Couldn't connect. Check your connection." : "Couldn't load more titles",
+                        child: Text(widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('Try again.')}" :
+                            _errorMessage("Couldn't load more titles"),
                             style: FlickText.body),
                       ),
                       const SizedBox(width: 8),

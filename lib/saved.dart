@@ -11,13 +11,15 @@ class Saved extends ChangeNotifier {
   late SharedPreferences _prefs;
   List<MetaPreview> favourites = [];
   List<MetaPreview> myList = [];
-  Set<String> likes = {};
+  Set<String> _likes = {};
+  Future<void>? _likeWrite;
 
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
     favourites = _read('favourites');
     myList = _read('myList');
-    likes = {...?_prefs.getStringList('likes')};
+    _likes = {...?_prefs.getStringList('likesV2') ??
+      _prefs.getStringList('likes')?.map((id) => jsonEncode([id]))};
   }
 
   List<MetaPreview> _read(String key) {
@@ -45,7 +47,10 @@ class Saved extends ChangeNotifier {
   bool inMyList(MetaPreview p) => myList.any((f) => _same(f, p.id, p.scope, p.type));
   bool _same(MetaPreview f, String id, ContentScope? scope, String type) =>
       f.id == id && (canonicalVideoId(id) || f.type == type && videoScope(f.id, f.scope) == videoScope(id, scope));
-  bool isLiked(String id) => likes.contains(id);
+  String _likeKey(String id, ContentScope? scope, String type) => jsonEncode(
+    videoScope(id, scope) == null ? [id] : [type, id, scope!.provider, scope.titleId]);
+  bool isLiked(String id, {ContentScope? scope, String type = 'movie'}) =>
+      _likes.contains(_likeKey(id, scope, type));
 
   Future<void> toggleFavourite(MetaPreview p) => _toggle(p, 'favourites');
   Future<void> toggleMyList(MetaPreview p) => _toggle(p, 'myList');
@@ -75,9 +80,22 @@ class Saved extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleLike(String id) async {
-    if (!likes.remove(id)) likes.add(id);
-    notifyListeners();
-    await _prefs.setStringList('likes', [...likes]);
+  Future<void> toggleLike(String id, {ContentScope? scope, String type = 'movie'}) {
+    final key = _likeKey(id, scope, type);
+    // Commit each change after saving so a failed write cannot leak into a later toggle.
+    final write = (_likeWrite ?? Future<void>.value()).then((_) async {
+      final next = {..._likes};
+      if (!next.remove(key)) next.add(key);
+      if (!await persistLikes([...next])) throw StateError('Could not save likes');
+      _likes = next;
+      notifyListeners();
+    });
+    final settled = write.then<void>((_) {}, onError: (Object _, StackTrace stack) {});
+    _likeWrite = settled;
+    settled.then((_) { if (identical(_likeWrite, settled)) _likeWrite = null; });
+    return write;
   }
+
+  @protected
+  Future<bool> persistLikes(List<String> value) => _prefs.setStringList('likesV2', value);
 }

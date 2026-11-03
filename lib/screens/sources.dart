@@ -69,7 +69,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     } on AddonException catch (e) {
       _error = switch (e.kind) {
         AddonError.invalid => "That isn't a Stremio addon link",
-        // ponytail: the contract has no offline kind, so one sentence covers both causes.
+        AddonError.timeout => friendlyError(e),
         AddonError.unreachable => "Couldn't reach it. Check the link and your connection.",
         AddonError.duplicate => 'Already added',
         AddonError.server => "The addon's server had a problem. Try again in a moment.",

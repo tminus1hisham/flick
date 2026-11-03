@@ -648,7 +648,8 @@ class _PlayerScreenState extends State<PlayerScreen>
               if (widget.onStarted == null &&
                   widget.playback?.type == 'movie') {
                 final pending = movieQueue.items
-                    .where((m) => m.sameMovie(widget.playback!.videoId, null))
+                    .where((m) => m.sameMovie(widget.playback!.videoId, null,
+                        scope: widget.playback!.scope))
                     .firstOrNull;
                 if (pending != null) movieQueue.remove(pending);
               }

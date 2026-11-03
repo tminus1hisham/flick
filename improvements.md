@@ -1,6 +1,6 @@
 # Improvements
 
-Audited against the current source and recorded verification on 2026-11-03. One implementation item remains. Implemented features with outstanding physical-device checks are listed separately; they are not new feature work. Source inspection does not establish device acceptance. Item numbers remain stable for existing references in `CLAUDE.md` and design documents.
+Audited against the current source and recorded verification on 2026-11-03. Implementation work and source-backed suggestions are listed below in priority order. Implemented features with outstanding physical-device checks are listed separately; they are not new feature work. Source inspection does not establish device acceptance. Item numbers remain stable for existing references in `CLAUDE.md` and design documents.
 
 ## How agents maintain this list
 
@@ -11,14 +11,28 @@ Audited against the current source and recorded verification on 2026-11-03. One 
 - Add concrete, useful improvements discovered during work, with the current gap, user benefit, completion criteria, and relevant source or code evidence. Merge duplicates and keep the list prioritized. Do not add speculative features simply to grow it.
 - Adding an idea does not authorize implementing it. Keep unrelated improvements out of the current task.
 
-## Implementation work — next item is 9
+## Implementation work — next item is 15
 
-### 9. Scope custom title likes and queue deduplication
+### 15. Filter stream choices by quality (P2)
 
-- **Gap:** `Saved.isLiked` and like toggles still compare raw IDs. My List/favourites now retain custom content ownership and are no longer part of this gap. `QueuedMovie.sameMovie` scopes custom IDs to the selected stream provider rather than the owning catalog, so different custom titles using one stream addon can collapse into one queue entry.
-- **Benefit:** Liking or queuing one custom title must not select, remove or hide another provider's title with the same ID.
-- **Complete when:** Use content ownership for these comparisons while preserving shared canonical IDs. Retain existing saved data without guessing ownership for legacy custom entries; test colliding custom IDs, different stream providers, removal and restart.
-- **Evidence:** `lib/saved.dart`, title like callers in `lib/screens/title.dart`, and `QueuedMovie.sameMovie`/`MovieQueue.contains` in `lib/queue.dart`. This is separate from the completed resume-scoping work.
+- **Gap:** Stream selection filters by addon only; parsed quality and seeder information are displayed but cannot narrow a long result list.
+- **Benefit:** Find suitable 720p/1080p/4K sources with less scrolling on phone and TV.
+- **Complete when:** Reuse parsed quality for optional filters within existing source groups, retain unknown-quality results through an explicit choice, and distinguish no matching results from no available streams. Preserve Resume/Start over, download/queue actions and remote focus as sources arrive.
+- **Evidence:** `StreamInfo`/`describe` in `lib/addons.dart` and `_StreamListState`/`_StreamRow` in `lib/screens/title.dart`.
+
+### 16. Expose existing playback defaults in Settings (P2)
+
+- **Gap:** Settings exposes previews, history and Sources, while saved audio/subtitle languages, subtitle appearance and next-episode autoplay are controlled from playback.
+- **Benefit:** Configure playback before opening a video and inspect the currently saved defaults in one place.
+- **Complete when:** Reuse existing preference storage and house controls for these defaults; distinguish device-language defaults from explicit subtitle Off. Keep player controls consistent and verify save failures, restart persistence, larger text and TV focus. This extends access to existing preferences rather than rebuilding items 2 and 3.
+- **Evidence:** `lib/screens/settings.dart`, `Settings` in `lib/state.dart`, and preference controls in `lib/screens/player.dart`.
+
+### 17. Search Browse titles while typing (P3)
+
+- **Gap:** Browse updates the query on submit; typing only clears the active query when the field becomes empty.
+- **Benefit:** Reduce keyboard actions when finding a title.
+- **Complete when:** Debounce nonempty input, retain explicit submit for immediate searches, prevent stale responses replacing newer results, and cancel pending work on clear/close/disposal. Preserve TV keyboard traversal and current type/catalog behavior; test rapid edits and clearing during a request.
+- **Evidence:** Phone/TV search fields and query handling in `lib/screens/discover.dart`.
 
 ## Device verification only — features already implemented
 
@@ -52,6 +66,8 @@ For every relevant scenario, check phone/TV accessibility: TalkBack, larger text
 - **Sport-loader acceptance:** Sport-specific loading is implemented for event/server lookup, stream opening/retry, Queue/Server switching, buffering and pull feedback. On physical phone/TV verify all sport scenes (especially the F1 car), smooth motion, reduced-motion still frames, no animation after backgrounding, destination-sport feedback during switches, TalkBack announcements and preserved remote focus. Check portrait/fullscreen/PiP and network recovery; widget renders do not establish native-video acceptance. Evidence: `lib/kit/live_loading.dart`, `test/live_loading_test.dart` and `design/live-loading.md`.
 - **Evidence:** `CLAUDE.md` device scenarios, `design/live.md`, `design/playback-queue.md`, `test/live_test.dart`, `test/live_player_test.dart` and queue/player regression tests. Emulator audio and widget previews do not establish decoded-video acceptance.
 
+- **Custom queue identity acceptance:** Content ownership now scopes queue deduplication, source-row feedback and startup removal. On phone/TV verify colliding custom IDs from different catalogs using one stream addon, the same owned title through different stream addons, restart and offline startup. Legacy unscoped records retain their source-based identity without inferred ownership. Automated coverage: `test/queue_test.dart` and `test/movie_queue_test.dart`.
+
 - **Movie performance acceptance:** Compare the same direct movie and torrent before/after this change, with zero, one and several background downloads (three repetitions each). Record first-frame time, total stall seconds, cached/uncached seek recovery, Wi-Fi off/on recovery, download throughput and peak memory. Verify temporary 8-second seek buffering, transient EOF recovery versus a confirmed early-end Retry at the retained position, normal completion/Up Next, PiP and source-change cancellation. No phone or emulator was connected for this work; speed and stability gains remain unmeasured.
 
 ### 5. Saved external subtitles offline: device acceptance
@@ -72,6 +88,8 @@ For every relevant scenario, check phone/TV accessibility: TalkBack, larger text
 
 Sources controls are also embedded in Settings, below a shared row for Autoplay previews and Viewing history. Include that entry point in the remaining add/remove/Undo/update/error, larger-text, remote reveal and TalkBack device checks; it reuses the same implementation as the standalone page.
 
+- **Addon error-message acceptance:** Timeouts now remain distinct from transport failures in the shared client. Source setup, Browse (including pagination/partial searches), title metadata and per-source stream lookup show actionable messages without claiming the device is offline from one failed request. On phone/TV verify real slow/unreachable/failed sources, readable wrapping/announcements and retained link/query/results/remote Retry focus. Automated evidence: `test/addons_test.dart`, `test/sources_test.dart`, Browse/title phone/TV tests and `test/widgets_test.dart`. No connectivity monitor or request retry policy was added.
+
 - **Already implemented:** TV safe-area spacing, house headings, larger rows/artwork and TV typography across HTTP/kept/legacy downloads, Sources and torrent startup. Existing Material actions retain their activation behavior with kit focus rings; traversal reveals download/file rows. Sources Remove/Undo preserves focus. Automatic torrent startup uses the episode/title label; manual file choices retain paths to distinguish files. Widget checks cover remote activation, scrolling, menu Back/focus restoration and 1.3× text.
 - **Remaining:** Physical Android TV remote and TalkBack checks for mixed download backends and their state changes, deletion/confirmation/cancellation, storage Retry, Sources add/remove/Undo/update/error actions, magnet entry, torrent errors/Retry/Back and returning from playback. Check visible rings/reveal, larger text, reduced motion, keyboard dismissal and shell/route Back behavior on the device.
 - **Evidence:** `lib/kit/tv_surface.dart`, the four utility screens, `test/tv_utilities_test.dart`, `test/sources_test.dart`, `test/download_controls_test.dart` and existing shell/offline regressions. No physical device was controlled.
@@ -88,6 +106,8 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Remaining:** Physical phone/TV video and muted autoplay, player controls/branding and TV remote access, blocked/restricted trailers and unavailable WebView fallback. Verify offscreen/tab/route/background teardown, return/resume and repeated carousel changes without background audio or leaked views. Check the branded header and Queue icon beside Search, Settings tab (preview preference and history, including Back/focus restoration), category filters and Anime/Live tab return, artwork swipe/slide indicators, labelled hero actions, My List saved-state feedback, lightweight See all links, horizontal remote traversal, focus restoration, TalkBack and larger text. Verify movie and series heroes, metadata-logo failure fallback and unobstructed preview controls. Check My List persistence. No device was connected during implementation; native builds and fake-player tests do not establish this acceptance.
 - **Additional compact-control acceptance:** Check the smaller Discover category pills and Live in-player sport/Add to queue pills on phone/TV with TalkBack, remote focus and larger text; verify denser game cards remain readable. Confirm previews start off with no saved preference, explicit On/Off survives restart, and Pause/Resume still controls carousel rotation.
 - **Evidence:** `design/home.md`, `lib/screens/home.dart`, `lib/screens/live_queue.dart`, `lib/state.dart`, `lib/trailers.dart`, native `TrailerView.kt` and home/trailer/saved tests.
+
+- **Custom likes acceptance:** Likes now use catalog ownership/type for custom titles and shared canonical IDs. Legacy raw likes remain unscoped; a successful change writes the versioned collection without deleting the legacy data. Like/unlike saves commit only after success, retain the previous state on failure and use the existing inline error/Retry action. On phone/TV check colliding custom titles, migration/restart and TalkBack/remote state announcements; storage failure feedback has widget coverage. Evidence: `test/saved_test.dart`, `test/like_save_failure_test.dart` and `lib/saved.dart`.
 
 ### 11. Light Cut startup: device acceptance
 

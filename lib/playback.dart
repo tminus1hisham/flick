@@ -88,7 +88,7 @@ final class PickStream extends AddonNext {
 /// externalUrl → the service's app or site. [addon] (the source of [s]) lets Up Next find the next episode's
 /// stream in the same binge group. Returns when the user is back on a stream list.
 Future<void> play(BuildContext context, AddonStream s, Playback p, {Addon? addon, Duration? start, QueuedMovie? queued}) async {
-  queued ??= movieQueue.items.where((m) => m.sameMovie(p.videoId, addon?.base) && p.type == 'movie').firstOrNull;
+  queued ??= movieQueue.items.where((m) => m.sameMovie(p.videoId, addon?.base, scope: p.scope) && p.type == 'movie').firstOrNull;
   for (var moved = false;; moved = true) {
     final external = s.externalUrl, url = s.url;
     if (external != null) {

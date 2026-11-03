@@ -183,6 +183,25 @@ void main() {
     expect(movieQueue.items, [second]);
   });
 
+  testWidgets('starting a custom movie removes only its catalog-owned queue entry', (tester) async {
+    const a = (provider: 'catalog-a', titleId: 'custom');
+    const b = (provider: 'catalog-b', titleId: 'custom');
+    final first = QueuedMovie.fromStream('custom', 'First', null, _provider, _stream(), scope: a);
+    final second = QueuedMovie.fromStream('custom', 'Second', null, _provider, _stream(), scope: b);
+    await movieQueue.add(first);
+    await movieQueue.add(second);
+    final routes = _Routes();
+    await pump(tester, const SizedBox(), observer: routes);
+    final other = Addon({'id': 'other', 'name': 'Other'}, 'https://other.test');
+    final done = play(routes.navigator!.context, _stream(), moviePlayback(second), addon: other);
+    (routes.screen as PlayerScreen).onStarted!();
+    await tester.idle();
+    expect(movieQueue.items, [first]);
+    routes.navigator!.pop();
+    await done;
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('offline player results continue through the shared movie queue handoff', (tester) async {
     final routes = _Routes();
     await pump(tester, const SizedBox(), observer: routes);
