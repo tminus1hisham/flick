@@ -236,7 +236,7 @@ class Downloads extends ChangeNotifier {
     if (_closed) return;
     final active = _playbacks.isNotEmpty;
     final ids = _playbacks.values.whereType<int>().toList();
-    if (device.torrents && (_nativePriority?.$1 != active || !listEquals(_nativePriority?.$2, ids))) {
+    if (device.torrentDownloads && (_nativePriority?.$1 != active || !listEquals(_nativePriority?.$2, ids))) {
       await (await _e).setPlaybackPriority(active, ids);
       _nativePriority = (active, ids);
     }
@@ -550,7 +550,7 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> restoreTorrents() async {
-    if (_restoringTorrents || !device.torrents) return;
+    if (_restoringTorrents || !device.torrentDownloads) return;
     _restoringTorrents = true;
     try {
       final engine = await torrentEngine();

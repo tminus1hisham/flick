@@ -267,8 +267,30 @@ void main() {
     expect(find.widgetWithText(ChoiceChip, 'All'), findsOneWidget);
   });
 
-  testWidgets('off Android, torrent rows give way to a count and direct links stay playable', (tester) async {
+  testWidgets('on Windows torrent rows play but offer no torrent download; direct links keep Download', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await _open(
+          tester,
+          _Addons(_meta('movie'), sources: [_Addon('Northstar'), _Addon('Open Reel')], results: {
+            'Northstar': [_stream('The.Kid.1921.1080p'), _stream('The.Kid.1921.720p')],
+            'Open Reel': [_stream('The.Kid.direct', infoHash: null, url: 'https://video.example/kid.mp4')],
+          }),
+          'movie');
+
+      expect(find.text('The.Kid.1921.1080p'), findsOneWidget);
+      expect(find.textContaining('need the Android app'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Download torrent')), findsNothing);
+      expect(find.byTooltip('Download torrent'), findsNothing);
+      expect(find.text('The.Kid.direct'), findsOneWidget);
+      expect(find.byTooltip('Download'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('without a torrent engine (iOS), torrent rows give way to a count and direct links stay playable', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     try {
       await _open(
           tester,

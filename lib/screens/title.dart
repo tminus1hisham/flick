@@ -816,8 +816,10 @@ class _StreamRowState extends State<_StreamRow> {
       if (i.size != null) [TextSpan(text: i.size, style: context.tv ? streamMonoStyle.copyWith(fontSize: 14) : streamMonoStyle)],
       if (i.origin != null) [TextSpan(text: i.origin)],
     ];
-    final downloadable = (stream.url != null || stream.infoHash != null) && stream.externalUrl == null;
-    final queueAction = playback.type == 'movie' && downloadable
+    final source = (stream.url != null || stream.infoHash != null) && stream.externalUrl == null;
+    // Off Android a torrent streams but is never offered as a download.
+    final downloadable = source && (stream.infoHash == null || device.torrentDownloads);
+    final queueAction = playback.type == 'movie' && source
       ? ListenableBuilder(listenable: movieQueue, builder: (context, _) => QueueIconButton(
           tooltip: movieQueue.contains(playback.videoId, provider: addon.base, scope: playback.scope) ? 'Already in playback queue' : 'Add to playback queue',
           onPressed: () async {

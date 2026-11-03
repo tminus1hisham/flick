@@ -81,6 +81,10 @@ class Device {
   /// Windows: the TV shell driven by mouse and keyboard.
   bool get desktop => defaultTargetPlatform == TargetPlatform.windows;
 
-  /// Torrent streams play only where the native engine exists.
-  bool get torrents => android;
+  /// Torrent streams play where a torrent engine exists: Kotlin on Android, libtorrent behind the Dart engine on
+  /// Windows.
+  bool get torrents => android || desktop;
+
+  /// Kept torrents, torrent downloads and their native priority/restore are Android only.
+  bool get torrentDownloads => android;
 }

@@ -1,7 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+
+import 'torrent_engine.dart';
 
 final _btih = RegExp(r'^urn:btih:([0-9a-f]{40}|[a-z2-7]{32})$', caseSensitive: false);
 final _btmh = RegExp(r'^urn:btmh:1220[0-9a-f]{64}$', caseSensitive: false);
@@ -246,8 +249,12 @@ Future<String> downloadDir(String hash) async {
 Future<Directory> _root() async =>
     Directory('${(await getTemporaryDirectory()).path}/flick-torrents');
 
-/// The torrent engine. Data left behind by a killed process is swept natively, on the first add.
-Future<TorrentEngine> torrentEngine() async => const TorrentEngine._();
+LibtorrentEngine? _dartEngine;
+
+/// The torrent engine: Kotlin on Android, the shared Dart engine over libtorrent elsewhere. Data left behind by a
+/// killed process is swept on the first add.
+Future<TorrentEngine> torrentEngine() async =>
+    defaultTargetPlatform == TargetPlatform.android ? const TorrentEngine._() : _dartEngine ??= LibtorrentEngine();
 
 /// A fresh directory for one torrent session's data.
 Future<Directory> torrentDir() async {
