@@ -7,6 +7,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../kit/focus.dart';
+import '../kit/refresh.dart';
 import '../kit/tv_surface.dart';
 
 /// D4 Sources: installed addons (bundled with switches, user-added with remove + inline Undo)
@@ -91,7 +92,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
     final fade = MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.artworkFadeDuration;
     return Scaffold(
       appBar: context.tv ? null : AppBar(title: const Text('Sources'), toolbarHeight: 48),
-      body: TvSurface(title: 'Sources', back: Navigator.canPop(context), child: ListenableBuilder(
+      body: TvSurface(title: 'Sources', back: Navigator.canPop(context), child: FlickRefresh(
+        onRefresh: () async { setState(() {}); }, child: ListenableBuilder(
         listenable: addons,
         builder: (context, _) {
           final all = addons.all;
@@ -151,7 +153,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
             ],
           );
         },
-      )),
+      ))),
     );
   }
 

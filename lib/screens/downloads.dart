@@ -8,6 +8,7 @@ import '../playback.dart';
 import '../kit/sheet.dart';
 import '../kit/progress.dart';
 import '../kit/focus.dart';
+import '../kit/refresh.dart';
 import '../kit/tv_surface.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -21,7 +22,12 @@ class DownloadsScreen extends StatelessWidget {
   const DownloadsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => TvSurface(title: 'Downloads', action: const MagnetButton(), child: ListenableBuilder(
+  Widget build(BuildContext context) => TvSurface(title: 'Downloads', action: const MagnetButton(), child: FlickRefresh(
+      onRefresh: () async {
+        await downloads.refresh();
+        await downloads.restoreTorrents();
+        await downloads.refreshEnvironment();
+      }, child: ListenableBuilder(
         listenable: downloads,
         builder: (context, _) {
           // Only stream downloads play; a record without stream metadata is skipped.
@@ -59,7 +65,7 @@ class DownloadsScreen extends StatelessWidget {
               DownloadRow(key: ValueKey(r.taskId), record: r, poster: downloads.posterOf(r.taskId), stream: stream),
           ]);
         },
-      ));
+      )));
 }
 
 /// One download row. Public only so previews can render it without the manager.

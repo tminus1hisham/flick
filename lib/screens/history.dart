@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/refresh.dart';
 import '../theme.dart';
 
 /// Local unfinished-video checkpoints; removing one also removes its automatic resume position.
@@ -79,7 +80,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
           child: Align(alignment: Alignment.centerLeft, child: _action('Back', () => Navigator.pop(context),
             node: _back, autofocus: context.tv)),
         ),
-        Expanded(child: ListenableBuilder(listenable: widget.history, builder: (context, _) {
+        Expanded(child: FlickRefresh(onRefresh: () async { setState(() {}); },
+          child: ListenableBuilder(listenable: widget.history, builder: (context, _) {
         final entries = widget.history.entries;
         return ListView(
           padding: EdgeInsets.all(context.tv ? FlickTv.insetH : FlickTokens.pageGutter),
@@ -112,7 +114,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ],
           ],
         );
-      })),
+      }))),
       ]),
     )),
   );

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -9,6 +9,24 @@ import 'package:flick/screens/player.dart';
 // PlayerScreen can't be pumped headless: Player() needs libmpv, which
 // `flutter test` doesn't have. These cover the decisions it delegates to.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('phone Live portrait and fullscreen presentation restore without unlocking rotation', () async {
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform, (call) async { calls.add(call); return null; });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform, null));
+    for (final portrait in [true, false, true]) {
+      calls.clear();
+      await setPlayerPresentation(portrait: portrait);
+      expect(calls.map((call) => call.method), ['SystemChrome.setEnabledSystemUIMode', 'SystemChrome.setPreferredOrientations']);
+      expect(calls.first.arguments, {'mode': portrait ? 'SystemUiMode.edgeToEdge' : 'SystemUiMode.immersiveSticky'});
+      expect(calls.last.arguments, portrait ? ['DeviceOrientation.portraitUp']
+        : ['DeviceOrientation.landscapeLeft', 'DeviceOrientation.landscapeRight']);
+    }
+  });
+
   group('stoppedEarly', () {
     const d = Duration(minutes: 100);
     bool early({

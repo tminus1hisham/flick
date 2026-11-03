@@ -31,6 +31,7 @@ abstract final class FlickTokens {
   static const stateDuration = Duration(milliseconds: 120);
   static const artworkFadeDuration = Duration(milliseconds: 180);
   static const sheetDuration = Duration(milliseconds: 280);
+  static const introDuration = Duration(milliseconds: 1800);
   static const curveIn = Curves.easeOutCubic;
   static const curveOut = Curves.easeInCubic;
 
@@ -741,6 +742,9 @@ ButtonStyle playButtonStyle(BuildContext context) {
 /// The Light Cut: a solid screen with a diagonal slit. Pass `label: null`
 /// when the mark sits next to the "Flick" wordmark, so it is announced once.
 class FlickMark extends StatelessWidget {
+  /// Shared launcher geometry for the startup light effect, in 108-unit coordinates.
+  static Path get masterPath => _FlickMarkPainter.master.path;
+  static Path get masterCutPath => Path()..addPolygon(_FlickMarkPainter.master.slit, true);
   const FlickMark({super.key, this.size = 24, this.label = 'Flick'})
       : master = false,
         assert(size > 0);
@@ -788,13 +792,13 @@ class _FlickMarkPainter extends CustomPainter {
   final List<Offset> outline;
   final List<Offset> slit;
 
+  Path get path => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addPolygon(outline, true)
+    ..addPolygon(slit, true);
+
   @override
   void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addPolygon(outline, true)
-      ..addPolygon(slit, true);
-
     canvas.save();
     canvas.scale(size.width / canvasSize, size.height / canvasSize);
     canvas.drawPath(path, Paint()..color = FlickTokens.flickMark);

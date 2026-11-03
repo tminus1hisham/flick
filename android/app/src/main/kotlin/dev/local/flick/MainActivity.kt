@@ -13,6 +13,7 @@ class MainActivity : FlutterActivity() {
     private var miruroBrowser: MiruroBrowser? = null
     private var fctv: Fctv? = null
     private var trailers: TrailerViewFactory? = null
+    private var intro: IntroSound? = null
     private var pip: MethodChannel? = null
     private var pipPlaying = false
     private val supportsPip: Boolean
@@ -40,6 +41,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        intro = IntroSound(this, flutterEngine.dartExecutor.binaryMessenger)
         trailers = TrailerViewFactory(flutterEngine.dartExecutor.binaryMessenger).also {
             flutterEngine.platformViewsController.registry.registerViewFactory("flick/trailer", it)
         }
@@ -72,7 +74,14 @@ class MainActivity : FlutterActivity() {
         pip?.invokeMethod("changed", inPip)
     }
 
+    override fun onResume() {
+        super.onResume()
+        intro?.foreground = true
+    }
+
     override fun onPause() {
+        intro?.foreground = false
+        intro?.stop()
         trailers?.pauseAll()
         super.onPause()
     }
@@ -83,6 +92,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        intro?.dispose()
+        intro = null
         trailers?.dispose()
         trailers = null
         pip?.setMethodCallHandler(null)

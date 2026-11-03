@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/refresh.dart';
 import '../kit/sidebar.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -798,17 +799,37 @@ class _CatalogFeedState extends State<CatalogFeed> {
     if (mounted) setState(() => _loading = false);
   }
 
+  Future<void> _refresh() async {
+    setState(() {
+      _generation++;
+      _items.clear();
+      _ids.clear();
+      _searchOffsets.clear();
+      _searchSeen.clear();
+      _searchDone.clear();
+      _searchFailures.clear();
+      _loading = _done = false;
+      _error = null;
+      if (widget.saved case final saved?) {
+        _items.addAll(saved);
+        _done = true;
+      }
+    });
+    await _more();
+  }
+
   Future<void> _searchMore() async {
+    final generation = _generation;
     final pending = widget.searchCatalogs!.where((c) => !_searchDone.contains(c) &&
         (_searchFailures.isEmpty || _searchFailures.containsKey(c))).toList().iterator;
     setState(() { _loading = true; _error = null; });
     Future<void> worker() async {
-      while (mounted && pending.moveNext()) {
+      while (mounted && generation == _generation && pending.moveNext()) {
         final catalog = pending.current;
         try {
           final skip = _searchOffsets[catalog] ?? 0;
           final page = await addons.catalog(catalog, search: widget.query, skip: skip);
-          if (!mounted) return;
+          if (!mounted || generation != _generation) return;
           final seen = _searchSeen.putIfAbsent(catalog, () => <(String, String, ContentScope?)>{});
           final fresh = page.where((m) => seen.add((m.type, m.id, m.scope))).toList();
           setState(() {
@@ -818,14 +839,14 @@ class _CatalogFeedState extends State<CatalogFeed> {
             _items.addAll(fresh.where((m) => _ids.add((m.type, m.id, m.scope))));
           });
         } catch (e) {
-          if (!mounted) return;
+          if (!mounted || generation != _generation) return;
           _searchFailures[catalog] = e;
         }
       }
     }
     // Each source keeps its own offset; slow sources cannot hold back visible results.
     await Future.wait([for (var i = 0; i < 4; i++) worker()]);
-    if (!mounted) return;
+    if (!mounted || generation != _generation) return;
     setState(() {
       _loading = false;
       _error = _searchFailures.values.firstOrNull;
@@ -929,7 +950,7 @@ class _CatalogFeedState extends State<CatalogFeed> {
 
   @override
   Widget build(BuildContext context) {
-    final feed = _feed();
+    final feed = FlickRefresh(onRefresh: _refresh, child: _feed());
     if (context.tv || widget.query != null || (widget.catalog?.genres.isEmpty ?? true)) return feed;
     return Column(children: [_genres(), Expanded(child: feed)]);
   }

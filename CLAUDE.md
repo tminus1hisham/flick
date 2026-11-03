@@ -6,8 +6,8 @@ This file is the shared source for continuing the work in a new session. Read it
 
 ## Gates (run before calling anything done)
 - `flutter analyze lib test`: no issues after validation gate cleanup. Scope to app/test rather than the nested worktree in `.claude`.
-- `flutter test --concurrency=1`: 447 tests pass after the Discover home redesign; final compact-toolbar checks also pass (14 home/history tests).
-- Kotlin unit tests: `cd android; ./gradlew :app:testDebugUnitTest`: 46 tests pass, including the native trailer trust-boundary check.
+- `flutter test --concurrency=1`: latest full run had 460 passes and one obsolete More Info text lookup; the corrected integration test and final Discover checks pass on rerun (16 tests including four layout exports). See Compact Discover controls below.
+- Kotlin unit tests: `cd android; ./gradlew :app:testDebugUnitTest`: 48 tests pass, including native trailer and startup-sound checks.
 - `flutter build apk --debug`: passes after validation gate cleanup; APK at `build/app/outputs/flutter-apk/app-debug.apk`.
 - Design rules: `python ~/.claude/skills/build-mobile/scripts/gates.py .`: zero stock-control/colour violations and zero suppressions after cleanup. `design/gates.json` identifies the actual token file, `lib/theme.dart`.
 - `PlayerScreen` cannot be pumped in widget tests without native libmpv. Test pure helpers and the independent TvPlayerControls instead.
@@ -65,6 +65,24 @@ This file is the shared source for continuing the work in a new session. Read it
 - `lib/addons.dart` has one `// ignore: valid_regexps` on the emoji regex. The lint parses it without `unicode: true`; the regex is valid and pinned by tests.
 
 ## Status (2026-11-03)
+
+### Live side panel on phones
+
+Live Queue/Server now opens the existing translucent right sidebar on phone and TV, including fullscreen. Tabs and Close stay pinned, content scrolls above the keyboard, and phone sizing leaves at least 48 dp of playback exposed. Back/Close/outside dismissal restores trigger focus and retains preparation cancellation. Movie queues retain the mobile sheet. No dependencies, native playback or persistence changes. Physical video readability, TalkBack and fullscreen acceptance remain in `improvements.md` item 4.
+
+Switching tabs resets list position; Server dismisses the search keyboard. Final focused verification passes all 17 Live/sidebar/movie-sheet regressions, including portrait/landscape at 1.3× text, keyboard clearance, reduced motion, translucency, source selection, cancellation and phone/TV dismissal/focus restoration. The full Flutter run recorded 464 passes and one landscape regression before the final keyboard fix; the corrected suite passes on rerun, and the full suite was not repeated afterward. Full app/test analysis passed before that fix; final analysis of all four touched Dart files and both design gates passes. All 48 Android unit tests pass. The debug APK builds at `build/app/outputs/flutter-apk/app-debug.apk`; an initial packaging attempt timed out on the parallel Android-test Gradle lock, and the sequential retry passed. Logs are in `build/live-sidebar-*.log`. No physical device or paid data was used; unrelated existing workspace edits were preserved.
+
+### Compact Discover controls
+
+Featured navigation now uses a single icon strip immediately below the preview, leaving YouTube controls and branding unobstructed. Info, My List and the external trailer action sit beside the title; My List uses an accent check when saved. TV title actions reveal labels on focus/hover in a reserved caption area without shifting controls or duplicating tooltips. Phone keeps long-press tooltips and spoken labels. The header moves its toolbar below Discover when the measured heading and icon targets cannot fit together, keeping the heading intact at larger text sizes. Catalog headings wrap beside lightweight trailing See all links; Retry actions remain labelled. Existing carousel timing, preview lifecycle, saved state and catalog navigation are preserved. No dependencies, native-player or persistence changes were made for these controls.
+
+Verification: the full Flutter run finished with 460 passes and one integration failure from finding the removed More Info text. That finder was changed to the tooltip; the final home/app rerun passes all 16 checks, including rotation pause/resume, title navigation, saved state, trailer failure, catalog routing, TV focus/hover captions, remote activation/restoration and four real-font phone/TV layout exports. The full suite was not repeated after that finder/header fix. Final analysis and both design gates pass with zero issues/violations; all 48 Android unit tests pass and the debug APK builds at `build/app/outputs/flutter-apk/app-debug.apk`. Logs are in `build/discover-controls/`. Its phone/TV exports use fixture titles and placeholder artwork at normal and 1.3× text, not native-video evidence. Physical controls/TalkBack acceptance remains in `improvements.md` item 10; no physical device or paid data was used. Concurrent startup edits were preserved.
+
+### Light Cut startup animation
+
+The existing splash handoff now plays a skippable 1.8-second Flutter light reveal using the shared launcher geometry and Afterglow palette. Home stays mounted with its initial focus while touch, early remote keys and semantics are gated. Reduced motion, accessible skip and backgrounding end the sequence and sound immediately without replay. Android preloads an original locally synthesized PCM cue through `SoundPool` and the private `flick/intro` channel; late/unloaded requests, quiet-device modes and other active audio remain silent. No packages, permissions or audio focus were added. Reproduce the cue with `python tool/generate_intro.py`.
+
+Verification: the full Flutter run passes 458 tests, including 13 splash regressions and phone/landscape/TV phase renders in `build/intro/` with a placeholder home. Flutter analysis and both design gates are clean; all 48 Android unit tests pass, including quiet-device and stale-request sound policy. The debug APK builds at `build/app/outputs/flutter-apk/app-debug.apk`; its original WAV resource was verified in the package. Logs: `build/intro-flutter-tests.log` and `build/intro-apk-build.log`. Separate home-control/test/version edits appeared during verification and were left untouched; these results do not establish acceptance of those concurrent changes. Physical alignment, performance, audio and TalkBack/remote acceptance remain in backlog item 11; no physical device was controlled.
 
 ### Discover home and trailer previews
 
@@ -315,8 +333,9 @@ Phase 4, phone pass (2026-10-30, Redmi Note 11 Pro 2201116TG, Android 13, 8 GB, 
 - Not tested: Wi-Fi â†’ LTE switch (paid data, needs the user's go-ahead), Jellyfin (no server reachable), a dead source in the player, a low-RAM phone.
 
 ## Next
+- Light Cut startup is implemented: finish physical phone/TV splash alignment, frame pacing, sound synchronization/quiet-device policy and TalkBack/remote skip acceptance in `improvements.md` item 11. The widget renders use a placeholder home screen; they do not establish hardware/audio acceptance.
 - Discover home is implemented. Complete physical phone/TV preview, lifecycle, remote/TalkBack and saved-list acceptance from backlog item 10; do not rebuild the home rows or embedded player.
-- Verify queue playback on physical phone/TV: mobile sheet dragging, dismissal, TalkBack resize actions, rotation and live-search keyboard; movie completion/manual next through direct, torrent, fullscreen and offline playback; changed/missing providers; live Server/game switching, Retry and cancellation without leaked proxies. See `design/playback-queue.md` and backlog item 4.
+- Verify queue playback on physical phone/TV: movie sheet dragging, dismissal and TalkBack resize actions; Live translucent sidebar readability, pinned tabs/Close, rotation, search keyboard and focus restoration in normal/fullscreen playback; movie completion/manual next through direct, torrent, fullscreen and offline playback; changed/missing providers; live Server/game switching, Retry and cancellation without leaked proxies. See `design/playback-queue.md` and backlog item 4.
 - Download network/storage controls are implemented. Finish physical phone/TV metered/unmetered switching, background/restart transfers, disk-full/cleanup/Retry and accessibility acceptance in `improvements.md` item 6; do not rebuild the controls.
 - Audio/subtitle preferences, timing/readability controls and saved offline captions are implemented; finish their physical phone/TV acceptance in `improvements.md` items 2, 3 and 5. The next numbered implementation item is saved-title/queue ownership scoping (item 9). Validation gate cleanup is implemented; physical acceptance of its migrated controls remains in item 8.
 - Continue Watching and custom addon identity scoping are implemented. Finish only the real-provider/physical phone/TV restart/offline/accessibility checks in `improvements.md` item 1; do not rebuild the completed resume controls.

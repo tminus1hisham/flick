@@ -22,7 +22,7 @@ Audited against the current source and recorded verification on 2026-11-03. One 
 
 ## Device verification only — features already implemented
 
-Do not rebuild these features when asked for the next implementation item. The current shared tree passes 447 Flutter tests and the Android unit-test gate (46 tests); analysis/design gates are clean and the debug APK builds, as recorded in `CLAUDE.md`. That evidence is not physical-device acceptance. Reuse existing tests and acceptance scenarios. Record device/app versions and results, and retain only failing or unverified scenarios below.
+Do not rebuild these features when asked for the next implementation item. Automated validation results and their scope are recorded in `CLAUDE.md`. That evidence is not physical-device acceptance. Reuse existing tests and acceptance scenarios. Record device/app versions and results, and retain only failing or unverified scenarios below.
 
 For every relevant scenario, check phone/TV accessibility: TalkBack, larger text, physical remote navigation, visible focus/reveal and focus restoration. Ask before controlling the user's physical phone or using paid mobile data, as required by `CLAUDE.md`.
 
@@ -46,8 +46,8 @@ For every relevant scenario, check phone/TV accessibility: TalkBack, larger text
 
 ### 4. Playback, queues and transitions: device acceptance
 
-- **Already implemented:** Live playback/cached seeking/recovery, movie queues, the mobile queue sheet, live game/server switching and Up Next. Remaining native download checks belong to item 6.
-- **Remaining:** Actual live picture/audio, cache-boundary seeks/no seekable range, Wi-Fi interruption/recovery and dead sources. Verify streaming while downloading and Up Next handoff. Check queued movie completion/manual next through direct, torrent, fullscreen and offline routes; real-source failure/Retry and restart persistence. Check live switches/cancellation/repeated switching without leaked proxies. Verify queue-sheet touch dragging/dismissal, rotation, live-search keyboard and TalkBack resize actions.
+- **Already implemented:** Live playback/cached seeking/recovery, movie queues, the mobile movie queue sheet, translucent phone/TV Live Queue/Server sidebar, live game/server switching and Up Next. Remaining native download checks belong to item 6.
+- **Remaining:** Actual live picture/audio, cache-boundary seeks/no seekable range, Wi-Fi interruption/recovery and dead sources. Verify streaming while downloading and Up Next handoff. Check queued movie completion/manual next through direct, torrent, fullscreen and offline routes; real-source failure/Retry and restart persistence. Check live switches/cancellation/repeated switching without leaked proxies. Verify movie-sheet touch dragging/dismissal and TalkBack resize actions. Check Live sidebar translucency/readability over video, pinned tabs/Close, rotation, search keyboard, TalkBack and focus restoration in normal/fullscreen playback.
 - **Evidence:** `CLAUDE.md` device scenarios, `design/playback-queue.md` and queue/player regression tests. Emulator audio and widget previews do not establish decoded-video acceptance.
 
 ### 5. Saved external subtitles offline: device acceptance
@@ -77,8 +77,14 @@ For every relevant scenario, check phone/TV accessibility: TalkBack, larger text
 ### 10. Discover home and inline previews: device acceptance
 
 - **Implemented:** Featured carousel, lazy catalog rows, separate My List/Favourites, provider-aware saved actions and existing Browse/search routes. Isolated Android trailer previews parse Cinemeta trailer references and use the official YouTube embed or direct HTTP(S) video, with muted startup and artwork/external-link fallback.
-- **Remaining:** Physical phone/TV video and muted autoplay, player controls/branding and TV remote access, blocked/restricted trailers and unavailable WebView fallback. Verify offscreen/tab/route/background teardown, return/resume and repeated carousel changes without background audio or leaked views. Check My List persistence, horizontal remote traversal, focus restoration, TalkBack and 1.3× text. No device was connected during implementation; native builds and fake-player tests do not establish this acceptance.
+- **Remaining:** Physical phone/TV video and muted autoplay, player controls/branding and TV remote access, blocked/restricted trailers and unavailable WebView fallback. Verify offscreen/tab/route/background teardown, return/resume and repeated carousel changes without background audio or leaked views. Check the compact carousel/title icons, TV focus/hover captions, My List saved-state feedback, lightweight See all links, horizontal remote traversal, focus restoration, TalkBack and 1.3× text. Check My List persistence. No device was connected during implementation; native builds and fake-player tests do not establish this acceptance.
 - **Evidence:** `design/home.md`, `lib/screens/home.dart`, `lib/trailers.dart`, native `TrailerView.kt` and home/trailer/saved tests.
+
+### 11. Light Cut startup: device acceptance
+
+- **Implemented:** 1.8-second Flutter logo/light reveal, original bundled sound, consumed touch/remote/accessibility skip, preserved home state/focus, reduced-motion bypass and lifecycle stop/no replay. Native audio is best effort: unloaded or stale requests, silent/vibrate/DND, other active audio and background playback are suppressed.
+- **Remaining:** Check cold-launch native-to-Flutter logo alignment and smoothness on phone/TV; cue timing and volume on speakers/headphones; mute/silent/vibrate/DND/other audio; delayed loading; repeated cold starts; background/return and mid-intro reduced motion. Verify TalkBack exposes only Skip intro until reveal, remote skipping does not activate home, and initial home focus remains visible. Record actual app/device versions. No physical device was controlled.
+- **Evidence:** `SplashHandoff` in `lib/widgets.dart`, native `IntroSound.kt`, `test/splash_test.dart`, `IntroSoundTest.kt` and generated placeholder-home frames in `build/intro/`.
 
 ## Scope notes
 

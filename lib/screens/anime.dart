@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../addons.dart';
 import '../anime.dart';
 import '../kit/focus.dart';
+import '../kit/refresh.dart';
 import '../miruro_browser.dart';
 import '../playback.dart';
 import '../state.dart';
@@ -262,7 +263,9 @@ class _AnimeTabState extends State<AnimeTab> {
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
-                            child: _busy
+                            child: FlickRefresh(onRefresh: () => _find(_search.text),
+                              scrollable: _busy || (_searched && (_error != null || _results.isNotEmpty)),
+                              child: _busy
                                 ? const GridSkeleton(padding: EdgeInsets.zero)
                                 : !_searched
                                 ? const SizedBox.shrink()
@@ -292,7 +295,7 @@ class _AnimeTabState extends State<AnimeTab> {
                                         ),
                                       );
                                     },
-                                  ),
+                                  )),
                           ),
                         ),
                       ],
@@ -321,6 +324,10 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
   late Future<List<AnimeEpisode>> _episodes = widget.anime.episodes(
     widget.card.id,
   );
+  Future<void> _refresh() async {
+    setState(() => _episodes = widget.anime.episodes(widget.card.id));
+    await _episodes;
+  }
   @override
   void dispose() {
     widget.cancel();
@@ -330,11 +337,11 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.card.title)),
-    body: FutureBuilder(
+    body: FlickRefresh(onRefresh: _refresh, child: FutureBuilder(
       future: _episodes,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Center(
+          return SingleChildScrollView(child: Center(
             child: Padding(
               padding: const EdgeInsets.all(FlickTokens.pageGutter),
               child: Column(
@@ -350,7 +357,7 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
                 ],
               ),
             ),
-          );
+          ));
         }
         if (!snapshot.hasData) {
           return const Padding(
@@ -360,7 +367,7 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
         }
         final episodes = snapshot.data!;
         if (episodes.isEmpty) {
-          return const Center(child: Text('No episodes available.'));
+          return const SingleChildScrollView(child: Center(child: Text('No episodes available.')));
         }
         return ListView.builder(
           itemCount: episodes.length,
@@ -385,7 +392,7 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
           },
         );
       },
-    ),
+    )),
   );
 }
 
@@ -604,7 +611,7 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
     final selected = variants.where((v) => v.provider == _provider).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: Text('Episode ${widget.episode.number} sources')),
-      body: ListView(
+      body: FlickRefresh(onRefresh: () async { if (!_busy) await _load(); }, child: ListView(
         padding: const EdgeInsets.all(FlickTokens.pageGutter),
         children: [
           Text(widget.card.title, style: FlickText.railHeading),
@@ -666,7 +673,7 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
             _links(selected, selected.downloads, download: true),
           ],
         ],
-      ),
+      )),
     );
   }
 }

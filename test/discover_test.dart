@@ -80,6 +80,41 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('pull restarts the selected genre from page zero', (tester) async {
+    _fake._addon.filterable = true;
+    await _pump(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Action'));
+    await tester.pumpAndSettle();
+    _fake.requests.clear();
+    _fake.genres.clear();
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(_fake.requests.first, ('movie', 'top', null, 0));
+    expect(_fake.genres.first, 'Action');
+  });
+
+  testWidgets('refresh ignores old search responses and resets every source offset', (tester) async {
+    _fake._addon.searchNew = true;
+    final stale = Completer<List<MetaPreview>>();
+    var fresh = false;
+    _fake.respond = (c, q, skip) => q == null ? null : fresh
+      ? Future.value([title('tt-new-${c.id}', 'Fresh ${c.id}')]) : stale.future;
+    await _pump(tester);
+    await tester.pumpAndSettle();
+    await search(tester, 'film');
+    fresh = true;
+    _fake.requests.clear();
+    await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pumpAndSettle();
+    stale.complete([title('tt-stale', 'Stale result')]);
+    await tester.pumpAndSettle();
+    expect(find.text('Stale result'), findsNothing);
+    expect(find.text('Fresh top'), findsOneWidget);
+    expect(find.text('Fresh year'), findsOneWidget);
+    expect(_fake.requests.where((r) => r.$3 == 'film').map((r) => r.$4), everyElement(0));
+  });
+
   testWidgets('search shows each source as it arrives, deduplicates and retries only failures', (tester) async {
     _fake._addon.searchNew = true;
     final slow = Completer<List<MetaPreview>>();

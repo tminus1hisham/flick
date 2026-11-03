@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../addons.dart';
 import '../kit/focus.dart';
+import '../kit/refresh.dart';
 import '../kit/queue_controls.dart';
 import '../playback.dart';
 import '../queue.dart';
@@ -88,7 +89,7 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
           Expanded(child: Text('Playback queue', style: FlickText.railHeading)),
           if (movieQueue.items.isNotEmpty) QueueTextButton(onPressed: () => setState(() => _clear = !_clear), child: const Text('Clear')),
         ])),
-        Expanded(child: ListView(
+        Expanded(child: FlickRefresh(onRefresh: () async { setState(() {}); }, child: ListView(
         primary: true,
         padding: EdgeInsets.all(context.tv ? FlickTv.insetV : FlickTokens.pageGutter),
         children: [
@@ -133,7 +134,7 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
             ]),
           )),
         ],
-      )),
+      ))),
       ])),
     )),
   );

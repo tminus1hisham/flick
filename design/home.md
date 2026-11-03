@@ -8,7 +8,11 @@ The vertically scrolling home contains the featured carousel, existing Continue 
 
 The feature draws up to five distinct shuffled movies from the first bundled Popular Movies page, stable for the lifetime of this home session. Only those candidates request full metadata. Each catalog has its own skeleton, empty message and connection/source failure with Retry; failed remote data does not remove personal rows. Metadata or trailer failures retain artwork/title actions. Missing artwork uses the house skeleton. Saving failures appear beside actions and retain/revert the previous collection as appropriate.
 
-All colours, typography, focus/reveal, corner radii and transitions reuse Afterglow and the focus kit. Actions wrap at large text and meet the 48dp target. Phone fits a 360×640 viewport by scrolling. TV rows use mounted horizontal cells so remote traversal can reveal the next poster. New row cards have no Hero tags, avoiding collisions when one title appears several times.
+All colours, typography, focus/reveal, corner radii and transitions reuse Afterglow and the focus kit. Controls meet the 48dp target. Phone fits a 360×640 viewport by scrolling. TV rows use mounted horizontal cells so remote traversal can reveal the next poster. New row cards have no Hero tags, avoiding collisions when one title appears several times.
+
+Featured navigation is a single icon strip immediately below the preview: Previous, Pause/Resume rotation, Next and a muted slide counter. These control carousel rotation, not the trailer's playback. Info, My List and the external trailer action form a compact group beside the title, above the description. Subtle Afterglow surfaces distinguish targets; a checked, accent-coloured My List icon exposes saved state. Phone icons have spoken labels and long-press tooltips. TV title actions reveal their label on remote focus or pointer hover in a fixed two-line caption area without moving adjacent controls; focus takes precedence over hover. See all is a lightweight trailing text-and-arrow link beside a wrapping catalog heading, retaining the requested catalog route. Retry actions keep their visible labels. YouTube controls and branding stay unobstructed.
+
+The phone header keeps Discover and its toolbar on one line when the measured heading and four 48dp targets fit; otherwise the toolbar moves below the intact heading. TV retains its labelled toolbar below the heading.
 
 ## Preview lifecycle
 

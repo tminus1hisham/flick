@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' show ClientException;
 
 import 'theme.dart';
@@ -98,10 +100,8 @@ class GridSkeleton extends StatelessWidget {
       );
 }
 
-/// Takes over from the native splash: the mark sits exactly where Android drew
-/// it while the app fades in underneath, then the mark fades away. 280 ms, no
-/// waiting; the app is interactive from the first frame. Skipped under reduce
-/// motion. Mounted once per engine start, so resuming the app never replays it.
+/// The Light Cut intro, mounted once at engine startup. Home keeps its state and
+/// focus beneath the overlay; touch, remote Select or accessibility can skip it.
 class SplashHandoff extends StatefulWidget {
   const SplashHandoff({super.key, required this.child});
 
@@ -110,38 +110,92 @@ class SplashHandoff extends StatefulWidget {
   /// Matches res/drawable/splash_mark.xml: Android 12's icon box without an
   /// icon background, drawn centred in the window.
   static const markSize = 288.0;
-  static const duration = Duration(milliseconds: 280);
+  static const duration = FlickTokens.introDuration;
 
   @override
   State<SplashHandoff> createState() => _SplashHandoffState();
 }
 
-class _SplashHandoffState extends State<SplashHandoff> with SingleTickerProviderStateMixin {
+class _SplashHandoffState extends State<SplashHandoff> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  static const _sound = MethodChannel('flick/intro');
   late final _c = AnimationController(vsync: this, duration: SplashHandoff.duration)
     ..addStatusListener((s) {
-      if (s == AnimationStatus.completed) setState(() {});
+      if (s == AnimationStatus.completed) {
+        unawaited(_audio('stop'));
+        setState(() {});
+      }
     });
-  late final _content = CurvedAnimation(parent: _c, curve: const Interval(0, 120 / 280, curve: FlickTokens.curveIn));
-  late final _markOut = CurvedAnimation(parent: _c, curve: const Interval(120 / 280, 1, curve: FlickTokens.curveIn));
-  late final _mark = ReverseAnimation(_markOut);
+  late final _content = CurvedAnimation(parent: _c, curve: const Interval(.75, 1, curve: FlickTokens.curveIn));
   bool _started = false;
+  LogicalKeyboardKey? _skipKey;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addEarlyKeyEventHandler(_earlyKey);
+  }
+
+  Future<void> _audio(String method) async {
+    try {
+      await _sound.invokeMethod<void>(method, method == 'play' ? DateTime.now().millisecondsSinceEpoch : null);
+    } on MissingPluginException {
+      // Other platforms and tests can run the visual intro without native audio.
+    } on PlatformException {
+      // Optional branding audio must never interrupt startup.
+    }
+  }
+
+  void _finish() {
+    if (!_c.isCompleted) _c.value = 1;
+  }
+
+  bool _key(KeyEvent event) {
+    if (event.logicalKey == _skipKey) {
+      if (event is KeyUpEvent) _skipKey = null;
+      return true;
+    }
+    if (_c.isCompleted) return false;
+    if ({LogicalKeyboardKey.audioVolumeUp, LogicalKeyboardKey.audioVolumeDown, LogicalKeyboardKey.audioVolumeMute}
+        .contains(event.logicalKey)) {
+      return false;
+    }
+    if (event is KeyDownEvent && {
+      LogicalKeyboardKey.select, LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter,
+      LogicalKeyboardKey.space, LogicalKeyboardKey.gameButtonA, LogicalKeyboardKey.escape, LogicalKeyboardKey.goBack,
+    }.contains(event.logicalKey)) {
+      _skipKey = event.logicalKey;
+      _finish();
+    }
+    return true;
+  }
+
+  KeyEventResult _earlyKey(KeyEvent event) =>
+      _key(event) ? KeyEventResult.handled : KeyEventResult.ignored;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _finish();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
     if (MediaQuery.disableAnimationsOf(context)) {
-      _c.value = 1;
-    } else {
+      _finish();
+    } else if (!_started && !_c.isCompleted) {
       _c.forward();
+      unawaited(_audio('play'));
     }
+    _started = true;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    FocusManager.instance.removeEarlyKeyEventHandler(_earlyKey);
+    if (!_c.isCompleted) unawaited(_audio('stop'));
     _content.dispose();
-    _markOut.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -151,14 +205,80 @@ class _SplashHandoffState extends State<SplashHandoff> with SingleTickerProvider
   Widget build(BuildContext context) => ColoredBox(
         color: FlickTokens.background,
         child: Stack(fit: StackFit.expand, children: [
-          FadeTransition(opacity: _content, child: widget.child),
+          IgnorePointer(
+            ignoring: !_c.isCompleted,
+            child: ExcludeSemantics(
+              excluding: !_c.isCompleted,
+              child: FadeTransition(opacity: _content, child: widget.child),
+            ),
+          ),
           if (!_c.isCompleted)
-            IgnorePointer(
-              child: FadeTransition(
-                opacity: _mark,
-                child: const Center(child: FlickMark.master(size: SplashHandoff.markSize)),
+            Semantics(
+              key: const ValueKey('flick-intro'),
+              label: 'Flick. Skip intro',
+              button: true,
+              onTap: _finish,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _finish,
+                child: RepaintBoundary(
+                  child: CustomPaint(painter: _IntroPainter(_c)),
+                ),
               ),
             ),
         ]),
       );
+}
+
+class _IntroPainter extends CustomPainter {
+  _IntroPainter(this.animation) : super(repaint: animation);
+  final Animation<double> animation;
+
+  double _phase(double ms, double start, double end) =>
+      FlickTokens.curveIn.transform(((ms - start) / (end - start)).clamp(0.0, 1.0));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ms = animation.value * SplashHandoff.duration.inMilliseconds;
+    final trace = _phase(ms, 250, 850);
+    final open = _phase(ms, 850, 1350);
+    final fade = 1 - _phase(ms, 1350, 1800);
+    if (fade == 0) return;
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    final scale = SplashHandoff.markSize / 108 * (1 + .06 * trace + .12 * open);
+    canvas.scale(scale);
+    canvas.translate(-54, -54);
+    final mark = FlickMark.masterPath;
+    canvas.drawPath(mark, Paint()..color = FlickTokens.flickMark.withValues(alpha: fade));
+    if (trace > 0) {
+      final extent = math.sqrt(size.width * size.width + size.height * size.height) / scale;
+      final start = Offset(45, 65) + Offset(-18, 22) * open * extent / 28;
+      final end = Offset.lerp(const Offset(45, 65), const Offset(63, 43), trace)! +
+          Offset(18, -22) * open * extent / 28;
+      final beam = Path()..moveTo(start.dx, start.dy)..lineTo(end.dx, end.dy);
+      canvas.drawPath(beam, Paint()
+        ..color = FlickTokens.accent.withValues(alpha: .30 * trace * fade)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 12 + 50 * open
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+      // The initial beam stays inside the actual logo cut before opening out.
+      canvas.save();
+      if (open == 0) canvas.clipPath(FlickMark.masterCutPath);
+      canvas.drawPath(beam, Paint()
+        ..color = FlickTokens.warning.withValues(alpha: .65 * trace * fade)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3 + 20 * open
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
+      canvas.drawPath(beam, Paint()
+        ..color = FlickTokens.textPrimary.withValues(alpha: trace * fade)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .8 + 2 * open);
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _IntroPainter oldDelegate) => oldDelegate.animation != animation;
 }

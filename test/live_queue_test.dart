@@ -134,36 +134,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final outside in [false, true]) {
-    testWidgets('${outside ? 'outside tap' : 'Back'} closes sidebar and restores trigger focus', (tester) async {
-      device.tv = true;
-      tester.view.physicalSize = const Size(960, 540);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final trigger = FocusNode(debugLabel: 'Queue trigger');
-      addTearDown(trigger.dispose);
-      final client = _Client();
-      int underlyingKeys = 0;
-      await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: Builder(builder: (context) => Scaffold(
-        body: Focus(onKeyEvent: (_, _) { underlyingKeys++; return KeyEventResult.ignored; },
-          child: TextButton(focusNode: trigger, autofocus: true, onPressed: () => showPlaybackSidebar<void>(context,
-            (_) => LiveQueuePanel(client: client, event: current, channel: server(current, 1), onSwitch: (_, _) async => true)),
-            child: const Text('Open queue')))))));
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('Open queue'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      expect(underlyingKeys, 0);
-      if (outside) { await tester.tapAt(const Offset(100, 300)); } else { await tester.binding.handlePopRoute(); }
-      await tester.pumpAndSettle();
-      expect(find.byType(LiveQueuePanel), findsNothing);
-      expect(trigger.hasFocus, isTrue);
-      expect(client.cancellations, 1);
-      expect(tester.takeException(), isNull);
-    });
+  for (final tv in [false, true]) {
+    for (final dismissal in ['outside tap', 'Back', 'Close']) {
+      testWidgets('$dismissal closes ${tv ? 'TV' : 'phone'} sidebar and restores trigger focus', (tester) async {
+        device.tv = tv;
+        tester.view.physicalSize = tv ? const Size(960, 540) : const Size(360, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final trigger = FocusNode(debugLabel: 'Queue trigger');
+        addTearDown(trigger.dispose);
+        final client = _Client();
+        int underlyingKeys = 0;
+        await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: Builder(builder: (context) => Scaffold(
+          body: Focus(onKeyEvent: (_, _) { underlyingKeys++; return KeyEventResult.ignored; },
+            child: TextButton(focusNode: trigger, autofocus: true, onPressed: () => showPlaybackSidebar<void>(context,
+              (_) => LiveQueuePanel(client: client, event: current, channel: server(current, 1), onSwitch: (_, _) async => true), mobileSheet: false),
+              child: const Text('Open queue')))))));
+        await tester.pumpAndSettle();
+        await tap(tester, find.text('Open queue'));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        expect(underlyingKeys, 0);
+        if (dismissal == 'outside tap') {
+          await tester.tapAt(const Offset(20, 300));
+        } else if (dismissal == 'Close') {
+          await tester.tap(find.byTooltip('Close live queue'));
+        } else {
+          await tester.binding.handlePopRoute();
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(LiveQueuePanel), findsNothing);
+        expect(trigger.hasFocus, isTrue);
+        expect(client.cancellations, 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 
   for (final landscape in [false, true]) {
-    testWidgets('mobile live sheet fits ${landscape ? 'landscape' : 'portrait'} and keyboard at 1.3x', (tester) async {
+    testWidgets('mobile live sidebar fits ${landscape ? 'landscape' : 'portrait'} and keyboard at 1.3x', (tester) async {
       tester.view.physicalSize = landscape ? const Size(800, 360) : const Size(360, 640);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -171,22 +179,35 @@ void main() {
       final client = _Client();
       await tester.pumpWidget(MaterialApp(navigatorKey: key, theme: flickTheme(),
         builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(1.3)), child: child!), home: const Scaffold()));
+          textScaler: TextScaler.linear(1.3), disableAnimations: true), child: child!), home: const Scaffold()));
       showPlaybackSidebar<void>(key.currentContext!, (_) => LiveQueuePanel(
-        client: client, event: current, channel: server(current, 1), onSwitch: (_, _) async => true));
+        client: client, event: current, channel: server(current, 1), onSwitch: (_, _) async => true), mobileSheet: false);
       await tester.pumpAndSettle();
-      final sheet = tester.widget<DraggableScrollableSheet>(find.byType(DraggableScrollableSheet));
-      sheet.controller!.jumpTo(sheet.minChildSize);
-      await tester.pumpAndSettle();
+      expect(find.byType(DraggableScrollableSheet), findsNothing);
+      final panel = tester.getRect(find.byType(LiveQueuePanel));
+      expect(panel.right, landscape ? 800 : 360);
+      expect(panel.left, landscape ? 360 : 48);
+      final surface = tester.widget<Material>(find.ancestor(of: find.byType(LiveQueuePanel), matching: find.byType(Material)).first);
+      expect(surface.color!.a, lessThan(1));
       expect(tester.takeException(), isNull);
       tester.view.viewInsets = const FakeViewPadding(bottom: 200);
       await tester.pumpAndSettle();
-      final resized = tester.widget<DraggableScrollableSheet>(find.byType(DraggableScrollableSheet));
-      expect(resized.minChildSize, lessThan(resized.maxChildSize));
+      expect(tester.getRect(find.byType(LiveQueuePanel)).bottom, (landscape ? 360 : 640) - 200);
       await tester.scrollUntilVisible(find.byType(TextField), 24,
         scrollable: find.byWidgetPredicate((widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down));
       await tester.enterText(find.byType(TextField), 'Chelsea');
       await tester.pumpAndSettle();
+      expect(find.text('Queue').hitTestable(), findsOneWidget);
+      expect(find.text('Server').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Close live queue').hitTestable(), findsOneWidget);
+      await tap(tester, find.text('Server'));
+      expect(tester.testTextInput.isVisible, isFalse);
+      tester.view.viewInsets = const FakeViewPadding();
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Server 1'), 24,
+        scrollable: find.byWidgetPredicate((widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down));
+      await tap(tester, find.text('Server 1'));
+      expect(find.text('Playing Current game · Server 1'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

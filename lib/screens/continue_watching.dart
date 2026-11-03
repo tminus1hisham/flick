@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../anime.dart';
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/refresh.dart';
 import '../miruro_browser.dart';
 import '../player_keys.dart' show playerTime;
 import '../state.dart';
@@ -77,6 +78,11 @@ class _WatchSourcesScreenState extends State<WatchSourcesScreen> {
 
   void _cancel() => unawaited(_browser.cancel().catchError((Object _) {}));
 
+  Future<void> _refresh() async {
+    setState(() => _screen = _load());
+    await _screen;
+  }
+
   Future<Widget> _load() async {
     final p = widget.progress;
     final parts = p.videoId.split(':');
@@ -115,7 +121,7 @@ class _WatchSourcesScreenState extends State<WatchSourcesScreen> {
     if (snapshot.hasData) return snapshot.data!;
     return Scaffold(body: SafeArea(child: FocusTraversalGroup(
       policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
-      child: ListView(padding: EdgeInsets.all(context.tv ? FlickTv.insetH : FlickTokens.pageGutter), children: [
+      child: FlickRefresh(onRefresh: _refresh, child: ListView(padding: EdgeInsets.all(context.tv ? FlickTv.insetH : FlickTokens.pageGutter), children: [
         Align(alignment: Alignment.centerLeft, child: _action('Back', () => Navigator.pop(context))),
         Text(widget.progress.title, style: context.tv ? FlickTv.page : FlickText.pageTitle),
         const SizedBox(height: FlickTokens.railGap),
@@ -132,7 +138,7 @@ class _WatchSourcesScreenState extends State<WatchSourcesScreen> {
           const SizedBox(height: FlickTokens.railGap),
           const Skeleton(height: 72),
         ],
-      ]),
+      ])),
     )));
   });
 }

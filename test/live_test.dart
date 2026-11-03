@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flick/kit/focus.dart';
 import 'package:flick/live.dart';
+import 'package:flick/playback.dart';
 import 'package:flick/screens/live.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -17,6 +18,10 @@ LiveEvent event(String name, {int sport = 1, String league = 'Premier League'}) 
 
 class _Client extends LiveClient {
   int stops = 0;
+  List<LiveChannel>? channelRows;
+  Completer<List<LiveChannel>>? pendingChannels;
+  final resolved = <LiveChannel>[];
+  Future<LiveSource> Function(LiveChannel)? resolver;
   @override
   Future<void> stop() async { stops++; }
   final requests = <int>[];
@@ -27,12 +32,17 @@ class _Client extends LiveClient {
     return (pending[sport] = Completer<List<LiveEvent>>()).future;
   }
   @override
-  Future<List<LiveChannel>> channels(LiveEvent event) async => [
+  Future<List<LiveChannel>> channels(LiveEvent event) async => pendingChannels != null
+    ? await pendingChannels!.future : channelRows ?? [
     (id: 1, sport: event.sport, eventId: event.id, site: 2001, name: 'English', available: true),
     (id: 2, sport: event.sport, eventId: event.id, site: 2001, name: 'Backup', available: false),
   ];
   @override
-  Future<LiveSource> resolve(LiveChannel channel) async => throw PlatformException(code: 'unavailable', message: 'This channel is unavailable.');
+  Future<LiveSource> resolve(LiveChannel channel) async {
+    resolved.add(channel);
+    if (resolver != null) return resolver!(channel);
+    throw PlatformException(code: 'unavailable', message: 'This channel is unavailable.');
+  }
 }
 
 void main() {
@@ -57,13 +67,14 @@ void main() {
     expect(calls.last.method, 'stop');
   });
 
-  Future<void> pump(WidgetTester tester, _Client client, {bool active = true, bool tv = false}) async {
+  Future<void> pump(WidgetTester tester, _Client client, {bool active = true, bool tv = false,
+      LivePlayerLauncher openPlayer = playLive}) async {
     device.tv = tv;
     tester.view.physicalSize = tv ? const Size(1920, 1080) : const Size(360, 640);
     tester.view.devicePixelRatio = tv ? 2 : 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: tv), shortcuts: tv ? tvShortcuts : null,
-      home: LiveTab(client: client, active: active)));
+      home: LiveTab(client: client, active: active, openPlayer: openPlayer)));
     await tester.pump();
   }
 
@@ -77,6 +88,25 @@ void main() {
     client.pending[1]!.complete([]);
     await tester.pumpAndSettle();
     expect(find.text('No events for Football.'), findsOneWidget);
+  });
+
+  testWidgets('empty live events can be pulled and refresh keeps the sport and search', (tester) async {
+    final client = _Client();
+    await pump(tester, client);
+    client.pending[1]!.complete([]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Basketball'));
+    await tester.pump();
+    client.pending[2]!.complete([]);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Lakers');
+    await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, 400));
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.requests, [1, 2, 2]);
+    client.pending[2]!.complete([event('Lakers game', sport: 2)]);
+    await tester.pumpAndSettle();
+    expect(find.text('Lakers game'), findsOneWidget);
+    expect(find.text('Lakers'), findsOneWidget);
   });
 
   testWidgets('sport switches ignore late results and show channel failure inline', (tester) async {
@@ -94,10 +124,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('English'), findsOneWidget);
     expect(find.text('Unavailable'), findsOneWidget);
+    expect(client.resolved.map((channel) => channel.id), [1]);
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle();
     expect(find.text('This channel is unavailable.'), findsOneWidget);
-    expect(client.stops, 1);
+    expect(client.stops, 2);
     expect(find.text('Watch live'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -114,6 +145,106 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No events for Football.'), findsOneWidget);
   });
+
+  LiveChannel server(int id, {bool available = true, int site = 2001}) =>
+    (id: id, sport: 1, eventId: 41, site: site, name: 'Server $id', available: available);
+
+  Future<void> selectGame(WidgetTester tester, _Client client) async {
+    client.pending[1]!.complete([event('Selected game')]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Selected game'));
+    await tester.pumpAndSettle();
+  }
+
+  for (final tv in [false, true]) {
+    testWidgets('first available server starts once on ${tv ? 'TV' : 'phone'} and Back returns to events', (tester) async {
+      final client = _Client()..channelRows = [server(1, available: false), server(3), server(2)];
+      client.resolver = (_) async => (url: 'https://example.test/live.m3u8', headers: {'Referer': 'https://example.test/'});
+      var launches = 0;
+      await pump(tester, client, tv: tv, openPlayer: (context, title, source, resolve, {event, channel, client}) async {
+        launches++;
+        expect(channel!.id, 3);
+        expect(event!.name, 'Selected game');
+        expect(source.headers['Referer'], 'https://example.test/');
+        await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => const Scaffold(
+          appBar: null, body: BackButton())));
+      });
+      await selectGame(tester, client);
+      expect(launches, 1);
+      expect(client.resolved.map((channel) => channel.id), [3]);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Selected game'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(client.stops, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('failed first server offers Retry and manual selection without automatic failover', (tester) async {
+    final client = _Client()..channelRows = [server(1), server(2)];
+    await pump(tester, client);
+    await selectGame(tester, client);
+    expect(client.resolved.map((channel) => channel.id), [1]);
+    expect(find.text('This channel is unavailable.'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(client.resolved.map((channel) => channel.id), [1, 1]);
+    await tester.tap(find.text('Server 2'));
+    await tester.pumpAndSettle();
+    expect(client.resolved.map((channel) => channel.id), [1, 1, 2]);
+    expect(client.stops, 3);
+  });
+
+  for (final empty in [false, true]) {
+    testWidgets('${empty ? 'empty' : 'all unavailable'} servers do not resolve and can refresh', (tester) async {
+      final client = _Client()..channelRows = empty ? [] : [server(1, available: false)];
+      await pump(tester, client);
+      await selectGame(tester, client);
+      expect(find.text(empty ? 'No channels are available for this event yet.'
+        : 'No servers are available for this event yet.'), findsOneWidget);
+      expect(client.resolved, isEmpty);
+      client.channelRows = [server(2)];
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(client.resolved.map((channel) => channel.id), [2]);
+    });
+  }
+
+  for (final resolving in [false, true]) {
+    testWidgets('leaving during ${resolving ? 'resolution' : 'channel loading'} ignores late success', (tester) async {
+      final pendingSource = Completer<LiveSource>();
+      final client = _Client();
+      if (resolving) {
+        client.resolver = (_) => pendingSource.future;
+      } else {
+        client.pendingChannels = Completer<List<LiveChannel>>();
+      }
+      var launches = 0;
+      await pump(tester, client, openPlayer: (context, title, source, resolve, {event, channel, client}) async { launches++; });
+      client.pending[1]!.complete([event('Selected game')]);
+      await tester.pumpAndSettle();
+      final activate = tester.widget<FocusFrame>(find.ancestor(
+        of: find.text('Selected game'), matching: find.byType(FocusFrame)).first).onActivate!;
+      activate();
+      activate();
+      await tester.pumpAndSettle();
+      expect(find.byType(Skeleton), findsOneWidget);
+      await tester.pageBack();
+      // Complete before the outgoing route is disposed to cover the Back animation race.
+      if (resolving) {
+        pendingSource.complete((url: 'https://example.test/live.m3u8', headers: <String, String>{}));
+      } else {
+        client.pendingChannels!.complete([server(1)]);
+      }
+      await tester.pumpAndSettle();
+      expect(launches, 0);
+      expect(client.resolved.length, resolving ? 1 : 0);
+      expect(client.stops, resolving ? 1 : 0);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final tv in [false, true]) {
     testWidgets('search filters games and leagues and clears on ${tv ? 'TV' : 'phone'}', (tester) async {

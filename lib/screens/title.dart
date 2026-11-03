@@ -8,6 +8,7 @@ import '../downloads.dart' show DownloadState;
 import '../kit/download_button.dart';
 import '../kit/toggle.dart';
 import '../kit/focus.dart';
+import '../kit/refresh.dart';
 import '../kit/queue_controls.dart';
 import '../playback.dart';
 import '../queue.dart';
@@ -45,11 +46,17 @@ class TitleScreen extends StatefulWidget {
 
 class _TitleScreenState extends State<TitleScreen> {
   late Future<Meta> _meta = _load();
+  final _streams = GlobalKey<_StreamListState>();
   int? _season;
 
   bool get _series => widget.preview.type == 'series';
   Future<Meta> _load() => addons.scopedMeta(widget.preview.type, widget.preview.id, widget.preview.scope);
   void _retry() => setState(() { _meta = _load(); });
+
+  Future<void> _refresh() async {
+    _retry();
+    await Future.wait<Object?>([_meta, if (_streams.currentState case final streams?) streams.refresh()]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,14 +64,14 @@ class _TitleScreenState extends State<TitleScreen> {
     final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
       body: Stack(children: [
-        FutureBuilder<Meta>(
+        FlickRefresh(onRefresh: _refresh, child: FutureBuilder<Meta>(
           future: _meta,
           builder: (context, s) => CustomScrollView(slivers: [
             SliverToBoxAdapter(child: _hero(s.data, loading: !s.hasData && !s.hasError)),
             ..._body(s),
             SliverPadding(padding: EdgeInsets.only(bottom: 28 + MediaQuery.paddingOf(context).bottom)),
           ]),
-        ),
+        )),
         // Pinned so the way back stays reachable once the artwork scrolls away.
         Positioned(
           top: top + 4,
@@ -177,7 +184,7 @@ class _TitleScreenState extends State<TitleScreen> {
         _StreamList(
             (title: m.name, subtitle: null, logo: m.logo, poster: m.poster ?? widget.preview.poster,
                 type: m.type, videoId: m.id, season: null, episode: null, scope: videoScope(m.id, m.scope), meta: null),
-            poster: m.poster ?? widget.preview.poster),
+            poster: m.poster ?? widget.preview.poster, key: _streams),
       ];
     }
     if (m.videos.isEmpty) {
@@ -456,10 +463,19 @@ class _SavingState extends State<_Saving> {
 }
 
 /// D3 Streams for one episode.
-class StreamsScreen extends StatelessWidget {
+class StreamsScreen extends StatefulWidget {
   const StreamsScreen(this.meta, this.video, {super.key});
   final Meta meta;
   final Video video;
+
+  @override
+  State<StreamsScreen> createState() => _StreamsScreenState();
+}
+
+class _StreamsScreenState extends State<StreamsScreen> {
+  final _streams = GlobalKey<_StreamListState>();
+  Meta get meta => widget.meta;
+  Video get video => widget.video;
 
   @override
   Widget build(BuildContext context) {
@@ -473,7 +489,7 @@ class StreamsScreen extends StatelessWidget {
         IconButton(tooltip: 'Sources', onPressed: () => _openSources(context), icon: const Icon(Icons.settings_outlined)),
         const SizedBox(width: 8),
       ]),
-      body: CustomScrollView(slivers: [
+      body: FlickRefresh(onRefresh: () async { await _streams.currentState?.refresh(); }, child: CustomScrollView(slivers: [
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
@@ -486,16 +502,16 @@ class StreamsScreen extends StatelessWidget {
             ]),
           ),
         ),
-        _StreamList(episodePlayback(meta, video), poster: meta.poster),
+        _StreamList(episodePlayback(meta, video), poster: meta.poster, key: _streams),
         SliverPadding(padding: EdgeInsets.only(bottom: 28 + MediaQuery.paddingOf(context).bottom)),
-      ]),
+      ])),
     );
   }
 }
 
 /// Every stream source asked in parallel, one group each; external services gather under "Where to watch".
 class _StreamList extends StatefulWidget {
-  const _StreamList(this.playback, {this.poster});
+  const _StreamList(this.playback, {this.poster, super.key});
   final Playback playback;
   final String? poster;
 
@@ -513,6 +529,12 @@ class _StreamListState extends State<_StreamList> {
   final _asking = <String, Object>{};
   String? _filter;
   bool _startOver = false;
+
+  Future<void> refresh() async {
+    final requests = _sources.map(_ask).toList();
+    setState(() {});
+    await Future.wait(requests);
+  }
 
   @override
   void initState() {

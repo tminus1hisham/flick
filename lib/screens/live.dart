@@ -2,16 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../kit/focus.dart';
+import '../kit/refresh.dart';
 import '../live.dart';
 import '../playback.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'discover.dart';
 
+typedef LivePlayerLauncher = Future<void> Function(BuildContext context, String title,
+  LiveSource source, Future<LiveSource> Function() resolve,
+  {LiveEvent? event, LiveChannel? channel, LiveClient? client});
+
 class LiveTab extends StatefulWidget {
-  const LiveTab({this.active = true, this.client, super.key});
+  const LiveTab({this.active = true, this.client, this.openPlayer = playLive, super.key});
   final bool active;
   final LiveClient? client;
+  final LivePlayerLauncher openPlayer;
   @override
   State<LiveTab> createState() => _LiveTabState();
 }
@@ -30,6 +36,16 @@ class _LiveTabState extends State<LiveTab> {
   bool _loaded = false, _busy = false;
   List<LiveEvent> _events = [];
   String? _error;
+  bool _openingEvent = false;
+
+  Future<void> _openEvent(LiveEvent event) async {
+    if (_openingEvent) return;
+    _openingEvent = true;
+    try {
+      await Navigator.push(context, MaterialPageRoute<void>(
+        builder: (_) => _Channels(event, _client, widget.openPlayer)));
+    } finally { _openingEvent = false; }
+  }
 
   @override
   void initState() {
@@ -114,7 +130,7 @@ class _LiveTabState extends State<LiveTab> {
           context.tv ? FlickTv.gridPad : FlickTokens.pageGutter, 0),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             header,
-            Expanded(child: _busy ? ListView(children: [for (var i = 0; i < 5; i++)
+            Expanded(child: FlickRefresh(onRefresh: _load, child: _busy ? ListView(children: [for (var i = 0; i < 5; i++)
               const Padding(padding: EdgeInsets.only(bottom: 12), child: Skeleton(width: double.infinity, height: 76))])
               : _error != null ? _LiveNotice(_error!, retry: _load)
               : _events.isEmpty ? _LiveNotice('No events for ${liveSports[_sport]}.', retry: _load)
@@ -125,9 +141,9 @@ class _LiveTabState extends State<LiveTab> {
                 itemBuilder: (_, i) {
                   final event = events[i];
                   return _LiveRow(title: event.name, detail: [event.league, _eventTime(event)].where((s) => s.isNotEmpty).join(' · '),
-                    onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => _Channels(event, _client))));
+                    onTap: () => _openEvent(event));
                 },
-              )),
+              ))),
           ]),
         ),
       ),
@@ -152,9 +168,10 @@ String _eventTime(LiveEvent event) {
 }
 
 class _Channels extends StatefulWidget {
-  const _Channels(this.event, this.client);
+  const _Channels(this.event, this.client, this.openPlayer);
   final LiveEvent event;
   final LiveClient client;
+  final LivePlayerLauncher openPlayer;
   @override
   State<_Channels> createState() => _ChannelsState();
 }
@@ -164,14 +181,20 @@ class _ChannelsState extends State<_Channels> {
   bool _busy = true;
   int? _resolving;
   String? _error, _notice;
+  LiveChannel? _failedChannel;
+  bool _sessionActive = false;
+  bool _leaving = false;
   @override
   void initState() { super.initState(); _load(); }
 
-  Future<void> _load() async {
-    setState(() { _busy = true; _error = null; });
+  Future<void> _load({bool autoplay = true}) async {
+    setState(() { _busy = true; _error = null; _notice = null; });
     try {
       final channels = await widget.client.channels(widget.event);
-      if (mounted) setState(() => _channels = channels);
+      if (!mounted || _leaving) return;
+      setState(() { _channels = channels; _busy = false; });
+      final first = channels.where((channel) => channel.available).firstOrNull;
+      if (autoplay && first != null) await _play(first);
     } catch (e) {
       if (mounted) setState(() => _error = liveError(e));
     } finally {
@@ -180,38 +203,64 @@ class _ChannelsState extends State<_Channels> {
   }
 
   Future<void> _play(LiveChannel channel) async {
-    if (_resolving != null) return;
+    if (_resolving != null || _leaving) return;
     setState(() { _resolving = channel.id; _notice = null; });
+    _sessionActive = true;
     try {
       final source = await widget.client.resolve(channel);
-      if (!mounted) return;
-      await playLive(context, '${widget.event.name} · ${channel.name}', source, () => widget.client.resolve(channel),
+      if (!mounted || _leaving) return;
+      await widget.openPlayer(context, '${widget.event.name} · ${channel.name}', source, () => widget.client.resolve(channel),
         event: widget.event, channel: channel, client: widget.client);
+      if (mounted && !_leaving) {
+        await _stop();
+        if (mounted) Navigator.pop(context);
+      }
     } catch (e) {
-      if (mounted) setState(() => _notice = liveError(e));
+      if (mounted) setState(() { _notice = liveError(e); _failedChannel = channel; });
     } finally {
-      try { await widget.client.stop(); } catch (_) {}
+      if (mounted && !_leaving) await _stop();
       if (mounted) setState(() => _resolving = null);
     }
   }
 
+  Future<void> _stop() async {
+    if (!_sessionActive) return;
+    _sessionActive = false;
+    try { await widget.client.stop(); } catch (_) {}
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  void dispose() { _stop(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => PopScope<void>(
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) { _leaving = true; _stop(); }
+    },
+    child: Scaffold(
     appBar: AppBar(title: Text(widget.event.name)),
     body: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
-      child: _busy ? const Padding(padding: EdgeInsets.all(24), child: Skeleton(width: double.infinity, height: 76))
+      child: FlickRefresh(onRefresh: () async { if (!_busy && _resolving == null) await _load(autoplay: false); },
+        scrollable: !_busy && _resolving == null,
+        child: _busy || _resolving != null ? const Padding(padding: EdgeInsets.all(24), child: Skeleton(width: double.infinity, height: 76))
         : _error != null ? _LiveNotice(_error!, retry: _load)
         : _channels.isEmpty ? _LiveNotice('No channels are available for this event yet.', retry: _load)
         : ListView(padding: EdgeInsets.all(context.tv ? FlickTv.insetV : FlickTokens.pageGutter), children: [
           if (_notice != null) Padding(padding: const EdgeInsets.only(bottom: 16),
-            child: Semantics(liveRegion: true, child: Text(_notice!, style: FlickText.body))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Semantics(liveRegion: true, child: Text(_notice!, style: FlickText.body)),
+              TextButton(onPressed: () => _play(_failedChannel!),
+                child: const Text('Retry')),
+            ])),
+          if (!_channels.any((channel) => channel.available))
+            _LiveNotice('No servers are available for this event yet.', retry: _load),
           for (final (i, channel) in _channels.indexed) Padding(padding: const EdgeInsets.only(bottom: 8),
             child: InitialFocus(child: _LiveRow(title: channel.name,
               detail: !channel.available ? 'Unavailable' : _resolving == channel.id ? 'Opening live stream…' : 'Watch live',
               onTap: channel.available ? () => _play(channel) : null, autofocus: i == 0))),
-        ]),
+        ])),
     ),
-  );
+  ));
 }
 
 class _LiveRow extends StatelessWidget {
@@ -238,7 +287,7 @@ class _LiveNotice extends StatelessWidget {
   final String message, actionLabel;
   final VoidCallback retry;
   @override
-  Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(24),
+  Widget build(BuildContext context) => SingleChildScrollView(child: Padding(padding: const EdgeInsets.all(24),
     child: Column(mainAxisSize: MainAxisSize.min, children: [
       Semantics(liveRegion: true, child: Text(message, style: context.tv ? FlickTv.body : FlickText.body)),
       const SizedBox(height: 16),

@@ -75,9 +75,9 @@ void main() {
     expect(find.textContaining('Sign in'), findsNothing);
     expect(find.textContaining('Continue as guest'), findsNothing);
 
-    await tester.ensureVisible(find.text('More Info'));
+    await tester.ensureVisible(find.byTooltip('More Info'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('More Info'));
+    await tester.tap(find.byTooltip('More Info'));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.favorite_border_rounded));
     await tester.pumpAndSettle();
