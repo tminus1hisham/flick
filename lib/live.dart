@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'live/fctv.dart';
+import 'live/hls_proxy.dart';
 
 typedef LiveEvent = ({int id, int sport, String name, String league, DateTime start, int status});
 typedef LiveChannel = ({int id, int sport, int eventId, int site, String name, bool available});
@@ -26,7 +27,7 @@ class LiveClient {
 
   Future<Object?> _invoke(String method, [Map<String, Object>? args]) => defaultTargetPlatform == TargetPlatform.android
       ? _channel.invokeMethod<Object?>(method, args)
-      : (dartBackend ??= FctvClient(proxy: _noProxy)).invoke(method, args ?? const {});
+      : (dartBackend ??= FctvClient(proxy: FctvMedia.bind)).invoke(method, args ?? const {});
 
   Future<void> stop() => _invoke('stop');
 
@@ -60,7 +61,3 @@ class LiveClient {
     return (url: result['url'] as String, headers: Map<String, String>.from(result['headers'] as Map));
   }
 }
-
-// Until the Dart FctvMedia proxy lands, HLS channels report unavailable off Android; direct streams work.
-Future<LiveProxy> _noProxy(String root, Map<String, String> headers, String salt, bool cdnEnabled) async =>
-    throw UnsupportedError('The live HLS proxy is not available on this platform yet');
