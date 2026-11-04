@@ -18,7 +18,7 @@ class TvPlayerControls extends StatefulWidget {
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
     required this.muted, required this.onVolume, this.onSpeed,
     required this.onTracks, required this.onCloseTracks, required this.onRetry,
-    this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
+    this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.onUndo, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
   final String? subtitle, error, logo, poster;
   final bool waiting;
@@ -35,6 +35,9 @@ class TvPlayerControls extends StatefulWidget {
   final Future<void> Function() onVolume;
   final Future<void> Function()? onSpeed;
   final VoidCallback? onNext, onQueue, onChooseSource, onLive;
+
+  /// Up undoes the skip the player's toast just reported.
+  final VoidCallback? onUndo;
   final ValueChanged<Duration> onSeek;
   @override
   State<TvPlayerControls> createState() => _TvPlayerControlsState();
@@ -46,7 +49,6 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   final _tracks = FocusNode(debugLabel: 'Subtitles');
   final _next = FocusNode(debugLabel: 'Next episode');
   final _retry = FocusNode(debugLabel: 'Retry playback');
-  final _waiting = FocusScopeNode(debugLabel: 'Buffering recovery', directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope);
   final _card = FocusScopeNode(debugLabel: 'Up Next', directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope);
   final _panel = FocusScopeNode(debugLabel: 'Tracks', directionalTraversalEdgeBehavior: TraversalEdgeBehavior.stop);
   Timer? _timer, _hintTimer;
@@ -56,7 +58,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
 
   void _arm() {
     _timer?.cancel();
-    if (widget.modal || !_bar || !widget.playing || widget.panel || _card.hasFocus || _waiting.hasFocus || widget.error != null) return;
+    if (widget.modal || !_bar || !widget.playing || widget.panel || _card.hasFocus || widget.error != null) return;
     _timer = Timer(const Duration(seconds: 4), _hide);
   }
 
@@ -120,8 +122,9 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       }
       return KeyEventResult.ignored;
     }
-    if (_waiting.hasFocus && key == LogicalKeyboardKey.arrowDown) {
-      _show(); return KeyEventResult.handled;
+    if (key == LogicalKeyboardKey.arrowUp && !_bar && !widget.panel && !_card.hasFocus && widget.onUndo != null) {
+      widget.onUndo!();
+      return KeyEventResult.handled;
     }
     if (_bar && !widget.panel && key == LogicalKeyboardKey.arrowUp && widget.upNextVisible &&
         (_tracks.hasFocus || _next.hasFocus)) {
@@ -133,7 +136,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       _play.requestFocus();
       return KeyEventResult.handled;
     }
-    final command = tvPlayerKey(key, bar: _bar || _card.hasFocus || _waiting.hasFocus, panel: widget.panel, repeat: event is KeyRepeatEvent);
+    final command = tvPlayerKey(key, bar: _bar || _card.hasFocus, panel: widget.panel, repeat: event is KeyRepeatEvent);
     switch (command) {
       case TvPlayerCommand.toggle:
         widget.onToggle();
@@ -158,12 +161,10 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     super.initState();
     _panel.addListener(_panelFocus);
     _card.addListener(_cardFocus);
-    _waiting.addListener(_cardFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.error != null) { _retry.requestFocus(); }
       else if (widget.panel) { enterScope(_panel); }
-      else if (widget.buffering.offerSwitch) { enterScope(_waiting); }
     });
   }
 
@@ -190,11 +191,6 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       _bar = false;
       WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && !widget.modal) _keys.requestFocus(); });
     }
-    if (oldWidget.buffering.offerSwitch && !widget.buffering.offerSwitch && _waiting.hasFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !widget.modal) { (_bar ? _play : _keys).requestFocus(); }
-      });
-    }
     if (oldWidget.upNextVisible && !widget.upNextVisible && _card.hasFocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && !widget.modal) _play.requestFocus(); });
     }
@@ -203,8 +199,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   @override
   void dispose() {
     _timer?.cancel(); _hintTimer?.cancel();
-    _panel.removeListener(_panelFocus); _card.removeListener(_cardFocus); _waiting.removeListener(_cardFocus);
-    for (final node in [_keys, _play, _tracks, _next, _retry, _card, _panel, _waiting]) { node.dispose(); }
+    _panel.removeListener(_panelFocus); _card.removeListener(_cardFocus);
+    for (final node in [_keys, _play, _tracks, _next, _retry, _card, _panel]) { node.dispose(); }
     super.dispose();
   }
 
@@ -290,9 +286,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                   Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickTv.page),
                   if (widget.subtitle != null) Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickTv.body),
                 ]))),
-              Positioned.fill(child: FocusScope(node: _waiting, canRequestFocus: widget.buffering.offerSwitch,
-                  child: TickerMode(enabled: !widget.panel, child: BufferingPanel(view: widget.buffering, title: widget.title, logo: widget.logo, poster: widget.poster, liveSport: widget.liveSport,
-                    waiting: widget.waiting, onSwitch: widget.onExit)))),
+              Positioned.fill(child: TickerMode(enabled: !widget.panel, child: BufferingPanel(view: widget.buffering, title: widget.title, logo: widget.logo, poster: widget.poster, liveSport: widget.liveSport,
+                waiting: widget.waiting))),
               if (widget.upNext != null) Positioned(right: FlickTv.insetH + FlickTv.gridPad,
                 bottom: FlickTv.insetV + 112,
                 child: FocusScope(node: _card, child: widget.upNext!)),
@@ -313,7 +308,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                 const SizedBox(height: 8), Text("The source didn't respond or the file can't be played.", style: FlickTv.body),
                 const SizedBox(height: 24), Wrap(spacing: 16, runSpacing: 16, children: [
                   _button(Icons.refresh, widget.retrying ? 'Retrying…' : 'Retry', widget.retrying ? null : widget.onRetry, node: _retry),
-                  _button(Icons.arrow_back, 'Choose another source', widget.onChooseSource ?? widget.onExit),
+                  _button(Icons.arrow_back, widget.onChooseSource == null ? 'Back' : 'Choose another source', widget.onChooseSource ?? widget.onExit),
                 ]),
               ]),
             ))))),

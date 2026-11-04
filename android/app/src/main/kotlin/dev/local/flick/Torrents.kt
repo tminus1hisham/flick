@@ -257,6 +257,11 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             return
         }
         // Also on the main thread: the buffering panel polls it while a torrent call may be slow.
+        if (call.method == "metered") {
+            result.success(connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == false)
+            return
+        }
         if (call.method == "online") {
             val cm = context.getSystemService(ConnectivityManager::class.java)
             result.success(cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../addons.dart';
 import '../kit/focus.dart';
 import '../kit/refresh.dart';
+import '../kit/route.dart';
 import '../kit/sidebar.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -15,6 +16,7 @@ import 'continue_watching.dart';
 import 'discover.dart' show BrowseScreen;
 import 'movie_queue.dart';
 import 'title.dart';
+import 'watch_now.dart';
 
 typedef PreviewBuilder = Widget Function(Trailer trailer, ValueChanged<String> onEvent);
 final homeRouteObserver = RouteObserver<ModalRoute<void>>();
@@ -129,6 +131,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     }
   }
 
+  Future<void> _watch(MetaPreview p) async {
+    setState(() => _covered = true);
+    try {
+      await Navigator.push(context, EpisodeRoute<void>(next: true, builder: (_) => WatchNowScreen(p)));
+    } finally {
+      if (mounted) setState(() => _covered = false);
+    }
+  }
+
   void _browse([Catalog? catalog]) => _open(_BrowsePage(catalog: catalog,
     onAddSources: widget.onAddSources == null ? null : () {
       Navigator.of(context).pop();
@@ -199,7 +210,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
             : FeaturedTitles(key: ValueKey(_feature(featured)), candidates: _feature(featured),
                 active: widget.active && _foreground && !_covered && _visible,
                 autoplay: settings.autoplayPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,
-                onOpen: (p) => _open(TitleScreen(p)), onRetry: _sourcesChanged); }
+                onOpen: (p) => _open(TitleScreen(p)), onWatch: _watch, onRetry: _sourcesChanged); }
           if (index == 2) return const ContinueWatching();
           if (index == 3 || index == 4) {
             final items = index == 3 ? saved.myList : saved.favourites;
@@ -363,10 +374,10 @@ class HomeRow extends StatelessWidget {
 
 class FeaturedTitles extends StatefulWidget {
   const FeaturedTitles({required this.candidates, required this.active, required this.autoplay,
-    required this.onOpen, required this.onRetry, this.previewBuilder, this.previewKey, super.key});
+    required this.onOpen, required this.onWatch, required this.onRetry, this.previewBuilder, this.previewKey, super.key});
   final Future<List<MetaPreview>> candidates;
   final bool active, autoplay;
-  final ValueChanged<MetaPreview> onOpen;
+  final ValueChanged<MetaPreview> onOpen, onWatch;
   final VoidCallback onRetry;
   final PreviewBuilder? previewBuilder;
   final GlobalKey? previewKey;
@@ -579,7 +590,7 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
         const SizedBox(height: 12),
         LayoutBuilder(builder: (context, constraints) {
           final actions = [
-            HomeAction('Watch Now', Icons.play_arrow, () => widget.onOpen(p), primary: true),
+            HomeAction('Watch Now', Icons.play_arrow, () => widget.onWatch(p), primary: true),
             ListenableBuilder(listenable: saved, builder: (_, _) => HomeAction(
               saved.inMyList(p) ? 'Remove from My List' : 'My List',
               saved.inMyList(p) ? Icons.check : Icons.add, () => _save(p), selected: saved.inMyList(p))),

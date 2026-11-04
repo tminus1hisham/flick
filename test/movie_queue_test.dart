@@ -8,7 +8,6 @@ import 'package:flick/queue.dart';
 import 'package:flick/screens/movie_queue.dart';
 import 'package:flick/screens/player.dart';
 import 'package:flick/screens/title.dart';
-import 'package:flick/screens/torrent.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -151,7 +150,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(movieQueue.items, [item]);
       done = play(routes.navigator!.context, _stream(torrent: torrent), moviePlayback(item), addon: _provider);
-      final started = torrent ? (routes.screen as TorrentScreen).onStarted : (routes.screen as PlayerScreen).onStarted;
+      final started = (routes.screen as PlayerScreen).onStarted;
       expect(started, isNotNull);
       started!();
       await tester.idle();
@@ -173,7 +172,7 @@ void main() {
     await tester.idle();
     final player = routes.screen as PlayerScreen;
     expect(player.playback?.videoId, 'tt2');
-    expect(player.source, 'https://queue.test/second');
+    expect(player.starter?.first?.url, 'https://queue.test/second');
     expect(player.start, Duration.zero);
     expect(player.next, isNull);
     expect(movieQueue.items, [second]);

@@ -4,12 +4,10 @@ import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-BufferView view(BufferPhase phase,
-        {double? progress, ({int peers, int? rate})? stats, bool offer = false}) =>
-    (phase: phase, progress: progress, stats: stats, offerSwitch: offer);
+BufferView view(BufferPhase phase, {double? progress}) => (phase: phase, progress: progress);
 
 Future<void> pump(WidgetTester tester, BufferView v,
-    {VoidCallback? onSwitch, double textScale = 1, bool reduce = false,
+    {double textScale = 1, bool reduce = false,
       bool settle = true, String? logo, String? poster, bool waiting = false}) async {
   await tester.binding.setSurfaceSize(const Size(640, 360)); // the player is landscape-only
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -21,7 +19,7 @@ Future<void> pump(WidgetTester tester, BufferView v,
           textScaler: TextScaler.linear(textScale),
           disableAnimations: reduce),
       child: Scaffold(body: BufferingPanel(view: v, title: 'The Movie',
-        logo: logo, poster: poster, waiting: waiting, onSwitch: onSwitch ?? () {})),
+        logo: logo, poster: poster, waiting: waiting)),
     ),
   ));
   if (settle) await tester.pumpAndSettle();
@@ -84,20 +82,15 @@ void main() {
     await pump(tester, view(BufferPhase.stalled, progress: 0.5));
     await pump(tester, bufferView(started: true, buffering: true,
       waited: const Duration(seconds: 2), percent: 90, lastProgress: 0.5,
-      online: false, repeatedStalls: false));
+      online: false));
     expect(revealFraction(tester), 0.5);
   });
 
-  testWidgets('successful resume reveals fully before fading and disables its action immediately', (tester) async {
+  testWidgets('successful resume reveals fully before fading', (tester) async {
     final semantics = tester.ensureSemantics();
-    var taps = 0;
-    await pump(tester, view(BufferPhase.stalled, progress: 0.5, offer: true), onSwitch: () => taps++);
+    await pump(tester, view(BufferPhase.stalled, progress: 0.5));
     await pump(tester, view(BufferPhase.hidden), settle: false);
     expect(find.byType(ArtworkProgress), findsOneWidget);
-    expect(tester.getSemantics(find.byType(Scaffold)).toStringDeep(),
-      isNot(contains('Try another source')));
-    await tester.tap(find.text('Try another source'), warnIfMissed: false);
-    expect(taps, 0);
     await tester.pump();
     await tester.pump(FlickTokens.artworkFadeDuration);
     expect(revealFraction(tester), 1);
@@ -144,7 +137,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque,
         onTap: () => taps++)),
-      BufferingPanel(view: view(BufferPhase.stalled), title: 'The Movie', onSwitch: () {}),
+      BufferingPanel(view: view(BufferPhase.stalled), title: 'The Movie'),
     ]))));
     await tester.pumpAndSettle();
     await tester.tapAt(tester.getCenter(find.byType(ArtworkProgress)));
@@ -162,32 +155,16 @@ void main() {
     expect(find.text('Playback will resume automatically.'), findsOneWidget);
   });
 
-  testWidgets('stats: peers and fresh rate; rate dropped when stale; one peer', (tester) async {
-    await pump(tester, view(BufferPhase.stalled, stats: (peers: 6, rate: 3 << 19)));
-    expect(find.textContaining('6 peers · 1.5 MB/s', findRichText: true), findsOneWidget);
-    await pump(tester, view(BufferPhase.stalled, stats: (peers: 1, rate: null)));
-    expect(find.textContaining('1 peer', findRichText: true), findsOneWidget);
-    expect(find.textContaining('1 peers', findRichText: true), findsNothing);
-    expect(find.textContaining('MB/s', findRichText: true), findsNothing);
-  });
-
-  testWidgets('offline hides stats', (tester) async {
-    await pump(tester, view(BufferPhase.offline, stats: (peers: 6, rate: 1 << 20)));
-    expect(find.textContaining('peers', findRichText: true), findsNothing);
-  });
-
-  testWidgets('switch action: 48 dp, taps through, absent from semantics when not offered',
-      (tester) async {
-    var taps = 0;
-    await pump(tester, view(BufferPhase.stalled, offer: true), onSwitch: () => taps++);
-    final button = find.widgetWithText(OutlinedButton, 'Try another source');
-    expect(tester.getSize(button).height, greaterThanOrEqualTo(FlickTokens.minTouchTarget));
-    await tester.tap(button);
-    expect(taps, 1);
-
-    await pump(tester, view(BufferPhase.stalled));
-    expect(find.text('Try another source'), findsNothing);
-    expect(find.bySemanticsLabel('Try another source'), findsNothing);
+  testWidgets('the panel only shows status: no source action, no peer counts', (tester) async {
+    final semantics = tester.ensureSemantics();
+    for (final phase in [BufferPhase.starting, BufferPhase.stalled, BufferPhase.offline]) {
+      await pump(tester, view(phase));
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(find.text('Try another source'), findsNothing);
+      expect(find.bySemanticsLabel('Try another source'), findsNothing);
+      expect(find.textContaining('peer', findRichText: true), findsNothing);
+    }
+    semantics.dispose();
   });
 
   testWidgets('hidden panel leaves the tree after its fade', (tester) async {
@@ -198,7 +175,7 @@ void main() {
 
   testWidgets('fits 640x360 at 1.3x text, also with reduced motion', (tester) async {
     for (final reduce in [false, true]) {
-      await pump(tester, view(BufferPhase.offline, offer: true), textScale: 1.3, reduce: reduce);
+      await pump(tester, view(BufferPhase.offline), textScale: 1.3, reduce: reduce);
       expect(tester.takeException(), isNull);
       // The card itself, not BufferingPanel (which fills the screen to place the card).
       final card = tester.getRect(find.descendant(

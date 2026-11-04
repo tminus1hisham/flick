@@ -100,7 +100,7 @@ void main() {
 
   testWidgets('carousel timing, pause, reduced motion and hidden tab', (tester) async {
     Widget feature({bool active = true}) => FeaturedTitles(candidates: Future.value([film, other]), active: active,
-      autoplay: false, onOpen: (_) {}, onRetry: () {});
+      autoplay: false, onOpen: (_) {}, onWatch: (_) {}, onRetry: () {});
     await pump(tester, feature());
     final before = tester.widget<Text>(find.byWidgetPredicate((w) => w is Text && (w.data == film.name || w.data == other.name))).data;
     await tester.pump(const Duration(seconds: 10));
@@ -191,7 +191,7 @@ void main() {
   testWidgets('late featured response after disposal is ignored', (tester) async {
     final pending = Completer<List<MetaPreview>>();
     await pump(tester, FeaturedTitles(candidates: pending.future, active: true, autoplay: false,
-      onOpen: (_) {}, onRetry: () {}));
+      onOpen: (_) {}, onWatch: (_) {}, onRetry: () {}));
     await tester.pumpWidget(const SizedBox());
     pending.complete([film]); await tester.pump();
     expect(tester.takeException(), isNull);
@@ -200,7 +200,7 @@ void main() {
   testWidgets('blocked preview falls back and reduced motion never starts a preview', (tester) async {
     late ValueChanged<String> event;
     Widget feature() => FeaturedTitles(candidates: Future.value([film, other]), active: true, autoplay: true,
-      onOpen: (_) {}, onRetry: () {}, previewBuilder: (_, callback) {
+      onOpen: (_) {}, onWatch: (_) {}, onRetry: () {}, previewBuilder: (_, callback) {
         event = callback;
         return _FakePreview(onMount: () => callback('playing'), onDispose: () {});
       });
@@ -236,10 +236,10 @@ void main() {
   });
 
   testWidgets('compact actions keep targets, carousel order, saved state and failures', (tester) async {
-    MetaPreview? opened;
+    MetaPreview? opened, watching;
     final semantics = tester.ensureSemantics();
     await pump(tester, FeaturedTitles(candidates: Future.value([film, other]), active: true, autoplay: false,
-      onOpen: (p) => opened = p, onRetry: () {}), reduce: true);
+      onOpen: (p) => opened = p, onWatch: (p) => watching = p, onRetry: () {}), reduce: true);
     for (final label in ['Previous', 'Pause rotation', 'Next', 'More Info', 'My List', 'Watch Trailer']) {
       final target = find.byTooltip(label);
       expect(tester.getSize(target).shortestSide, greaterThanOrEqualTo(48));
@@ -254,10 +254,10 @@ void main() {
     expect(counter(start), findsOneWidget);
     await tester.ensureVisible(find.byTooltip('Watch Now'));
     await tester.tap(find.byTooltip('Watch Now')); await tester.pump();
-    final watched = opened;
+    expect(watching, isNotNull);
+    expect(opened, isNull, reason: 'Watch Now plays; only More Info opens the title page');
     await tester.tap(find.byTooltip('More Info')); await tester.pump();
-    expect(opened, watched);
-    expect(opened, isNotNull);
+    expect(opened, watching);
     await tester.tap(find.byTooltip('My List')); await tester.pumpAndSettle();
     expect(saved.inMyList(opened!), isTrue);
     expect(tester.widget<HomeAction>(find.widgetWithIcon(HomeAction, Icons.check)).selected, isTrue);
@@ -277,7 +277,7 @@ void main() {
   testWidgets('TV labelled actions retain focus on save and title return', (tester) async {
     await pump(tester, FeaturedTitles(candidates: Future.value([film, other]), active: true, autoplay: false,
       onOpen: (_) => Navigator.of(tester.element(find.byType(FeaturedTitles))).push(MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(body: Text('Title details')))), onRetry: () {}), tv: true, reduce: true);
+        builder: (_) => const Scaffold(body: Text('Title details')))), onWatch: (_) {}, onRetry: () {}), tv: true, reduce: true);
     final list = find.byTooltip('My List');
     final focus = tester.widget<FocusableActionDetector>(find.descendant(of: list,
       matching: find.byType(FocusableActionDetector))).focusNode!;
@@ -337,7 +337,7 @@ void main() {
       poster: null, scope: null, releaseInfo: null);
     final semantics = tester.ensureSemantics();
     await pump(tester, FeaturedTitles(candidates: Future.value([long, film]), active: true, autoplay: false,
-      onOpen: (_) {}, onRetry: () {}), reduce: true);
+      onOpen: (_) {}, onWatch: (_) {}, onRetry: () {}), reduce: true);
     expect(find.text('Fantasy'), findsOneWidget);
     expect(find.text('Adventure'), findsNothing);
     expect(counter('1 / 2'), findsOneWidget);
@@ -350,13 +350,13 @@ void main() {
 
   testWidgets('featured empty and failed catalogs retain useful feedback and retry', (tester) async {
     await pump(tester, FeaturedTitles(candidates: Future.value([]), active: true, autoplay: false,
-      onOpen: (_) {}, onRetry: () {}), reduce: true);
+      onOpen: (_) {}, onWatch: (_) {}, onRetry: () {}), reduce: true);
     expect(find.text('No featured titles listed yet.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     var retries = 0;
     final pending = Completer<List<MetaPreview>>();
     await pump(tester, FeaturedTitles(candidates: pending.future, active: true, autoplay: false,
-      onOpen: (_) {}, onRetry: () => retries++), reduce: true);
+      onOpen: (_) {}, onWatch: (_) {}, onRetry: () => retries++), reduce: true);
     pending.completeError(StateError('offline')); await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Retry featured titles')); await tester.pump();
     expect(retries, 1);

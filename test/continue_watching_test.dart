@@ -17,7 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _video = (id: 'tt1:2:3', title: 'Third episode', season: 2, episode: 3,
-  released: null, thumbnail: null);
+  released: null, thumbnail: null, imdb: null);
 const _source = {'id': 'test', 'name': 'Test source', 'types': ['movie', 'series'],
   'resources': ['stream'], 'catalogs': []};
 
@@ -36,7 +36,7 @@ class _Addons extends Addons {
       background: null, logo: null, description: null, scope: null, releaseInfo: null, runtime: null,
       imdbRating: null, genres: <String>[], trailers: const <Trailer>[], videos: missing ? <Video>[] : <Video>[
         _video, (id: 'kitsu:42:3', title: 'Kitsu episode', season: 1, episode: 3,
-          released: null, thumbnail: null)]);
+          released: null, thumbnail: null, imdb: null)]);
   }
   @override
   List<Addon> streamSources(String type, String videoId) => [Addon(_source, 'https://example.test')];

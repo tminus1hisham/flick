@@ -189,7 +189,7 @@ void main() {
   test('stream metadata round trips episode playback without online Up Next', () {
     final meta = _meta('series', [
       (id: 'tt1:4:2', title: 'The Old Man and the Seat', season: 4, episode: 2,
-          released: null, thumbnail: null),
+          released: null, thumbnail: null, imdb: null),
     ], true);
     final p = episodePlayback(meta, meta.videos.single);
     expect(p.logo, meta.logo);
@@ -452,7 +452,7 @@ void main() {
     downloads = fake;
     const Video video = (
       id: 'tt1:4:2', title: 'The Old Man and the Seat', season: 4, episode: 2,
-      released: null, thumbnail: null,
+      released: null, thumbnail: null, imdb: null,
     );
     final meta = _meta('series', [video]);
     addons = _Addons(meta, sources: [_Addon('Northstar')], results: {
@@ -474,7 +474,7 @@ void main() {
 
   testWidgets('a series shows season chips and episodes; a future episode is not tappable', (tester) async {
     Video ep(String id, int s, int e, String title, DateTime released) =>
-        (id: id, title: title, season: s, episode: e, released: released, thumbnail: null);
+        (id: id, title: title, season: s, episode: e, released: released, thumbnail: null, imdb: null);
     await _open(
         tester,
         _Addons(_meta('series', [

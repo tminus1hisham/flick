@@ -82,19 +82,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('buffering keeps recovery and changes sport without changing movie artwork', (tester) async {
-    var switches = 0;
+  testWidgets('buffering changes sport without changing movie artwork', (tester) async {
     Widget panel(int? sport) => BufferingPanel(liveSport: sport, title: 'Game',
-      view: (phase: BufferPhase.stalled, progress: null, stats: null, offerSwitch: true),
-      onSwitch: () => switches++);
+      view: (phase: BufferPhase.stalled, progress: null));
     await pump(tester, panel(1), reduced: true);
     await tester.pumpAndSettle();
     expect(tester.widget<LiveLoading>(find.byType(LiveLoading)).sport, 1);
     await pump(tester, panel(7), reduced: true);
     await tester.pumpAndSettle();
     expect(tester.widget<LiveLoading>(find.byType(LiveLoading)).sport, 7);
-    await tester.tap(find.text('Try another source'));
-    expect(switches, 1);
     await pump(tester, panel(null), reduced: true);
     await tester.pumpAndSettle();
     expect(find.byType(ArtworkProgress), findsOneWidget);

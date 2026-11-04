@@ -123,3 +123,16 @@ User: Jellyfin and addon/torrent series; Autoplay switch in the player (card + a
 - Phone pass (2026-10-31, Redmi Note 11 Pro, The Kid torrent via Torrentio/YTS, positions read from the seek-bar thumb, ±1.5 s): one forward tap +10; three forward taps 0.9 s apart +29.2, three back −30; double tap with the controls hidden +9.7 and the controls stay hidden; a 4-tap side burst +29.2 with the ripple showing "30 s" and 3 rim segments; a double tap on the forward button +20.9 (two presses, no extra from the tap layer); left double tap −10.4; after the fullscreen button, double tap +10.4.
   - Two bugs found there and fixed: (1) mpv can report the pre-seek time just after a seek, so the next press counted from it (`SeekBurst.current`, tested); (2) the buffering guard on the ±10 buttons swallowed every press made during mpv's brief buffering after the previous seek. The buttons now stay tappable while buffering and only leave TalkBack (Claude, UX: reverses the critic's round-1 finding 5).
   - QA critic round 3 PASS (distinct 8, hierarchy 9, motion 8, craft 8, states 8, theme 8, a11y 8, space 8); its nits (stale total flash on a new burst, a stale comment) fixed.
+
+## Automatic streaming (2026-11-04)
+
+User decisions: free sources only, no debrid or scrapers; keep torrents with a one-time IP notice (chosen over requiring a VPN or removing torrents); Watch Now plays automatically; the source list stays under More Info; "Try another source" removed; IntroDB auto-skip. Spec: `design/autostream.md`.
+- Overrides of the approved plan, each because recorded measurements or the data model required it:
+  - Switch limits: 15 s for a stall as planned, but 30 s after a seek and 60 s while opening. Recorded cold starts take 21 to 83 s and uncached seeks up to 20 s, so 15 s would switch healthy streams.
+  - The 720p limit on metered networks stays even with a measured speed, so a fast connection can't spend a data allowance on large files.
+  - Phones stay at 1080p; Android TV may reach 4K once a measured speed sustains it.
+  - Watch Now opens the latest unfinished episode, otherwise the first. "Next unwatched" isn't possible because history only keeps unfinished videos.
+  - Next episode without a binge match now chooses the best stream instead of opening the stream list.
+- Codex: visual layer of `PlayerToast` and the notice sheet. Claude moved Undo inline with the message, because a separate row costs too much height over video in landscape.
+- Found by tests while building: race losers were marked as tried, so a later switch had nothing to move to. Only winners and real failures count now.
+- Found on the emulator: the silent early stop recorded in Phase 4 (2026-10-30) has its root cause confirmed. mpv never goes idle under keep-open, and the last frame's position report cancelled the check. Both fixed in the shared stop check, so offline and Miruro playback benefit too. A frozen position with no buffering report now counts as a stall.

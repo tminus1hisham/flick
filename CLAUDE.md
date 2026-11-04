@@ -6,9 +6,9 @@ This file is the shared source for continuing the work in a new session. Read it
 
 ## Gates (run before calling anything done)
 - `flutter analyze lib test`: no issues after validation gate cleanup. Scope to app/test rather than the nested worktree in `.claude`.
-- `flutter test --concurrency=1`: latest complete run passes all 543 tests, including addon timeout/error recovery, custom-title likes/queue ownership, failed like saves/Retry, legacy migration and existing playback/Discover/TV regressions.
+- `flutter test --concurrency=1`: latest complete run passes all 641 tests, including stream ranking/racing, automatic switching limits, IntroDB skipping, Watch Now, the torrent notice and existing playback/Discover/TV regressions.
 - Kotlin unit tests: `cd android; ./gradlew :app:testDebugUnitTest`: 51 tests pass with zero failures/errors/skips.
-- `flutter build apk --debug`: latest addon-error-message debug build passes; APK at `build/app/outputs/flutter-apk/app-debug.apk`.
+- `flutter build apk --debug`: latest automatic-streaming debug build passes; APK at `build/app/outputs/flutter-apk/app-debug.apk`.
 - Design rules: `python ~/.claude/skills/build-mobile/scripts/gates.py .`: zero stock-control/colour violations and zero suppressions after cleanup. `design/gates.json` identifies the actual token file, `lib/theme.dart`.
 - `PlayerScreen` cannot be pumped in widget tests without native libmpv. Test pure helpers and the independent TvPlayerControls instead.
 
@@ -25,17 +25,20 @@ This file is the shared source for continuing the work in a new session. Read it
 | `android/.../Fctv.kt` | Worker-thread FCTV API, bounded protobuf decoding, request headers/session URLs and direct HLS preflight. Owned and disposed by MainActivity. |
 | `lib/addons.dart` | Stremio addon protocol client: manifest / catalog / meta / stream / subtitles over `http`, 15 s timeout, UTF-8 decoding. Bundled addons are manifest snapshots (Cinemeta locked; Public Domain Movies, WatchHub and OpenSubtitles v3 can be switched on and off). User addons and the switches persist in shared_preferences. Timeouts become `AddonError.timeout`; transport failures remain `unreachable`, without establishing device connectivity. Shared `friendlyError` messages cover addon failures; Browse/title no longer infer offline status from them. `describe()` parses stream text (quality, seeders, size, origin). `magnetFor()` builds a magnet with `tr=` trackers. `openExternal()` calls the native channel. |
 | `lib/state.dart` | Globals: `settings` (`Settings`: `autoplayNext`, persisted audio/subtitle language and Off preferences), `saved`, `downloads`, `addons`. `addons` and `downloads` are not final so tests can swap in a fake. |
-| `lib/playback.dart` | `Playback` record (title, subtitle, type, canonical Stremio `videoId` such as `tt123:4:2`, season, episode) and `play(context, stream, playback)`, the only way screens start playback. Routing: externalUrl â†’ Android ACTION_VIEW; url â†’ `PlayerScreen` with headers; infoHash â†’ `TorrentScreen`. |
+| `lib/playback.dart` | `Playback` record (title, subtitle, type, canonical Stremio `videoId` such as `tt123:4:2`, season, episode) and `play(context, stream, playback)`, the only way screens start playback. A null stream means choose the best. Routing: externalUrl → Android ACTION_VIEW; anything else → `PlayerScreen` with a `StreamStarter`. |
+| `lib/stream_pick.dart`, `lib/stream_start.dart` | `rankStreams` (pure: direct first, then suitability for this connection, quality, seeders) and `StreamStarter`: races up to 3 torrents, owns the winner, finds the next stream on failure or a slow stream. See `design/autostream.md`. |
+| `lib/skip.dart` | IntroDB client, `SkipTracker` and Up Next's outro start. Failures never affect playback. |
+| `lib/screens/watch_now.dart`, `lib/screens/player_toast.dart`, `lib/screens/torrent_notice.dart` | Watch Now's loading screen and episode choice; the short message over video ("Skipped intro" · Undo); the one-time IP notice, shown before any torrent connects. |
 | `lib/torrent.dart` | `TorrentEngine` (MethodChannel `flick/torrent`: add / status / files / stream / stopStream / release / remove), `isTv()` (native `tv`), `isMagnet`, `isVideo`, `guessFile` (Stremio enginefs guessFileIdx: unique SxxEyy match or sole video means sure; otherwise suggest the largest). |
 | `android/.../Torrents.kt` | libtorrent4j session. `add` reuses a live entry with the same info-hash. `release` stops streaming and removes the torrent after 60 s (enginefs ENGINE_TIMEOUT); only a re-`add` cancels that. `openExternal` (http/https only) answers on the main thread, with error `noHandler` when no app can open the link (a TV with no browser; the Where to watch row then shows the URL). `tv` answers whether the UI mode is television. All TorrentHandle calls run on the single `ctl` executor under `synchronized(e)` after checking `alive`. |
 | `android/.../StreamServer.kt` | Loopback HTTP server: Range requests and hash verification of each piece before serving it. Classifies each request (seek vs tail probe, `isSeek` in Http.kt) and advances the entry's reader; a waiting request ends only when its own client hangs up. Piece deadlines come from `Entry.reschedule()` in Torrents.kt (bitrate-aware window, 1 s tick, `bitrate` channel method). |
-| `lib/stall.dart` | `StallDetector`, `PauseWait` (adaptive `cache-pause-wait`, genuine stalls, `repeated`), and `bufferView` (the buffering panel's state rules). |
-| `lib/screens/buffering.dart` | `BufferingPanel` over the player for addon playback: Starting / Buffering / Waiting for connection, segmented rail from mpv `bufferingPercentage`, torrent peers Â· speed, "Try another source". Spec: design/buffering.md. |
+| `lib/stall.dart` | `StallDetector`, `PauseWait` (adaptive `cache-pause-wait`, genuine stalls), `EarlyEndCheck`, `StuckWatch` (playing but frozen), `switchDue`/`stallGaveUp` (automatic switching limits) and `bufferView` (the buffering panel's state rules). |
+| `lib/screens/buffering.dart` | `BufferingPanel` over the player for addon playback: Starting / Buffering / Waiting for connection, artwork progress. Status only: it has no buttons or peer counts. Spec: design/buffering.md, design/autostream.md. |
 | `lib/screens/home.dart`, `lib/screens/discover.dart` | Discover landing carousel, isolated previews and horizontal personal/catalog rows; BrowseScreen retains the phone/TV catalog/search/filter/pagination UI. Active-tab and route lifecycle suspend previews. See `design/home.md`. |
 | `lib/kit/focus.dart` | TV focus kit: `device`/`context.tv`, `tvShortcuts` (Select/Enter never repeat), `FocusRing` (3 dp, 3 dp gap, 0 ms), `FocusFrame` (single focus owner; ring computed from its node + highlight mode; `lift` 1.03/100 ms; `.button`), `SlashMarker` (selected), `FocusMemory`, `InitialFocus` + `enterScope` (never a text field), `RevealArea` + `tvReveal` (scroll the whole cell in, gridPad beside, 27 dp safe area above/below; jump on key repeat). Tokens: `FlickTv` in theme.dart. Tests: test/focus_test.dart. |
 | `lib/screens/title.dart` | D2 Title (movie: streams inline; series: season chips and episodes) and D3 Streams (one episode). Shared stream list: one group per source, each resolving on its own, per-source Retry, filter chips when there are 2 or more sources, WatchHub "Where to watch" rows. `describeStream` is a test seam. |
 | `lib/screens/sources.dart` | D4 Sources at route `/sources`: bundled switches, add by manifest URL with inline errors, remove with an inline Undo row. |
-| `lib/screens/torrent.dart` | Torrent start screen (stage spine, peers and speed): auto-opens `fileIdx` or a sure guess, otherwise the file list with "Suggested"; Retry / Choose another source; releases (not removes) the torrent on exit. |
+| `lib/screens/torrent.dart` | Torrent start screen (stage spine, peers and speed), now only for Stream-a-link magnets and downloads, where the user chooses a file. Addon playback starts inside `PlayerScreen`. Auto-opens `fileIdx` or a sure guess, otherwise the file list with "Suggested"; Retry / Choose another source; releases (not removes) the torrent on exit. |
 | `lib/saved.dart` | `Saved`: local My List, favourites and likes compare custom catalog ownership and shared canonical IDs; legacy custom records remain unscoped. Likes migrate on successful save to `likesV2` and serialize writes, committing state only after storage succeeds. |
 | `lib/history.dart` | `ViewingHistory`: on-device unfinished-video checkpoints, canonical content IDs, 95% completion removal, bounded retention and corruption-tolerant loading. `watchPosition` distinguishes a real seek to zero from mpv open/close resets. |
 | `lib/kit/toggle.dart` | `ToggleAction` (favourite/like; `onPressed` answers whether state changed, haptics only then). |
@@ -64,7 +67,21 @@ This file is the shared source for continuing the work in a new session. Read it
 - In a `Stack`, `Row` or `Column`, an `if (...)` child placed before stateful siblings needs a `key` on those siblings, or they are rebuilt from scratch when the condition flips (lost focus/ring state; the TV rail ring bug of 2026-10-31).
 - `lib/addons.dart` has one `// ignore: valid_regexps` on the emoji regex. The lint parses it without `unicode: true`; the regex is valid and pinned by tests.
 
-## Status (2026-11-03)
+## Status (2026-11-04)
+
+### Automatic streaming, direct loading and IntroDB skipping (branch `auto-stream`)
+
+From a review of WuPlay (closed source, no sources to borrow; its useful ideas are automatic stream choice and fallback). The user chose free options only and to keep torrents with a one-time IP notice. Spec: `design/autostream.md`; decisions: `design/decisions.md`.
+
+- **Watch Now** opens the loading panel at once, then the player, with no source list or peers page. It opens the latest unfinished episode, otherwise the first. More Info keeps the source list. Tapping a release also goes straight to loading.
+- **Choice and racing:** `rankStreams` picks by connection fit (1080p limit, 720p on metered, measured speed once known). Up to 3 torrents race 20 s; the others are removed.
+- **Automatic switching** replaces "Try another source": 2 stalls in 60 s, or 15 s stalled / 30 s after a seek / 60 s opening. At most 3 per video, never offline, position kept. With nothing left, 90 s more shows Retry/Back.
+- **IntroDB:** skips intros and recaps with a "Skipped intro" toast and Undo; a series outro opens Up Next. On by default, off in Settings, and off means no lookups. Kitsu titles use their IMDb episode.
+- **Notice:** one time, before any torrent connects (playback, magnets and downloads).
+- **Root cause of the old silent early stop (Phase 4, 2026-10-30):** media_kit runs mpv with `keep-open`, so a dying stream pauses at `eof-reached` and never goes idle, and the last frame's position report cancelled the check. Fixed in the shared check, so offline and Miruro playback benefit too. A frozen position with no buffering report now counts as a stall (`StuckWatch`).
+
+Emulator (Pixel_9a, The Kid 1921, public domain, using a temporary entry point that was deleted afterwards): the notice fits landscape, Cancel returns without connecting; Continue → race → playback, tap to first frame 12–18 s with the notice already accepted (no baseline on this AVD; emulator timings carry no video-decode load). Killing the playing torrent switched release and kept the position (01:43, duration changed 53:29 → 50:23). A 13 KB/s throttle showed the panel and recovered by itself when the network returned. "Skipped intro · Undo" appeared over playback using a fake timestamp. Not verified: pressing Undo on a device, real IntroDB timestamps during playback, picture (no video on this AVD), TV. The emulator process crashed twice during video with its default GPU, and did not with `-gpu swiftshader_indirect`; no cause established. No physical device was controlled.
+
 
 ### Distinct addon timeout and failure messages
 
@@ -425,7 +442,7 @@ Phase 4, phone pass (2026-10-30, Redmi Note 11 Pro 2201116TG, Android 13, 8 GB, 
 - Not tested: Wi-Fi â†’ LTE switch (paid data, needs the user's go-ahead), Jellyfin (no server reachable), a dead source in the player, a low-RAM phone.
 
 ## Next
-- Next implementation item: stream quality filters (`improvements.md` item 15). Addon timeout/failure messages are implemented; physical phone/TV checks remain under device item 7. Likes/queue ownership and reliable like saving are implemented; finish only their physical phone/TV checks under device items 4 and 10.
+- Next: merge `auto-stream` once the phone acceptance in `improvements.md` item 13 passes. Stream quality filters are already implemented (`lib/screens/title.dart`), so the next implementation item is item 16. Addon timeout/failure messages are implemented; physical phone/TV checks remain under device item 7. Likes/queue ownership and reliable like saving are implemented; finish only their physical phone/TV checks under device items 4 and 10.
 - Include the Sources controls embedded in Settings in physical phone/TV add/remove/Undo/update/error and TalkBack/remote checks; reuse backlog item 7.
 - Live sport loaders are implemented; complete the physical phone/TV animation, TalkBack, remote and playback checks in `improvements.md` item 4.
 

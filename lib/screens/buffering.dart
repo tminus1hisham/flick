@@ -6,15 +6,13 @@ import 'package:flick/stall.dart';
 import '../kit/focus.dart';
 import '../kit/live_loading.dart';
 import 'package:flick/theme.dart';
-import 'package:flick/torrent.dart';
 
-/// Playback status with a pass-through surface and an optional source action.
+/// Playback status on a pass-through surface: the player changes stream by itself, so there is nothing to press.
 class BufferingPanel extends StatefulWidget {
-  const BufferingPanel({required this.view, required this.onSwitch,
+  const BufferingPanel({required this.view,
     required this.title, this.logo, this.poster, this.waiting = false, this.liveSport, super.key});
 
   final BufferView view;
-  final VoidCallback onSwitch;
   final String title;
   final String? logo, poster;
   /// A new buffering episode can still be inside its 600 ms suppression window.
@@ -56,10 +54,7 @@ class _BufferingPanelState extends State<BufferingPanel> {
       }
       if (_completing) return;
       _completing = true;
-      _lastVisible = (
-        phase: _lastVisible!.phase, progress: 1,
-        stats: _lastVisible!.stats, offerSwitch: false,
-      );
+      _lastVisible = (phase: _lastVisible!.phase, progress: 1);
       _dismiss = Timer(FlickTokens.artworkFadeDuration, () {
         if (!mounted) return;
         setState(() => _shown = false);
@@ -102,11 +97,9 @@ class _BufferingPanelState extends State<BufferingPanel> {
     if (view == null) return const SizedBox.shrink();
 
     final visible = widget.view.phase != BufferPhase.hidden;
-    final offered = visible && widget.view.offerSwitch;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final enter = reducedMotion ? Duration.zero : FlickTokens.artworkFadeDuration;
     final exit = reducedMotion ? Duration.zero : FlickTokens.stateDuration;
-    final stats = view.phase == BufferPhase.offline ? null : view.stats;
     final content = Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: FlickTokens.grid * 6, vertical: FlickTokens.grid * 4),
@@ -125,64 +118,6 @@ class _BufferingPanelState extends State<BufferingPanel> {
               logo: widget.logo,
               poster: widget.poster,
               progress: view.progress,
-            ),
-          ),
-          IgnorePointer(
-            child: _FadeContent(
-              enter: enter,
-              exit: exit,
-              child: stats == null
-                  ? const SizedBox.shrink(key: ValueKey('no-stats'))
-                  : Padding(
-                      key: const ValueKey('stats'),
-                      padding: const EdgeInsets.only(top: FlickTokens.railGap),
-                      child: _BufferStats(stats),
-                    ),
-            ),
-          ),
-          IgnorePointer(
-            ignoring: !offered,
-            child: ExcludeSemantics(
-              excluding: !offered,
-              child: ExcludeFocus(
-                excluding: !offered,
-                child: _FadeContent(
-                  enter: enter,
-                  exit: exit,
-                  child: view.offerSwitch
-                      ? Padding(
-                          key: const ValueKey('action'),
-                          padding: const EdgeInsets.only(
-                            top: FlickTokens.grid * 4,
-                          ),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minWidth: double.infinity,
-                              minHeight: FlickTokens.minTouchTarget,
-                            ),
-                            child: context.tv
-                                ? FocusFrame.button(
-                                    semanticLabel: 'Try another source', onActivate: widget.onSwitch,
-                                    child: const Padding(padding: EdgeInsets.all(12),
-                                      child: Text('Try another source', style: FlickTv.body)),
-                                  )
-                                : Material(
-                              type: MaterialType.transparency,
-                              child: OutlinedButton(
-                                onPressed: widget.onSwitch,
-                                child: Text(
-                                  'Try another source',
-                                  style: FlickText.metadata.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                      : const SizedBox.shrink(key: ValueKey('no-action')),
-                ),
-              ),
             ),
           ),
         ],
@@ -371,37 +306,4 @@ class _ArtworkReveal extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_ArtworkReveal oldClipper) => progress != oldClipper.progress;
-}
-
-class _BufferStats extends StatelessWidget {
-  const _BufferStats(this.stats);
-
-  final ({int peers, int? rate}) stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final numberStyle = streamMonoStyle.copyWith(color: FlickTokens.textSecondary, fontSize: context.tv ? 14 : 12);
-    final rate = stats.rate;
-    final formattedRate = rate == null ? null : formatRate(rate);
-    final separator = formattedRate?.indexOf(' ') ?? -1;
-
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: '${stats.peers}', style: numberStyle),
-          TextSpan(text: stats.peers == 1 ? ' peer' : ' peers'),
-          if (formattedRate != null) ...[
-            const TextSpan(text: ' · '),
-            TextSpan(
-              text: separator < 0 ? formattedRate : formattedRate.substring(0, separator),
-              style: numberStyle,
-            ),
-            if (separator >= 0) TextSpan(text: formattedRate.substring(separator)),
-          ],
-        ],
-      ),
-      textAlign: TextAlign.start,
-      style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary),
-    );
-  }
 }
