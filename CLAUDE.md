@@ -6,7 +6,7 @@ This file is the shared source for continuing the work in a new session. Read it
 
 ## Gates (run before calling anything done)
 - `flutter analyze lib test`: no issues after validation gate cleanup. Scope to app/test rather than the nested worktree in `.claude`.
-- `flutter test --concurrency=1`: latest complete run passes all 576 tests, including multiview, Moviepire identity mapping, explicit lookup, cancellation and existing playback/Discover/TV regressions.
+- `flutter test --concurrency=1`: latest complete run passes all 580 tests, including tile-local multiview server panels, Moviepire identity mapping, explicit lookup, cancellation and existing playback/Discover/TV regressions.
 - Kotlin unit tests: `cd android; ./gradlew :app:testDebugUnitTest`: 57 tests pass with zero failures/errors/skips.
 - Debug APK assembly passes with final multiview source; APK at `build/app/outputs/flutter-apk/app-debug.apk`. Provider/device acceptance is recorded below separately from compilation.
 - Design rules: `python ~/.claude/skills/build-mobile/scripts/gates.py .`: zero stock-control/colour violations and zero suppressions after cleanup. `design/gates.json` identifies the actual token file, `lib/theme.dart`.
@@ -65,7 +65,13 @@ This file is the shared source for continuing the work in a new session. Read it
 - In a `Stack`, `Row` or `Column`, an `if (...)` child placed before stateful siblings needs a `key` on those siblings, or they are rebuilt from scratch when the condition flips (lost focus/ring state; the TV rail ring bug of 2026-10-31).
 - `lib/addons.dart` has one `// ignore: valid_regexps` on the emoji regex. The lint parses it without `unicode: true`; the regex is valid and pinned by tests.
 
-## Status (2026-11-04)
+## Status (2026-11-05)
+
+### Tile-local multiview server selection
+
+Multiview server selection now overlays only its owning tile instead of pushing a full-screen route. Its video stays mounted, the other tiles remain visible/interactive, and only the chosen stream switches. The panel has scrollable servers and Close; Back dismisses it through local route history. Covered controls are excluded from pointer/focus/semantics, dismissal restores server-button focus after rebuild, and removing a tile removes its history entry. No native playback or public bridge changes. The existing Afterglow controls are reused.
+
+All 16 focused multiview tests and all 580 full Flutter tests pass, including phone/tablet/TV at 1.3× text, tile bounds, other-stream interaction, source isolation, Close/Back/focus restoration and resize cleanup. App/test analysis, both design gates and whitespace checks pass. Native unit tests are up to date with 57 passing tests and no failures/errors/skips; native code is unchanged. The updated debug APK builds at `build/app/outputs/flutter-apk/app-debug.apk`; ZIP integrity, packaged-kernel equality and final-source/build timestamps were checked. Validation used command-local bounded heap and nonincremental Kotlin settings without project configuration changes. Logs: `build/multiview-panel-tests.log`, `build/multiview-panel-full.log`, `build/multiview-panel-analyze.log` and `build/multiview-panel-android.log`. The full run includes the previously documented nonfatal VM callback diagnostic. Backlog item 4 retains physical video, TalkBack and remote acceptance; no unrelated improvements were implemented, physical device controlled or paid data used.
 
 ### Live multiview
 
@@ -453,7 +459,7 @@ Phase 4, phone pass (2026-10-30, Redmi Note 11 Pro 2201116TG, Android 13, 8 GB, 
 
 ## Next
 
-- Complete physical Live multiview acceptance under `improvements.md` item 4: two/four/six decoded streams on appropriate hardware, audio isolation, memory/buffering/bandwidth, network recovery, rotation/capacity changes, add/remove/cancellation, background/resume, download priority, TalkBack and physical remote focus/reveal. Automated fake-player layouts and native session ownership do not establish device capacity.
+- Complete physical Live multiview acceptance under `improvements.md` item 4: two/four/six decoded streams on appropriate hardware, audio isolation, tile-local server panels with Close/Back/focus restoration, memory/buffering/bandwidth, network recovery, rotation/capacity changes, add/remove/cancellation, background/resume, download priority, TalkBack and physical remote focus/reveal. Automated fake-player layouts and native session ownership do not establish device capacity.
 
 - Complete Moviepire's corrected token-flow movie/episode check and restore the disconnected Redmi's original APK before calling the integration release-ready. Implementation, identity/explicit-action tests and captured-source native decoding are present; forced verification, actual expiry/retained-position Retry and TV acceptance remain under `improvements.md` item 4. Keep catalogs, extra providers and downloads deferred.
 

@@ -138,35 +138,63 @@ class _LiveMultiviewScreenState extends State<LiveMultiviewScreen> with WidgetsB
   );
 }
 
-class _Tile extends StatelessWidget {
+class _Tile extends StatefulWidget {
   const _Tile({required this.tile, required this.selected, required this.onSelect, required this.onRemove});
   final LiveTile tile;
   final bool selected;
   final VoidCallback onSelect, onRemove;
+  @override
+  State<_Tile> createState() => _TileState();
+}
 
-  Future<void> _servers(BuildContext context) async {
-    await Navigator.push<void>(context, MaterialPageRoute(builder: (context) => Scaffold(
-      appBar: AppBar(title: Text('Servers · ${tile.event.name}')),
-      body: ListenableBuilder(listenable: tile, builder: (context, _) => ListView(padding: const EdgeInsets.all(16), children: [
-        for (final channel in tile.channels) QueueTextButton(
-          onPressed: !channel.available || tile.busy ? null : () { Navigator.pop(context); tile.start(channel); },
-          child: Text('${channel.name}${channel.available ? '' : ' · Unavailable'}', style: FlickText.body)),
-      ])),
-    )));
+class _TileState extends State<_Tile> {
+  final _serverFocus = FocusNode(debugLabel: 'Tile servers');
+  final _closeFocus = FocusNode(debugLabel: 'Close tile servers');
+  LocalHistoryEntry? _servers;
+  LiveTile get tile => widget.tile;
+
+  void _openServers() {
+    if (_servers != null) return;
+    late final LocalHistoryEntry entry;
+    entry = LocalHistoryEntry(onRemove: () {
+      if (!mounted || _servers != entry) return;
+      setState(() => _servers = null);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _servers == null) _serverFocus.requestFocus();
+      });
+    });
+    setState(() => _servers = entry);
+    ModalRoute.of(context)!.addLocalHistoryEntry(entry);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _servers == entry) _closeFocus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    final entry = _servers;
+    _servers = null;
+    entry?.remove();
+    _serverFocus.dispose();
+    _closeFocus.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: tile, builder: (context, _) => Padding(
     padding: const EdgeInsets.all(4), child: DecoratedBox(
-      decoration: BoxDecoration(border: Border.all(color: selected ? FlickTokens.accent : FlickTokens.textSecondary,
-        width: selected ? 2 : 1), borderRadius: BorderRadius.circular(FlickTokens.controlRadius)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      decoration: BoxDecoration(border: Border.all(color: widget.selected ? FlickTokens.accent : FlickTokens.textSecondary,
+        width: widget.selected ? 2 : 1), borderRadius: BorderRadius.circular(FlickTokens.controlRadius)),
+      child: Stack(fit: StackFit.expand, children: [
+        ExcludeFocus(excluding: _servers != null, child: ExcludeSemantics(excluding: _servers != null,
+          child: IgnorePointer(ignoring: _servers != null,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(
           '${tile.event.name}${tile.channel == null ? '' : ' · ${tile.channel!.name}'}',
           maxLines: 2, overflow: TextOverflow.ellipsis, style: FlickText.metadata)),
         Expanded(child: Stack(fit: StackFit.expand, children: [
           tile.player.video,
-          Semantics(selected: selected, child: QueueTextButton(onPressed: onSelect,
+          Semantics(selected: widget.selected, child: QueueTextButton(onPressed: widget.onSelect,
             child: Semantics(label: 'Listen to ${tile.event.name}', child: const SizedBox.expand()))),
           if (tile.busy || tile.buffering) IgnorePointer(child: Center(child: LiveLoading(
             sport: tile.event.sport, label: tile.busy ? 'Opening stream…' : 'Buffering…', compact: true))),
@@ -177,15 +205,35 @@ class _Tile extends StatelessWidget {
             ]))),
         ])),
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-          QueueIconButton(tooltip: '${selected ? 'Listening to' : 'Listen to'} ${tile.event.name}',
-            onPressed: onSelect, icon: Icon(selected ? Icons.volume_up : Icons.volume_off)),
+          QueueIconButton(tooltip: '${widget.selected ? 'Listening to' : 'Listen to'} ${tile.event.name}',
+            onPressed: widget.onSelect, icon: Icon(widget.selected ? Icons.volume_up : Icons.volume_off)),
           QueueIconButton(tooltip: '${tile.paused ? 'Resume' : 'Pause'} ${tile.event.name}',
             onPressed: tile.busy ? null : tile.toggle, icon: Icon(tile.paused ? Icons.play_arrow : Icons.pause)),
-          QueueIconButton(tooltip: 'Servers for ${tile.event.name}', onPressed: tile.busy || tile.channels.isEmpty ? null : () => _servers(context),
+          QueueIconButton(focusNode: _serverFocus, tooltip: 'Servers for ${tile.event.name}', onPressed: tile.channels.isEmpty ? null : _openServers,
             icon: const Icon(Icons.dns_outlined)),
           QueueIconButton(tooltip: 'Return ${tile.event.name} to live', onPressed: tile.busy ? null : tile.live, icon: const Icon(Icons.live_tv)),
-          QueueIconButton(tooltip: 'Remove ${tile.event.name}', onPressed: onRemove, icon: const Icon(Icons.close)),
+          QueueIconButton(tooltip: 'Remove ${tile.event.name}', onPressed: widget.onRemove, icon: const Icon(Icons.close)),
         ])),
+      ])))),
+        if (_servers != null) Positioned.fill(child: Material(
+          key: ValueKey('servers-${tile.event.sport}-${tile.event.id}'),
+          color: FlickTokens.surface1, borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
+          child: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
+            child: Column(children: [
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Row(children: [
+                Expanded(child: Text('Servers', style: FlickText.cardTitle)),
+                QueueIconButton(focusNode: _closeFocus, tooltip: 'Close servers for ${tile.event.name}',
+                  onPressed: () => _servers?.remove(), icon: const Icon(Icons.close)),
+              ])),
+              Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [
+                for (final channel in tile.channels) Semantics(selected: channel == tile.channel,
+                  child: QueueTextButton(
+                    onPressed: !channel.available || tile.busy ? null : () { _servers?.remove(); tile.start(channel); },
+                    child: Text('${channel.name}${channel.available ? '' : ' · Unavailable'}', style: FlickText.body))),
+              ])),
+            ]),
+          ),
+        )),
       ]),
     ),
   ));

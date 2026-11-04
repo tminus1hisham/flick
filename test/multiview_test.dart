@@ -250,6 +250,75 @@ void main() {
   });
 
   for (final sample in [(const Size(360, 640), false, 2), (const Size(800, 1000), false, 4), (const Size(960, 540), true, 6)]) {
+    testWidgets('servers cover only their tile with ${sample.$3} streams', (tester) async {
+      device.tv = sample.$2;
+      tester.view.physicalSize = sample.$1;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final f = Fixture();
+      for (var i = 1; i <= sample.$3; i++) { f.view.add(event(i), sample.$3); }
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: sample.$2), shortcuts: sample.$2 ? tvShortcuts : null,
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(
+          textScaler: const TextScaler.linear(1.3)), child: child!),
+        home: LiveMultiviewScreen(controller: f.view, managePriority: false)));
+      await tester.pumpAndSettle();
+      final video = tester.element(find.byKey(const ValueKey('video-0')));
+      final otherVideo = tester.getRect(find.byKey(const ValueKey('video-1')));
+      final cell = tester.getRect(find.byKey(ObjectKey(f.view.tiles.first)));
+      final serverFocus = Focus.of(tester.element(find.byIcon(Icons.dns_outlined).first));
+      await tester.tap(find.byTooltip('Servers for Game 1')); await tester.pumpAndSettle();
+      final panel = find.byKey(const ValueKey('servers-1-1'));
+      final bounds = tester.getRect(panel);
+      expect(cell.contains(bounds.topLeft), true);
+      expect(cell.contains(bounds.bottomRight), true);
+      expect(bounds.overlaps(otherVideo), false);
+      expect(find.text('Multiview · ${sample.$3}/${sample.$3}'), findsOneWidget);
+      expect(tester.element(find.byKey(const ValueKey('video-0'))), same(video));
+      await tester.tap(find.byTooltip('Listen to Game 2')); await tester.pumpAndSettle();
+      expect(f.view.selected!.event.id, 2);
+      expect(panel, findsOneWidget);
+      await tester.ensureVisible(find.text('Server 11'));
+      await tester.tap(find.text('Server 11')); await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+      expect(f.view.tiles.first.channel!.id, 11);
+      expect(f.players.first.opens, 2);
+      expect(f.players.skip(1).map((p) => p.opens), everyElement(1));
+      expect(serverFocus.hasFocus, true);
+      await tester.tap(find.byTooltip('Servers for Game 1')); await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute(); await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+      expect(f.view.tiles.length, sample.$3);
+      expect(serverFocus.hasFocus, true);
+      await tester.tap(find.byTooltip('Servers for Game 1')); await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Close servers for Game 1')); await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+      expect(tester.takeException(), null);
+      await tester.pumpWidget(const SizedBox()); await tester.pumpAndSettle();
+    });
+  }
+
+  testWidgets('resizing away an open server tile removes its Back history', (tester) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final f = Fixture();
+    for (var i = 1; i <= 4; i++) { f.view.add(event(i), 4); }
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: LiveMultiviewScreen(controller: f.view, managePriority: false)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Servers for Game 4')); await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('servers-1-4')), findsOneWidget);
+    tester.view.physicalSize = const Size(360, 640);
+    await tester.pumpAndSettle();
+    expect(f.view.tiles.length, 2);
+    expect(find.text('Servers'), findsNothing);
+    expect(ModalRoute.of(tester.element(find.byType(LiveMultiviewScreen)))!.willHandlePopInternally, false);
+    expect(tester.takeException(), null);
+    await tester.pumpWidget(const SizedBox()); await tester.pumpAndSettle();
+  });
+
+  for (final sample in [(const Size(360, 640), false, 2), (const Size(800, 1000), false, 4), (const Size(960, 540), true, 6)]) {
     testWidgets('${sample.$3} tiles fit with large text and survive rotation', (tester) async {
       device.tv = sample.$2;
       tester.view.physicalSize = sample.$1;
