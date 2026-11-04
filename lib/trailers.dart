@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -26,6 +27,10 @@ List<Trailer> parseTrailers(Object? raw) {
 
 String trailerLink(Trailer trailer) => trailer.youtube
     ? 'https://www.youtube.com/watch?v=${trailer.source}' : trailer.source;
+
+/// Previews play in an Android WebView (TrailerView.kt). Elsewhere Discover keeps the artwork and the external
+/// Watch Trailer link, and Settings has no previews switch.
+bool get trailerPreviews => defaultTargetPlatform == TargetPlatform.android;
 
 /// Previews never enter movie playback, history, PiP or Up Next.
 class TrailerPreview extends StatefulWidget {

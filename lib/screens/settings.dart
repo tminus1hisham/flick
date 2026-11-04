@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../kit/focus.dart';
 import '../kit/sheet.dart';
 import '../state.dart';
+import '../trailers.dart' show trailerPreviews;
 import '../theme.dart';
 import 'history.dart';
 import 'home.dart' show HomeAction;
@@ -105,6 +106,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         'Could not save subtitle appearance. Try again.');
   }
 
+  static Widget _initial(bool on, Widget child) => on ? InitialFocus(child: child) : child;
+
   String _language(String? code, String fallback) =>
       code == null ? fallback : code == 'off' ? 'Off' : subtitleLanguageName(code);
 
@@ -115,12 +118,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.all(FlickTokens.pageGutter),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: InitialFocus(child: HomeAction(
-            'Autoplay previews: ${settings.autoplayPreviews ? 'On' : 'Off'}',
-            settings.autoplayPreviews ? Icons.videocam_outlined : Icons.videocam_off_outlined, _previews))),
-          const SizedBox(width: FlickTokens.railGap),
-          Expanded(child: HomeAction('Viewing history', Icons.history,
-            () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history))))),
+          if (trailerPreviews) ...[
+            Expanded(child: InitialFocus(child: HomeAction(
+              'Autoplay previews: ${settings.autoplayPreviews ? 'On' : 'Off'}',
+              settings.autoplayPreviews ? Icons.videocam_outlined : Icons.videocam_off_outlined, _previews))),
+            const SizedBox(width: FlickTokens.railGap),
+          ],
+          Expanded(child: _initial(!trailerPreviews, HomeAction('Viewing history', Icons.history,
+            () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))))),
         ]),
         const SizedBox(height: FlickTokens.railGap),
         HomeAction('Autoplay next episode: ${settings.autoplayNext ? 'On' : 'Off'}',

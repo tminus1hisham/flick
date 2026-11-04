@@ -195,6 +195,24 @@ void main() {
     }
   });
 
+  testWidgets('l: on Windows Settings has no previews switch and Viewing history takes the initial focus', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await pumpApp(tester);
+      await key(tester, LogicalKeyboardKey.escape);
+      for (var i = 0; i < 5; i++) {
+        await key(tester, LogicalKeyboardKey.arrowDown);
+      }
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byTooltip('Autoplay previews: Off'), findsNothing);
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(HistoryScreen), findsOneWidget, reason: 'Select lands on Viewing history');
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets('b: Left from the content edge lands on the selected destination and expands the rail', (tester) async {
     await pumpApp(tester);
     for (final (tab, screen) in [('Discover', DiscoverScreen), ('Anime', AnimeTab)]) {
