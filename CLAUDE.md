@@ -6,7 +6,7 @@ This file is the shared source for continuing the work in a new session. Read it
 
 ## Gates (run before calling anything done)
 - `flutter analyze lib test`: no issues after validation gate cleanup. Scope to app/test rather than the nested worktree in `.claude`.
-- `flutter test --concurrency=1`: latest complete run passes all 641 tests, including stream ranking/racing, automatic switching limits, IntroDB skipping, Watch Now, the torrent notice and existing playback/Discover/TV regressions.
+- `flutter test --concurrency=1`: latest complete run passes all 653 tests, including stream ranking/racing, automatic switching limits, IntroDB skipping, Watch Now, the torrent notice and existing playback/Discover/TV regressions.
 - Kotlin unit tests: `cd android; ./gradlew :app:testDebugUnitTest`: 51 tests pass with zero failures/errors/skips.
 - `flutter build apk --debug`: latest automatic-streaming debug build passes; APK at `build/app/outputs/flutter-apk/app-debug.apk`.
 - Design rules: `python ~/.claude/skills/build-mobile/scripts/gates.py .`: zero stock-control/colour violations and zero suppressions after cleanup. `design/gates.json` identifies the actual token file, `lib/theme.dart`.
@@ -81,6 +81,8 @@ From a review of WuPlay (closed source, no sources to borrow; its useful ideas a
 - **Root cause of the old silent early stop (Phase 4, 2026-10-30):** media_kit runs mpv with `keep-open`, so a dying stream pauses at `eof-reached` and never goes idle, and the last frame's position report cancelled the check. Fixed in the shared check, so offline and Miruro playback benefit too. A frozen position with no buffering report now counts as a stall (`StuckWatch`).
 
 Emulator (Pixel_9a, The Kid 1921, public domain, using a temporary entry point that was deleted afterwards): the notice fits landscape, Cancel returns without connecting; Continue → race → playback, tap to first frame 12–18 s with the notice already accepted (no baseline on this AVD; emulator timings carry no video-decode load). Killing the playing torrent switched release and kept the position (01:43, duration changed 53:29 → 50:23). A 13 KB/s throttle showed the panel and recovered by itself when the network returned. "Skipped intro · Undo" appeared over playback using a fake timestamp. Not verified: pressing Undo on a device, real IntroDB timestamps during playback, picture (no video on this AVD), TV. The emulator process crashed twice during video with its default GPU, and did not with `-gpu swiftshader_indirect`; no cause established. No physical device was controlled.
+
+Reviews: code review round 1 FAIL and round 2 FAIL narrowly, with every finding fixed afterwards and no third round. QA critic rounds 1 and 2 FAIL; the open findings are in `design/critic/autostream.md`, and the next step on them is the user's call. The emulator's LTE network counts as metered, so its runs pick from the 720p limit (a release with no resolution in its name ranks "Unknown", between 720p and 480p); test 1080p picks on Wi-Fi.
 
 
 ### Distinct addon timeout and failure messages

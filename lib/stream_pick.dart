@@ -81,7 +81,9 @@ List<StreamChoice> rankStreams(Iterable<StreamChoice> found,
         // Reaching 4K takes a speed known to sustain this file.
         (quality > qualityRank('1080p') && bitrate == null);
     final seeders = info.seeders ?? minSeeders;
-    final group = tooMuch ? 3 : foreignLast && foreignOnly(s) ? 2 : s.url == null && seeders < minSeeders ? 1 : 0;
+    // With a measured speed, a stream that can't be shown to fit ranks behind one that can.
+    final unproven = speed != null && bitrate == null;
+    final group = tooMuch ? 3 : foreignLast && foreignOnly(s) ? 2 : unproven || (s.url == null && seeders < minSeeders) ? 1 : 0;
     scored.add((choice: choice, kind: s.url == null ? 1 : 0, group: group,
         quality: tooMuch ? -quality : quality, seeders: seeders));
   }
@@ -94,5 +96,7 @@ List<StreamChoice> rankStreams(Iterable<StreamChoice> found,
   return [for (final s in scored) s.choice];
 }
 
-/// A new speed sample blended into the saved estimate.
-int blendSpeed(int? saved, int sample) => saved == null ? sample : (saved + sample) ~/ 2;
+/// A new speed sample blended into the saved estimate: up at once, down slowly. A session's rate is limited by that
+/// torrent's swarm as well as the connection, so one poor swarm mustn't hold quality down for the next film.
+int blendSpeed(int? saved, int sample) =>
+    saved == null || sample >= saved ? sample : (saved * 3 + sample) ~/ 4;

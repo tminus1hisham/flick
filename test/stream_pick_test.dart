@@ -31,9 +31,10 @@ void main() {
       expect(parseRuntime('45'), const Duration(minutes: 45));
       for (final bad in [null, '', 'soon', '0', '0 min']) { expect(parseRuntime(bad), isNull); }
     });
-    test('blendSpeed averages with the saved value', () {
+    test('blendSpeed rises at once and falls slowly', () {
       expect(blendSpeed(null, 100), 100);
-      expect(blendSpeed(100, 300), 200);
+      expect(blendSpeed(100, 300), 300);
+      expect(blendSpeed(400, 0), 300);
     });
   });
 
@@ -88,9 +89,15 @@ void main() {
     });
 
     test('without a size or runtime it ranks by quality and seeders alone', () {
-      expect(_order([_s('1080p', seeds: 90, size: '60 GB'), _s('720p', seeds: 40)], speed: 1000), ['1080p s90', '720p s40']);
-      expect(_order([_s('1080p', seeds: 90), _s('720p', seeds: 40)], runtime: const Duration(hours: 2), speed: 1000),
+      expect(_order([_s('1080p', seeds: 90, size: '60 GB'), _s('720p', seeds: 40)]), ['1080p s90', '720p s40']);
+      expect(_order([_s('1080p', seeds: 90), _s('720p', seeds: 40)], runtime: const Duration(hours: 2)),
         ['1080p s90', '720p s40']);
+    });
+
+    test('with a measured speed, a stream known to fit beats one of unknown size', () {
+      const runtime = Duration(minutes: 100);
+      expect(_order([_s('Unknown', seeds: 300), _s('720p', seeds: 40, size: '500 MB')], runtime: runtime, speed: 1 << 20),
+        ['720p s40', 'Unknown s300']);
     });
 
     test('over-limit streams come smallest overshoot first, as a last resort', () {
