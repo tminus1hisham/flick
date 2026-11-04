@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../addons.dart';
@@ -34,11 +36,14 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
   String? _error;
   bool _busy = false, _clear = false;
   int _generation = 0;
+  final _moviepireOwner = Object();
 
   @override
   void initState() {
     super.initState();
-    if (widget.initial != null) _resolve(widget.initial!);
+    final initial = widget.initial;
+    final interactive = initial != null && addons.active.where((a) => a.base == initial.provider).firstOrNull?.isMoviepire == true;
+    if (initial != null && !interactive) _resolve(initial);
   }
 
   Future<void> _resolve(QueuedMovie item) async {
@@ -48,7 +53,9 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
     try {
       final addon = addons.active.where((a) => a.base == item.provider).firstOrNull;
       if (addon == null) throw StateError('The chosen provider is disabled or removed.');
-      final streams = await addons.streams(addon, 'movie', item.id);
+      final streams = addon.isMoviepire
+        ? await addons.moviepireStreams('movie', item.id, owner: _moviepireOwner)
+        : await addons.streams(addon, 'movie', item.id);
       if (!mounted || token != _generation) return;
       _addon = addon;
       final match = item.match(streams);
@@ -76,7 +83,9 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
   }
 
   @override
-  void dispose() { _generation++; _back.dispose(); super.dispose(); }
+  void dispose() {
+    _generation++; unawaited(addons.moviepire.cancel(_moviepireOwner)); _back.dispose(); super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(

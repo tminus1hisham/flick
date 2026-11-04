@@ -4,20 +4,25 @@ import 'package:flutter/services.dart';
 import '../kit/focus.dart';
 import '../kit/refresh.dart';
 import '../kit/live_loading.dart';
+import '../kit/queue_controls.dart';
 import '../live.dart';
 import '../playback.dart';
 import '../theme.dart';
 import 'discover.dart';
+import 'live_multiview.dart';
 
 typedef LivePlayerLauncher = Future<void> Function(BuildContext context, String title,
   LiveSource source, Future<LiveSource> Function() resolve,
   {LiveEvent? event, LiveChannel? channel, LiveClient? client});
 
 class LiveTab extends StatefulWidget {
-  const LiveTab({this.active = true, this.client, this.openPlayer = playLive, super.key});
+  const LiveTab({this.active = true, this.client, this.openPlayer = playLive,
+    this.onSelect, this.selectedEvents = const [], super.key});
   final bool active;
   final LiveClient? client;
   final LivePlayerLauncher openPlayer;
+  final ValueChanged<LiveEvent>? onSelect;
+  final List<LiveEvent> selectedEvents;
   @override
   State<LiveTab> createState() => _LiveTabState();
 }
@@ -39,6 +44,7 @@ class _LiveTabState extends State<LiveTab> {
   bool _openingEvent = false;
 
   Future<void> _openEvent(LiveEvent event) async {
+    if (widget.onSelect != null) { widget.onSelect!(event); return; }
     if (_openingEvent) return;
     _openingEvent = true;
     try {
@@ -92,6 +98,10 @@ class _LiveTabState extends State<LiveTab> {
     final header = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Expanded(child: Text('Live', style: context.tv ? FlickTv.page : FlickText.detailTitle)),
+        if (widget.onSelect == null) QueueTextButton(
+          onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const LiveMultiviewScreen())),
+          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.grid_view_rounded, size: 20), SizedBox(width: 8), Text('Multiview')])),
         IconButton(tooltip: 'Refresh events', onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh)),
       ]),
       const SizedBox(height: 8),
@@ -141,8 +151,9 @@ class _LiveTabState extends State<LiveTab> {
                 padding: EdgeInsets.fromLTRB(context.tv ? 6 : 0, 6, context.tv ? 6 : 0, 24),
                 itemBuilder: (_, i) {
                   final event = events[i];
-                  return _LiveRow(title: event.name, detail: [event.league, _eventTime(event)].where((s) => s.isNotEmpty).join(' · '),
-                    onTap: () => _openEvent(event));
+                  final selected = widget.selectedEvents.any((e) => e.sport == event.sport && e.id == event.id);
+                  return Semantics(selected: widget.onSelect == null ? null : selected, child: _LiveRow(title: '${selected ? '✓ ' : ''}${event.name}', detail: [event.league, _eventTime(event)].where((s) => s.isNotEmpty).join(' · '),
+                    onTap: () => _openEvent(event)));
                 },
               ))),
           ]),

@@ -454,6 +454,8 @@ class PlayerScreen extends StatefulWidget {
     this.next,
     this.live = false,
     this.resolveLive,
+    this.resolveSource,
+    this.cancelResolution,
     this.liveEvent,
     this.liveChannel,
     this.liveClient,
@@ -470,6 +472,8 @@ class PlayerScreen extends StatefulWidget {
   final LiveClient? liveClient;
   final VoidCallback? onStarted;
   final Future<LiveSource> Function()? resolveLive;
+  final Future<LiveSource> Function()? resolveSource;
+  final VoidCallback? cancelResolution;
   final String? filename, hash;
   final int? size;
 
@@ -1598,6 +1602,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _retry() async {
     if (_retrying) return;
+    final retryPosition = _pos;
     _earlyEnd.cancel();
     _cancelSeek();
     setState(() => _retrying = true);
@@ -1609,6 +1614,11 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (!mounted) return;
         _source = source;
       }
+      if (widget.resolveSource != null) {
+        final source = await widget.resolveSource!();
+        if (!mounted) return;
+        _source = source;
+      }
       setState(() {
         _error = null;
         // Reloading the file drops the subtitle files added to it.
@@ -1616,7 +1626,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       });
       _added.clear();
       _lastPlaybackError = null;
-      await _open(widget.live ? Duration.zero : _pos);
+      await _open(widget.live ? Duration.zero : retryPosition);
     } catch (e) {
       if (widget.live) {
         _fatalError();
@@ -1725,6 +1735,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   void dispose() {
+    widget.cancelResolution?.call();
     _earlyEnd.cancel();
     if (_downloadPriority) {
       _downloadManager.endPlayback(_downloadOwner).catchError((Object e) => debugPrint('playback priority: $e'));

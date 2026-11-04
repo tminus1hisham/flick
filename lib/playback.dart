@@ -103,8 +103,18 @@ Future<void> play(BuildContext context, AddonStream s, Playback p, {Addon? addon
     }
     final Widget screen;
     if (url != null) {
+      final sourceAddon = addon;
+      final sourcePlayback = p;
+      final resolutionOwner = Object();
       screen = PlayerScreen(
           title: title, source: url, headers: s.headers, subtitles: s.subtitles,
+          resolveSource: sourceAddon?.isMoviepire == true ? () async {
+            if (!addons.isEnabled(sourceAddon!)) throw StateError('Moviepire is disabled. Choose another source.');
+            final source = await addons.moviepire.resolve(sourcePlayback.type, sourcePlayback.videoId, owner: resolutionOwner);
+            if (source == null) throw StateError('No Moviepire source found. Choose another source.');
+            return source;
+          } : null,
+          cancelResolution: sourceAddon?.isMoviepire == true ? () { addons.moviepire.cancel(resolutionOwner); } : null,
           playback: p, start: start, onStarted: started, filename: s.filename, size: s.videoSize, hash: s.videoHash, next: next);
     } else if (s.infoHash != null) {
       screen = TorrentScreen(magnetFor(s), fileIdx: s.fileIdx,

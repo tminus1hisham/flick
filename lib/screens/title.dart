@@ -1,4 +1,6 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -544,7 +546,13 @@ class _StreamListState extends State<_StreamList> {
   }
 
   Future<void> refresh() async {
-    final requests = _sources.map(_ask).toList();
+    // Pull/automatic refresh must never open a provider verification page.
+    for (final a in _sources.where((a) => a.isMoviepire)) {
+      final owner = _asking.remove(a.id);
+      if (owner != null) unawaited(addons.moviepire.cancel(owner));
+      _results.remove(a.id);
+    }
+    final requests = _sources.where((a) => !a.isMoviepire).map(_ask).toList();
     setState(() {});
     await Future.wait(requests);
   }
@@ -559,6 +567,7 @@ class _StreamListState extends State<_StreamList> {
   @override
   void dispose() {
     addons.removeListener(_changed);
+    for (final owner in _asking.values) { unawaited(addons.moviepire.cancel(owner)); }
     super.dispose();
   }
 
@@ -568,11 +577,14 @@ class _StreamListState extends State<_StreamList> {
   void _sync() {
     final next = addons.streamSources(widget.playback.type, widget.playback.videoId);
     final ids = {for (final a in next) a.id};
+    for (final entry in _asking.entries.where((e) => !ids.contains(e.key))) {
+      unawaited(addons.moviepire.cancel(entry.value));
+    }
     _results.removeWhere((id, _) => !ids.contains(id));
     _asking.removeWhere((id, _) => !ids.contains(id));
     if (!ids.contains(_filter)) _filter = null;
     for (final a in next) {
-      if (!_sources.any((o) => o.id == a.id)) _ask(a);
+      if (!a.isMoviepire && !_sources.any((o) => o.id == a.id)) _ask(a);
     }
     _sources = next;
   }
@@ -583,11 +595,14 @@ class _StreamListState extends State<_StreamList> {
     _results.remove(a.id);
     Object r;
     try {
-      r = await addons.streams(a, widget.playback.type, widget.playback.videoId);
+      r = a.isMoviepire
+        ? await addons.moviepireStreams(widget.playback.type, widget.playback.videoId, owner: token)
+        : await addons.streams(a, widget.playback.type, widget.playback.videoId);
     } catch (e) {
       r = e;
     }
     if (!mounted || _asking[a.id] != token) return;
+    _asking.remove(a.id);
     setState(() => _results[a.id] = r);
   }
 
@@ -654,14 +669,14 @@ class _StreamListState extends State<_StreamList> {
           detail: 'Asked ${_sources.map((a) => a.name).join(', ')}',
           actions: [
             OutlinedButton(
-              onPressed: () => setState(() => _sources.forEach(_ask)),
+              onPressed: () { refresh(); },
               child: const Text('Refresh streams'),
             ),
             FilledButton(onPressed: () => _openSources(context), child: const Text('Add a source')),
           ],
-        )
-      else
-        for (final a in shown) ..._group(a, quality),
+        ),
+      for (final a in shown)
+        if (!noStreams || a.isMoviepire) ..._group(a, quality),
       if (services.isNotEmpty) ...[
         const _Heading('Where to watch'),
         Padding(
@@ -677,7 +692,12 @@ class _StreamListState extends State<_StreamList> {
   List<Widget> _group(Addon a, String? quality) {
     final r = _results[a.id];
     final List<Widget> children;
-    if (r is List<AddonStream>) {
+    if (a.isMoviepire && !_asking.containsKey(a.id) && (r == null || r is List<AddonStream> && r.isEmpty)) {
+      children = [_Heading(a.name), _Notice(Icons.play_circle_outline,
+        r == null ? 'Find a source with Moviepire' : 'No Moviepire source found for this title',
+        detail: 'Provider verification may be required. Downloads are unavailable.',
+        actions: [TextButton(onPressed: () => setState(() { _ask(a); }), child: const Text('Find Moviepire sources'))])];
+    } else if (r is List<AddonStream>) {
       final rows = [
         for (final s in r)
           if (s.externalUrl == null && (quality == null || describeStream(s).quality == quality))
@@ -706,7 +726,7 @@ class _StreamListState extends State<_StreamList> {
           _Notice(
             Icons.warning_amber_rounded,
             "${a.name} didn't answer",
-            detail: r is AddonException ? friendlyError(r) : null,
+            detail: r is AddonException ? friendlyError(r) : r is MoviepireException ? r.message : null,
             live: true,
             actions: [TextButton(onPressed: () => setState(() { _ask(a); }), child: const Text('Retry'))],
           ),
@@ -809,8 +829,9 @@ class _StreamRowState extends State<_StreamRow> {
       if (i.size != null) [TextSpan(text: i.size, style: context.tv ? streamMonoStyle.copyWith(fontSize: 14) : streamMonoStyle)],
       if (i.origin != null) [TextSpan(text: i.origin)],
     ];
-    final downloadable = (stream.url != null || stream.infoHash != null) && stream.externalUrl == null;
-    final queueAction = playback.type == 'movie' && downloadable
+    final playable = (stream.url != null || stream.infoHash != null) && stream.externalUrl == null;
+    final downloadable = playable && !addon.isMoviepire;
+    final queueAction = playback.type == 'movie' && playable
       ? ListenableBuilder(listenable: movieQueue, builder: (context, _) => QueueIconButton(
           tooltip: movieQueue.contains(playback.videoId, provider: addon.base, scope: playback.scope) ? 'Already in playback queue' : 'Add to playback queue',
           onPressed: () async {

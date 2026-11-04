@@ -9,7 +9,9 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'history.dart';
 import 'trailers.dart';
+import 'moviepire.dart';
 export 'trailers.dart' show Trailer, parseTrailers;
+export 'moviepire.dart' show MoviepireException;
 
 typedef MetaPreview = ({String id, String type, String name, String? poster, String? releaseInfo, ContentScope? scope});
 Object previewKey(MetaPreview p) => videoScope(p.id, p.scope) == null ? p.id : (p.type, p.id, p.scope);
@@ -133,6 +135,10 @@ class Addon {
   }
 }
 
+extension MoviepireAddon on Addon {
+  bool get isMoviepire => bundled && id == moviepireId;
+}
+
 bool _validManifest(Object? m) =>
     m is Map && m['id'] is String && m['name'] is String && m['resources'] is List;
 
@@ -148,8 +154,11 @@ String _seg(String s) => Uri.encodeComponent(s).replaceAll('%3A', ':');
 const _timeout = Duration(seconds: 15);
 
 class Addons extends ChangeNotifier {
-  Addons({http.Client? client}) : _http = client ?? http.Client();
+  Addons({http.Client? client}) : _http = client ?? http.Client() {
+    moviepire = Moviepire(client: _http);
+  }
   final http.Client _http;
+  late final Moviepire moviepire;
   late SharedPreferences _prefs;
 
   final List<Addon> _bundled = [
@@ -342,6 +351,7 @@ class Addons extends ChangeNotifier {
 
   /// Streams Flick can open; `ytId`-only (and other unplayable) entries are dropped.
   Future<List<AddonStream>> streams(Addon a, String type, String videoId) async {
+    if (a.isMoviepire) return moviepireStreams(type, videoId, owner: Object());
     final body = await _get('${a.base}/stream/${_seg(type)}/${_seg(videoId)}.json');
     return [
       for (final s in (body['streams'] as List?) ?? const [])
@@ -371,6 +381,15 @@ class Addons extends ChangeNotifier {
             bingeGroup: _hints(s)['bingeGroup'] is String ? _hints(s)['bingeGroup'] as String : null,
           ),
     ];
+  }
+
+  Future<List<AddonStream>> moviepireStreams(String type, String videoId, {required Object owner}) async {
+    final source = await moviepire.resolve(type, videoId, owner: owner);
+    return source == null ? [] : [(
+      name: 'Moviepire', title: 'Screenfetch · HLS', url: source.url, headers: source.headers,
+      infoHash: null, fileIdx: null, externalUrl: null, trackers: const <String>[], filename: null,
+      subtitles: const <Subtitle>[], videoSize: null, videoHash: null, bingeGroup: null,
+    )];
   }
 
   static Map _hints(Map s) => s['behaviorHints'] is Map ? s['behaviorHints'] as Map : const {};
@@ -548,6 +567,14 @@ const _bundledManifests = <({String base, bool locked, Map<String, dynamic> mani
         {'type': 'anime', 'id': 'kitsu-anime-list', 'name': 'Kitsu', 'extra': [{'name': 'search', 'isRequired': true}]},
         {'type': 'series', 'id': 'kitsu-anime-last-videos', 'name': 'Latest episodes', 'extra': [{'name': 'skip'}]},
       ],
+    },
+  ),
+  (
+    base: 'https://moviepire.sc', locked: false,
+    manifest: {
+      'id': moviepireId, 'name': 'Moviepire', 'version': '1.0.0',
+      'resources': [{'name': 'stream', 'types': ['movie', 'series'], 'idPrefixes': ['tt']}],
+      'types': ['movie', 'series'], 'catalogs': [],
     },
   ),
 ];

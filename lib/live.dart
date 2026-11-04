@@ -16,9 +16,14 @@ String liveError(Object error) => error is PlatformException
     : 'Could not load the live source. Try again.';
 
 class LiveClient {
+  LiveClient({this.session});
+  final String? session;
   static const _channel = MethodChannel('flick/live');
+  Map<String, dynamic> _args([Map<String, dynamic> values = const {}]) => {
+    ...values, if (session != null) 'session': session,
+  };
 
-  Future<void> stop() => _channel.invokeMethod<void>('stop');
+  Future<void> stop() => _channel.invokeMethod<void>('stop', _args());
 
   Future<List<LiveEvent>> events(int sport) async {
     final rows = await _channel.invokeListMethod<dynamic>('events', {'sport': sport}) ?? [];
@@ -39,13 +44,13 @@ class LiveClient {
 
   Future<LiveSource> resolve(LiveChannel channel) => _source('resolve', channel);
   Future<LiveSource> prepare(LiveChannel channel) => _source('prepare', channel);
-  Future<void> commit(LiveSource source) => _channel.invokeMethod<void>('commit', {'url': source.url});
-  Future<void> cancelPrepared() => _channel.invokeMethod<void>('cancelPrepared');
+  Future<void> commit(LiveSource source) => _channel.invokeMethod<void>('commit', _args({'url': source.url}));
+  Future<void> cancelPrepared() => _channel.invokeMethod<void>('cancelPrepared', _args());
 
   Future<LiveSource> _source(String method, LiveChannel channel) async {
-    final result = await _channel.invokeMapMethod<String, dynamic>(method, {
+    final result = await _channel.invokeMapMethod<String, dynamic>(method, _args({
       'sport': channel.sport, 'eventId': channel.eventId, 'id': channel.id, 'site': channel.site,
-    });
+    }));
     if (result == null) throw const FormatException('Missing live source');
     return (url: result['url'] as String, headers: Map<String, String>.from(result['headers'] as Map));
   }

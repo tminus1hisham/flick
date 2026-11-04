@@ -124,35 +124,51 @@ internal class Fctv(messenger: BinaryMessenger) {
     private var mediaHeaders: Map<String, String>? = null
     private var cdnSalt = "00"
     private var cdnEnabled = false
-    private val media = LiveMediaSession<FctvMedia>()
-    private var selectionGeneration = 0
+    private val sessions = LiveMediaSessions<FctvMedia>()
     private var base = "https://apis-data10.tcpwe138stya.ru"
     private var configCheckedAt = 0L
     private val userAgent = "rbapp/--dg-foth-app-323/3.0.323/android_${Build.VERSION.SDK_INT}_${Build.VERSION.RELEASE}/Flick_Android_${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"}/UTC/en"
 
     init {
         channel.setMethodCallHandler { call, result ->
-            if (call.method == "cancelPrepared") {
-                synchronized(this) { selectionGeneration++; media.cancel() }
+            val sessionId = call.argument<String>("session") ?: "default"
+            if (call.method == "cancelPrepared" || call.method == "stop") {
+                synchronized(this) {
+                    if (call.method == "stop") sessions.stop(sessionId) else sessions.cancel(sessionId)
+                }
                 result.success(null)
                 return@setMethodCallHandler
             }
+            val slot = try {
+                synchronized(this) {
+                    when (call.method) {
+                        "resolve", "prepare" -> sessions.get(sessionId)
+                        "commit" -> sessions.existing(sessionId)
+                        else -> null
+                    }
+                }
+            } catch (e: Exception) {
+                result.error("unavailable", e.message, null)
+                return@setMethodCallHandler
+            }
             val generation = synchronized(this) {
-                if (call.method in setOf("resolve", "prepare", "stop")) selectionGeneration++
-                selectionGeneration
+                if (call.method in setOf("resolve", "prepare")) slot!!.generation++
+                slot?.generation ?: 0
             }
             worker.execute {
                 try {
                     if (call.method !in setOf("stop", "commit")) configure()
                     val sport = call.argument<Number>("sport")?.toInt() ?: 1
                     val value: Any? = when (call.method) {
-                        "stop" -> { synchronized(this) { media.close() }; null }
-                        "commit" -> { synchronized(this) { media.commit(call.argument<String>("url")!!) }; null }
+                        "commit" -> { synchronized(this) {
+                            check(sessions.current(sessionId, slot!!, generation)) { "Live selection cancelled" }
+                            slot.media.commit(call.argument<String>("url")!!)
+                        }; null }
                         "events" -> events(sport)
                         "channels" -> channels(sport, call.argument<Number>("eventId")!!.toLong())
                         "resolve", "prepare" -> resolve(sport, call.argument<Number>("eventId")!!.toLong(),
                             call.argument<Number>("id")!!.toLong(), call.argument<Number>("site")!!.toInt(),
-                            generation, call.method == "prepare")
+                            sessionId, slot!!, generation, call.method == "prepare")
                         else -> throw IllegalArgumentException("Unknown live operation")
                     }
                     main.post { if (!disposed) result.success(value) }
@@ -300,7 +316,8 @@ internal class Fctv(messenger: BinaryMessenger) {
         return all.also { mediaHeaders = it }
     }
 
-    private fun resolve(sport: Int, event: Long, id: Long, site: Int, generation: Int, prepare: Boolean): Map<String, Any> {
+    private fun resolve(sport: Int, event: Long, id: Long, site: Int, sessionId: String,
+                        slot: LiveMediaSessions.Slot<FctvMedia>, generation: Int, prepare: Boolean): Map<String, Any> {
         require(event > 0 && id > 0 && site >= 0)
         val response = request("/api/stream/detail", mapOf("matchId" to event, "sportType" to sport,
             // Empty region fields produce placeholder streams; use the APK's bundled fallback without a location lookup.
@@ -313,9 +330,9 @@ internal class Fctv(messenger: BinaryMessenger) {
         require(all.all { (k, v) -> k.matches(Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")) && !v.contains('\r') && !v.contains('\n') })
         fun publish(key: String, candidate: FctvMedia?) {
             synchronized(this) {
-                check(!disposed && generation == selectionGeneration) { "Live selection cancelled" }
-                media.stage(key, candidate)
-                if (!prepare) media.commit(key)
+                check(!disposed && sessions.current(sessionId, slot, generation)) { "Live selection cancelled" }
+                slot.media.stage(key, candidate)
+                if (!prepare) slot.media.commit(key)
             }
         }
         if (!URI(url).path.endsWith(".m3u8", ignoreCase = true)) {
@@ -337,8 +354,7 @@ internal class Fctv(messenger: BinaryMessenger) {
     fun dispose() {
         synchronized(this) {
             disposed = true
-            selectionGeneration++
-            media.close()
+            sessions.close()
         }
         channel.setMethodCallHandler(null)
         connection?.disconnect()
