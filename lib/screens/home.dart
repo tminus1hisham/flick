@@ -136,7 +136,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     try {
       await Navigator.push(context, EpisodeRoute<void>(next: true, crossfade: true, builder: (_) => WatchNowScreen(p)));
     } finally {
-      if (mounted) setState(() => _covered = false);
+      // Still covered if Watch Now left the next episode's stream list above this page; didPopNext uncovers it.
+      if (mounted) setState(() => _covered = ModalRoute.of(context)?.isCurrent != true);
     }
   }
 

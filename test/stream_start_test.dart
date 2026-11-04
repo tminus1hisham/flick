@@ -291,6 +291,7 @@ void main() {
     expect(engine.released, ['b']);
     await s.retirePrevious();
     expect(engine.released, ['b'], reason: 'nothing left to retire');
+    expect((await s.start())!.stream.infoHash, 'b', reason: 'b just proved it works');
   });
 
   test('a finished download plays with no peers', () async {

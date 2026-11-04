@@ -239,6 +239,8 @@ class StreamStarter {
     final replacement = current;
     current = previous;
     _previous = null;
+    // It just proved it works, so it stays available if this one stalls again.
+    if (replacement != null) _tried.remove(_identity(replacement.stream));
     await _release(replacement);
   }
 

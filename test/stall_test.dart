@@ -297,6 +297,26 @@ void main() {
     });
   });
 
+  group('onStreamFailure', () {
+    FailureStep step({bool starter = true, bool switching = false, bool starting = false, bool retrying = false,
+        bool none = false, int switches = 0}) => onStreamFailure(hasStarter: starter, switching: switching,
+        starting: starting, retrying: retrying, noMoreStreams: none, switches: switches);
+
+    test('Live, offline and magnets always show it, even during Retry', () {
+      expect(step(starter: false), FailureStep.show);
+      expect(step(starter: false, retrying: true), FailureStep.show);
+      expect(step(starter: false, switching: true), FailureStep.show);
+    });
+    test('with a starter: switch, note, ignore or show', () {
+      expect(step(), FailureStep.trySwitch);
+      expect(step(switching: true), FailureStep.note);
+      expect(step(starting: true), FailureStep.ignore);
+      expect(step(retrying: true), FailureStep.ignore);
+      expect(step(none: true), FailureStep.show);
+      expect(step(switches: maxSwitches), FailureStep.show);
+    });
+  });
+
   group('stallGaveUp', () {
     bool up({bool online = true, bool busy = false, bool paused = false, bool exhausted = true, Duration? waited = giveUpLimit}) =>
         stallGaveUp(online: online, busy: busy, paused: paused, exhausted: exhausted, waited: waited);

@@ -534,6 +534,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _noMoreStreams = false, _noSlowerStream = false;
   // Between _open() and the new file loading, position reports still come from the outgoing file.
   bool _loadingFile = false;
+  // Reopened for a viewer who had paused: _started is false again, but they haven't asked to play.
+  bool _openedPaused = false;
   final _stuck = StuckWatch();
   DateTime? _seekedAt;
   int _switches = 0, _peakRate = 0;
@@ -801,6 +803,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       ..add(
         _player.stream.playing.listen((playing) {
           if (!playing) _saveProgress();
+          if (playing) _openedPaused = false;
           if (_androidPip) _pip.playing(playing);
           if (device.tv) _tvRefresh.value++;
           if (!playing && _lastPlaybackError != null) _checkStopped();
@@ -1148,25 +1151,31 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _fatalError() {
     if (!mounted) return;
-    if (_switching) {
-      _failedWhileSwitching = true;
-    } else if (_retrying || _starting) {
-      // That attempt reports its own outcome; this is the old stream's late error.
-    } else if (widget.starter == null ||
-        _noMoreStreams ||
-        _switches >= maxSwitches) {
-      _showFailure();
-    } else {
-      // Offline, no stream would do better, and trying them would use them up.
-      networkOnline().then((online) {
-        if (!mounted) return;
-        _online = online;
-        if (!online) {
-          _showFailure();
-        } else if (!_switching && !_retrying) {
-          _switchStream(failed: true);
-        }
-      });
+    switch (onStreamFailure(
+      hasStarter: widget.starter != null,
+      switching: _switching,
+      starting: _starting,
+      retrying: _retrying,
+      noMoreStreams: _noMoreStreams,
+      switches: _switches,
+    )) {
+      case FailureStep.note:
+        _failedWhileSwitching = true;
+      case FailureStep.ignore:
+        break;
+      case FailureStep.show:
+        _showFailure();
+      case FailureStep.trySwitch:
+        // Offline, no stream would do better, and trying them would use them up.
+        networkOnline().then((online) {
+          if (!mounted) return;
+          _online = online;
+          if (!online) {
+            _showFailure();
+          } else if (!_switching && !_retrying) {
+            _switchStream(failed: true);
+          }
+        });
     }
   }
 
@@ -1232,14 +1241,19 @@ class _PlayerScreenState extends State<PlayerScreen>
         stallGaveUp(
           online: _online,
           busy: _starting || _switching || _retrying || _error != null,
-          paused: _started && !_player.state.playing,
+          paused: _openedPaused || (_started && !_player.state.playing),
           exhausted:
               _noMoreStreams || _noSlowerStream || _switches >= maxSwitches,
           waited: since == null ? null : DateTime.now().difference(since),
         )) {
-      // Stop it first: a stream recovering behind the failure screen would play unseen.
-      _player.pause().catchError((Object e) => debugPrint('pause: $e'));
-      _showFailure();
+      if (!_noMoreStreams && _switches < maxSwitches) {
+        // Nothing slower was found, but this stream is dead: a higher quality beats nothing.
+        _switchStream(failed: true);
+      } else {
+        // Stop it first: a stream recovering behind the failure screen would play unseen.
+        _player.pause().catchError((Object e) => debugPrint('pause: $e'));
+        _showFailure();
+      }
     }
   }
 
@@ -1275,7 +1289,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               _retrying ||
               _committed ||
               _error != null,
-          paused: _started && !_player.state.playing,
+          paused: _openedPaused || (_started && !_player.state.playing),
           switches: _noMoreStreams || _noSlowerStream ? maxSwitches : _switches,
           repeatedStalls: _pauseWait.stallsEscalated,
           opening: _opening,
@@ -1318,6 +1332,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _failedWhileSwitching = failed;
     final from = _quality;
     final repeated = _pauseWait.stallsEscalated;
+    var tryAnyQuality = false;
     try {
       final next = await starter.start(
         duration: _duration,
@@ -1330,7 +1345,14 @@ class _PlayerScreenState extends State<PlayerScreen>
         } else {
           _noSlowerStream = true;
         }
-        if (_failedWhileSwitching) _showFailure();
+        if (_failedWhileSwitching) {
+          // It died while only slower streams were being tried: the others are still there.
+          if (failed || _switches >= maxSwitches) {
+            _showFailure();
+          } else {
+            tryAnyQuality = true;
+          }
+        }
         return;
       }
       if (!_failedWhileSwitching) {
@@ -1344,7 +1366,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         }
       }
       final resume =
-          _failedWhileSwitching || !_started || _player.state.playing;
+          !_openedPaused &&
+          (_failedWhileSwitching || !_started || _player.state.playing);
       await _adopt(next);
       if (!mounted) return;
       _added.clear();
@@ -1372,8 +1395,12 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (_failedWhileSwitching) _showFailure();
     } finally {
       _switching = false;
-      // A failure that came in while the new file was opening: look again now.
-      if (mounted && _failedWhileSwitching && _error == null) _checkStopped();
+      if (mounted && tryAnyQuality) {
+        _switchStream(failed: true);
+      } else if (mounted && _failedWhileSwitching && _error == null) {
+        // A failure that came in while the new file was opening: look again now.
+        _checkStopped();
+      }
     }
   }
 
@@ -2071,6 +2098,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           'Could not reset subtitle timing. Select the subtitle again to retry.';
     }
     if (!mounted) return;
+    _openedPaused = !play;
     _loadingFile = true;
     try {
       await _player.open(

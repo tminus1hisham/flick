@@ -86,7 +86,7 @@ Pure rule `switchDue` in `lib/stall.dart`:
 
 The opening and seek limits exceed the 15 s in the plan because recorded cold starts take 21 to 83 s and uncached seeks up to 20 s; 15 s would switch healthy streams, and each switch while opening restarts the wait for a first frame.
 
-A stream that recovers while its replacement is being found stays; so does one paused or committing to the next episode. A slow-stream switch that finds nothing slower doesn't stop a later dead stream from using higher qualities.
+A stream that recovers while its replacement is being found stays, as does one committing to the next episode. A viewer who pauses during the race stays paused on the new stream. A slow-stream switch that finds nothing slower doesn't stop a dead stream from using higher qualities.
 
 Three things mpv doesn't report had to be handled, all found on the emulator:
 - **Frozen without buffering:** a seek on a starved torrent shows Pause at a frozen position and never reports buffering. `StuckWatch` treats playing with an unmoving position for 5 s as a stall.

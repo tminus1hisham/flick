@@ -31,6 +31,7 @@ class _BufferingPanelState extends State<BufferingPanel> {
   bool _shown = false;
   Timer? _dismiss;
   bool _completing = false;
+  bool _handedOver = false;
 
   @override
   void didChangeDependencies() {
@@ -80,7 +81,9 @@ class _BufferingPanelState extends State<BufferingPanel> {
       _shown = true;
       return;
     }
-    _shown = widget.initiallyShown;
+    // Only the first appearance takes over from another panel; later stalls fade in as usual.
+    _shown = widget.initiallyShown && !_handedOver;
+    _handedOver = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.view.phase != BufferPhase.hidden) {
         setState(() => _shown = true);

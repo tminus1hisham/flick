@@ -204,6 +204,19 @@ bool stallGaveUp({required bool online, required bool busy, required bool paused
         required Duration? waited}) =>
     online && !busy && !paused && exhausted && waited != null && waited >= giveUpLimit;
 
+enum FailureStep { note, ignore, show, trySwitch }
+
+/// What a stream failing means for the player. Without a starter (Live, offline, a pasted magnet) it always shows:
+/// nothing else would tell the viewer. During a switch it is noted; during a start or Retry that attempt reports its
+/// own outcome, and this is the old stream's late error.
+FailureStep onStreamFailure({required bool hasStarter, required bool switching, required bool starting,
+    required bool retrying, required bool noMoreStreams, required int switches}) {
+  if (!hasStarter) return FailureStep.show;
+  if (switching) return FailureStep.note;
+  if (starting || retrying) return FailureStep.ignore;
+  return noMoreStreams || switches >= maxSwitches ? FailureStep.show : FailureStep.trySwitch;
+}
+
 /// Whether a slow stream should give way to the next one (design/autostream.md). Never offline, when no stream would
 /// do better, and never while the viewer has paused.
 bool switchDue({
