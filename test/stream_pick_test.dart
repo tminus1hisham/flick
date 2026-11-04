@@ -98,10 +98,14 @@ void main() {
     });
 
     test('Android TV may reach 4K only on a measured speed', () {
-      final streams = [_s('4k', seeds: 90), _s('1080p', seeds: 90)];
-      expect(_order(streams, tv: true), ['1080p s90', '4k s90']);
-      expect(_order(streams, tv: true, speed: 1 << 30), ['4k s90', '1080p s90']);
-      expect(_order(streams, speed: 1 << 30), ['1080p s90', '4k s90'], reason: 'phones stay at 1080p');
+      const runtime = Duration(minutes: 100);
+      final streams = [_s('4k', seeds: 90, size: '10 GB'), _s('1080p', seeds: 90, size: '2 GB')];
+      expect(_order(streams, tv: true, runtime: runtime), ['1080p s90', '4k s90']);
+      expect(_order(streams, tv: true, runtime: runtime, speed: 1 << 30), ['4k s90', '1080p s90']);
+      expect(_order(streams, tv: true, runtime: runtime, speed: 1 << 20), ['1080p s90', '4k s90'], reason: 'too slow for this file');
+      expect(_order(streams, runtime: runtime, speed: 1 << 30), ['1080p s90', '4k s90'], reason: 'phones stay at 1080p');
+      expect(_order([_s('4k', seeds: 90), _s('1080p', seeds: 90)], tv: true, speed: 1 << 30), ['1080p s90', '4k s90'],
+        reason: 'a 4K file of unknown size can\'t be shown to fit');
     });
 
     test('foreign-language-only releases fall behind, unless the viewer asked for another language', () {

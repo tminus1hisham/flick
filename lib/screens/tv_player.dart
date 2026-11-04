@@ -18,7 +18,7 @@ class TvPlayerControls extends StatefulWidget {
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
     required this.muted, required this.onVolume, this.onSpeed,
     required this.onTracks, required this.onCloseTracks, required this.onRetry,
-    this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.onUndo, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
+    this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.onUndo, this.panelShown = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
   final String? subtitle, error, logo, poster;
   final bool waiting;
@@ -38,6 +38,9 @@ class TvPlayerControls extends StatefulWidget {
 
   /// Up undoes the skip the player's toast just reported.
   final VoidCallback? onUndo;
+
+  /// See [BufferingPanel.initiallyShown].
+  final bool panelShown;
   final ValueChanged<Duration> onSeek;
   @override
   State<TvPlayerControls> createState() => _TvPlayerControlsState();
@@ -122,7 +125,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       }
       return KeyEventResult.ignored;
     }
-    if (key == LogicalKeyboardKey.arrowUp && !_bar && !widget.panel && !_card.hasFocus && widget.onUndo != null) {
+    if (key == LogicalKeyboardKey.arrowUp && !widget.panel && !_card.hasFocus && !widget.upNextVisible && widget.onUndo != null) {
       widget.onUndo!();
       return KeyEventResult.handled;
     }
@@ -287,7 +290,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                   if (widget.subtitle != null) Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickTv.body),
                 ]))),
               Positioned.fill(child: TickerMode(enabled: !widget.panel, child: BufferingPanel(view: widget.buffering, title: widget.title, logo: widget.logo, poster: widget.poster, liveSport: widget.liveSport,
-                waiting: widget.waiting))),
+                waiting: widget.waiting, initiallyShown: widget.panelShown))),
               if (widget.upNext != null) Positioned(right: FlickTv.insetH + FlickTv.gridPad,
                 bottom: FlickTv.insetV + 112,
                 child: FocusScope(node: _card, child: widget.upNext!)),

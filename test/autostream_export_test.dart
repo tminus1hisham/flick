@@ -1,9 +1,12 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flick/addons.dart';
+import 'package:flick/history.dart';
 import 'package:flick/screens/buffering.dart';
 import 'package:flick/screens/player_toast.dart';
 import 'package:flick/screens/torrent_notice.dart';
+import 'package:flick/screens/watch_now.dart';
 import 'package:flick/stall.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -11,6 +14,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _FailingAddons extends Addons {
+  @override
+  Future<Meta> scopedMeta(String type, String id, ContentScope? scope) async => throw AddonException(AddonError.timeout);
+}
 
 /// Layout evidence for design review: flutter test --dart-define=EXPORT_AUTOSTREAM=true test/autostream_export_test.dart
 void main() {
@@ -68,6 +76,9 @@ void main() {
     Widget skipped(BuildContext _) => video(const PlayerToast(message: 'Skipped intro', actionLabel: 'Undo', onAction: _noop));
     Widget switched(BuildContext _) => video(const PlayerToast(message: 'Switched to 720p'));
     Widget notice(BuildContext context) => TextButton(onPressed: () => showTorrentNotice(context), child: const Text('open'));
+    Widget failed(BuildContext _) => const WatchNowScreen((id: 'tt1', type: 'movie', name: 'The Kid', poster: null, releaseInfo: null, scope: null));
+    addons = _FailingAddons();
+    addTearDown(() => addons = Addons());
     Future<void> openNotice() async {
       await tester.tap(find.text('open'));
       await tester.pump();
@@ -79,12 +90,14 @@ void main() {
       await export('toast-undo-$name', size, skipped, scale: scale);
       await export('toast-switched-$name', size, switched, scale: scale);
       await export('notice-$name', size, notice, scale: scale, then: openNotice);
+      await export('error-$name', size, failed, scale: scale);
     }
     for (final (name, scale) in [('tv', 1.0), ('tv-1.3', 1.3)]) {
       await export('loading-$name', tv, panel, scale: scale, tv: true);
       await export('toast-undo-$name', tv, skipped, scale: scale, tv: true);
       await export('toast-switched-$name', tv, switched, scale: scale, tv: true);
       await export('notice-$name', tv, notice, scale: scale, tv: true, then: openNotice);
+      await export('error-$name', tv, failed, scale: scale, tv: true);
     }
   });
 }

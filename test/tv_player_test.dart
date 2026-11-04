@@ -374,6 +374,10 @@ void main() {
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(h.currentState!.undos, 1);
     expect(focused(), 'Pause');
+    h.currentState!.offerUndo(); await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(h.currentState!.undos, 2, reason: 'the hint holds with the bar open too');
+    expect(focused(), 'Pause');
   });
 
   testWidgets('fatal recovery focuses Retry and activates it by remote', (tester) async {

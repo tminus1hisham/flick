@@ -53,7 +53,8 @@ class StreamStarter {
   bool _firstTried = false, _closed = false;
   int _generation = 0;
 
-  static Object _identity(AddonStream s) => s.infoHash ?? s.url ?? s;
+  // The engine lowercases info-hashes; an addon may not.
+  static Object _identity(AddonStream s) => s.infoHash?.toLowerCase() ?? s.url ?? s;
 
   /// Every enabled source's streams, best first. A failed source is left out. Waits briefly after the first useful
   /// answer rather than for the slowest source.
@@ -115,6 +116,7 @@ class StreamStarter {
 
   Future<StartedStream?> _try(List<StreamChoice> group, bool Function() stale) async {
     _tried.addAll(group.map((c) => _identity(c.stream)));
+    if (stale()) return null;
     final direct = group.first;
     if (direct.stream.url != null) {
       final s = direct.stream;
@@ -130,10 +132,14 @@ class StreamStarter {
   }
 
   StartedStream _adopt(StartedStream started) {
-    _previous = current;
+    // Retry can win with the torrent already playing: the engine gives back the same id, so there's nothing to retire.
+    if (!_sameTorrent(current, started)) _previous = current;
     current = started;
     return started;
   }
+
+  static bool _sameTorrent(StartedStream? a, StartedStream? b) =>
+      a?.torrent != null && a?.torrent?.id == b?.torrent?.id;
 
   /// The first torrent with details, a peer and a playable file wins; the others are removed.
   Future<StartedStream?> _race(List<StreamChoice> group, bool Function() stale) async {
@@ -142,12 +148,16 @@ class StreamStarter {
     await Future.wait([
       for (final c in group)
         () async {
-          final dir = await _dirOf();
-          if (stale()) return dir.delete();
           try {
-            entries[await engine.add(magnetFor(c.stream), dir.path)] = c;
+            final dir = await _dirOf();
+            if (stale()) return dir.delete();
+            try {
+              entries[await engine.add(magnetFor(c.stream), dir.path)] = c;
+            } catch (_) {
+              await dir.delete();
+            }
           } catch (_) {
-            await dir.delete();
+            // No session directory for this one; the rest still race.
           }
         }(),
     ]);
@@ -163,13 +173,15 @@ class StreamStarter {
             continue;
           }
           if (status.error != null) throw StateError(status.error!);
-          if (!status.hasMetadata || status.peers == 0) continue;
+          if (!status.hasMetadata) continue;
+          // A finished download has no need of peers.
+          if (status.peers == 0 && (await engine.downloadStatus(id))?.done != true) continue;
           final file = _file(await engine.files(id), c.stream);
           if (file == null) throw StateError('No playable video');
           final url = await engine.stream(id, file.index);
           if (stale()) break;
           entries.remove(id);
-          winner = _adopt((url: url, headers: const {}, torrent: (engine: engine, id: id), filename: file.name, size: file.size,
+          winner = ((url: url, headers: const {}, torrent: (engine: engine, id: id), filename: file.name, size: file.size,
               hash: c.stream.videoHash, subtitles: c.stream.subtitles, stream: c.stream, addon: c.addon,
               quality: describe(c.stream).quality));
         } catch (_) {
@@ -182,7 +194,12 @@ class StreamStarter {
     // Beaten, not failed: still worth trying if the winner turns out slow.
     if (winner != null) _tried.removeAll(entries.values.map((c) => _identity(c.stream)));
     await Future.wait(entries.keys.map((id) => _drop(engine, id)));
-    return stale() ? null : winner;
+    if (winner == null) return null;
+    if (stale()) {
+      if (!_sameTorrent(current, winner) && !_sameTorrent(_previous, winner)) await _release(winner);
+      return null;
+    }
+    return _adopt(winner);
   }
 
   TorrentFile? _file(List<TorrentFile> files, AddonStream s) {
@@ -195,8 +212,11 @@ class StreamStarter {
     return videos.where((f) => f.index == index).firstOrNull;
   }
 
-  Future<void> _drop(TorrentEngine engine, int id) =>
-      engine.remove(id, unlessKept: true).catchError((Object _) {});
+  Future<void> _drop(TorrentEngine engine, int id) async {
+    // The torrent playing now can come back from add under the same id; losing a race must not delete it.
+    if (id == current?.torrent?.id || id == _previous?.torrent?.id) return;
+    await engine.remove(id, unlessKept: true).catchError((Object _) {});
+  }
 
   /// Stops the stream that was replaced, once the player has moved off it.
   Future<void> retirePrevious() async {
@@ -210,6 +230,16 @@ class StreamStarter {
     if (t == null) return;
     await t.engine.stopStream(t.id).catchError((Object _) {});
     await t.engine.release(t.id).catchError((Object _) {});
+  }
+
+  /// The stream that was being replaced recovered while its replacement was found: stay on it.
+  Future<void> keepPrevious() async {
+    final previous = _previous;
+    if (previous == null) return;
+    final replacement = current;
+    current = previous;
+    _previous = null;
+    await _release(replacement);
   }
 
   /// Retry from the top, after everything failed.

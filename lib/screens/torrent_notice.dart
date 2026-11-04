@@ -69,7 +69,7 @@ class _TorrentNotice extends StatelessWidget {
       child: SafeArea(
         top: false,
         minimum: tv
-            ? const EdgeInsets.symmetric(horizontal: FlickTv.insetH, vertical: FlickTv.insetV)
+            ? const EdgeInsets.symmetric(vertical: FlickTv.insetV)
             : EdgeInsets.zero,
         child: Center(child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: FlickTokens.grid * 140),
@@ -79,43 +79,22 @@ class _TorrentNotice extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // A landscape phone keeps both buttons on screen by dropping the icon.
-                if (MediaQuery.sizeOf(context).height >= FlickTokens.grid * 120) ...[Align(
-                  alignment: Alignment.centerLeft,
-                  child: ExcludeSemantics(child: Container(
-                    width: FlickTokens.minTouchTarget,
-                    height: FlickTokens.minTouchTarget,
-                    decoration: BoxDecoration(
-                      color: FlickTokens.surface2,
-                      borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-                      border: Border.all(color: FlickTokens.outline),
-                    ),
-                    child: const Icon(
-                      Icons.hub_outlined,
-                      size: FlickTokens.grid * 6,
-                      color: FlickTokens.textSecondary,
-                    ),
-                  )),
-                ),
-                const SizedBox(height: FlickTokens.railGap)],
                 Semantics(
                   header: true,
-                  child: Text(
-                    'Before your first torrent',
-                    style: (tv ? FlickTv.railHeading : FlickText.railHeading)
-                        .copyWith(color: FlickTokens.textPrimary),
-                  ),
+                  child: Row(children: [
+                    const ExcludeSemantics(child: SlashMarker()),
+                    const SizedBox(width: FlickTokens.railGap),
+                    Expanded(child: Text(
+                      'Before your first torrent',
+                      style: (tv ? FlickTv.railHeading : FlickText.railHeading)
+                          .copyWith(color: FlickTokens.textPrimary),
+                    )),
+                  ]),
                 ),
                 const SizedBox(height: FlickTokens.railGap),
                 Text(
                   'Torrents share your IP address with other people downloading the same file, and upload parts of the video while you watch. A VPN hides your IP.',
                   style: (tv ? FlickTv.body : FlickText.body)
-                      .copyWith(color: FlickTokens.textSecondary),
-                ),
-                const SizedBox(height: FlickTokens.railGap),
-                Text(
-                  'Shown once.',
-                  style: (tv ? FlickTv.meta : FlickText.metadata)
                       .copyWith(color: FlickTokens.textSecondary),
                 ),
                 const SizedBox(height: FlickTokens.sectionGap),

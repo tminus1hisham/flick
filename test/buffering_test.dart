@@ -2,6 +2,7 @@ import 'package:flick/screens/buffering.dart';
 import 'package:flick/stall.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 BufferView view(BufferPhase phase, {double? progress}) => (phase: phase, progress: progress);
@@ -22,7 +23,8 @@ Future<void> pump(WidgetTester tester, BufferView v,
         logo: logo, poster: poster, waiting: waiting)),
     ),
   ));
-  if (settle) await tester.pumpAndSettle();
+  // Not pumpAndSettle: unknown progress sweeps for as long as it lasts.
+  if (settle) await tester.pump(const Duration(seconds: 1));
 }
 
 Finder get revealClip => find.descendant(of: find.byType(ArtworkProgress),
@@ -34,17 +36,15 @@ Rect reveal(WidgetTester tester) => tester.widget<ClipRect>(revealClip).clipper!
 double revealFraction(WidgetTester tester) => reveal(tester).width / tester.getSize(revealClip).width;
 
 void main() {
-  testWidgets('artwork reveals exact widths, clamps progress and keeps a translucent base', (tester) async {
+  testWidgets('artwork reveals exact widths and clamps progress', (tester) async {
     for (final (progress, fraction) in [
       (null, 0.0), (-1.0, 0.0), (0.0, 0.0), (0.5, 0.5), (1.0, 1.0), (2.0, 1.0),
       (double.nan, 0.0),
     ]) {
-      await pump(tester, view(BufferPhase.starting, progress: progress), reduce: true);
+      await pump(tester, view(BufferPhase.offline, progress: progress), reduce: true);
       final size = tester.getSize(revealClip);
       expect(tester.getSize(find.byType(ArtworkProgress)), const Size(272, 72));
       expect(reveal(tester), Rect.fromLTWH(0, 0, size.width * fraction, size.height));
-      expect(tester.widget<Opacity>(find.descendant(of: find.byType(ArtworkProgress),
-        matching: find.byType(Opacity))).opacity, 0.25);
       expect(find.text('The Movie'), findsNWidgets(2));
     }
   });
@@ -59,7 +59,7 @@ void main() {
     final cover = image.errorBuilder!(context, Exception('logo unavailable'), null) as Image;
     expect((cover.image as NetworkImage).url, 'https://images.example/cover.jpg');
     final fallback = cover.errorBuilder!(context, Exception('cover unavailable'), null) as Stack;
-    expect(((fallback.children.first as Opacity).child as Text).data, 'The Movie');
+    expect((fallback.children.first as Text).data, 'The Movie');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -139,7 +139,7 @@ void main() {
         onTap: () => taps++)),
       BufferingPanel(view: view(BufferPhase.stalled), title: 'The Movie'),
     ]))));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     await tester.tapAt(tester.getCenter(find.byType(ArtworkProgress)));
     await tester.tapAt(tester.getCenter(find.text('Buffering')));
     expect(taps, 2);
@@ -153,6 +153,39 @@ void main() {
     await pump(tester, view(BufferPhase.offline));
     expect(find.text('Waiting for connection'), findsOneWidget);
     expect(find.text('Playback will resume automatically.'), findsOneWidget);
+  });
+
+  testWidgets('unknown progress keeps moving, and stops for reduced motion, offline and real progress', (tester) async {
+    Rect clip() => tester.renderObject<RenderClipRect>(revealClip).clipper!.getClip(const Size(100, 72));
+    await pump(tester, view(BufferPhase.starting));
+    final before = clip();
+    await tester.pump(FlickTokens.liveLoadingDuration * 0.25);
+    expect(clip(), isNot(before));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await pump(tester, view(BufferPhase.stalled, progress: 0.5));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await pump(tester, view(BufferPhase.offline));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pump(tester, view(BufferPhase.starting), reduce: true);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(revealFraction(tester), 1, reason: 'with no sweep the artwork shows whole');
+  });
+
+  testWidgets('with no artwork the title stays readable at every moment', (tester) async {
+    await pump(tester, view(BufferPhase.starting));
+    final base = tester.widget<Text>(find.text('The Movie').first);
+    expect(base.style!.color, FlickTokens.textSecondary);
+    expect(find.descendant(of: find.byType(ArtworkProgress), matching: find.byType(Opacity)), findsNothing);
+  });
+
+  testWidgets('a panel taking over from an identical one does not fade in again', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: Scaffold(body: BufferingPanel(
+      view: view(BufferPhase.starting), title: 'The Movie', initiallyShown: true))));
+    expect(tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('the panel only shows status: no source action, no peer counts', (tester) async {

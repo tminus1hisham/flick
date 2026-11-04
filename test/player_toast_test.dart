@@ -1,7 +1,9 @@
+import 'package:flick/screens/buffering.dart';
 import 'package:flick/screens/player_toast.dart';
 import 'package:flick/screens/settings.dart';
 import 'package:flick/screens/torrent.dart';
 import 'package:flick/screens/torrent_notice.dart';
+import 'package:flick/stall.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -89,8 +91,23 @@ void main() {
       await tester.pumpWidget(_app(layer(action: 'Undo', onAction: () {}), tv, text: 1.3));
       await tester.pumpAndSettle();
       expect(find.text('Press Up to undo'), findsOneWidget);
+      expect(find.bySemanticsLabel('Skipped intro. Press Up to undo'), findsOneWidget);
       expect(find.byType(TextButton), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the loading panel never covers the toast on a landscape phone', (tester) async {
+      for (final text in [1.0, 1.3]) {
+        await _size(tester, landscape);
+        await tester.pumpWidget(_app(Stack(children: [
+          Positioned.fill(child: layer(action: 'Undo', onAction: () {})),
+          const Positioned.fill(child: BufferingPanel(view: (phase: BufferPhase.stalled, progress: null), title: 'The Kid', waiting: true)),
+        ]), landscape, text: text));
+        await tester.pump(const Duration(seconds: 1));
+        final panel = tester.getRect(find.ancestor(of: find.text('Buffering'), matching: find.byType(AnimatedOpacity)).first);
+        expect(tester.getBottomLeft(find.widgetWithText(TextButton, 'Undo')).dy, lessThanOrEqualTo(panel.top), reason: 'text $text');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
     });
 
     testWidgets('a plain message has no action or hint', (tester) async {
@@ -152,6 +169,7 @@ void main() {
         expect(find.textContaining('share your IP address'), findsOneWidget);
         expect(find.textContaining('upload parts of the video'), findsOneWidget);
         expect(find.textContaining('A VPN hides your IP'), findsOneWidget);
+        expect(find.text('Shown once.'), findsNothing, reason: 'Cancel asks again, so it would be untrue');
         expect(tester.takeException(), isNull);
         await tester.ensureVisible(find.text('Cancel'));
         await tester.pumpAndSettle();
@@ -163,7 +181,6 @@ void main() {
 
     testWidgets('on a landscape phone both buttons fit without scrolling', (tester) async {
       await open(tester, size: landscape);
-      expect(find.byType(Icon), findsNothing);
       for (final label in ['Continue', 'Cancel']) {
         expect(tester.getBottomRight(find.text(label)).dy, lessThan(landscape.height));
       }

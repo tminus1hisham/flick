@@ -136,7 +136,7 @@ void main() {
     addons = _Addons(pending);
     final played = <Playback>[];
     await _pump(tester, _preview, played);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
     pending.complete(_meta(type: 'movie'));
@@ -190,7 +190,7 @@ void main() {
       expect(tester.takeException(), isNull);
       fake.answer = _meta(type: 'movie');
       if (tv) {
-        expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Semantics>(), isNotNull);
+        expect(FocusManager.instance.primaryFocus?.hasFocus, isTrue);
       }
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();

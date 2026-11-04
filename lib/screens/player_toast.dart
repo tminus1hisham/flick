@@ -36,7 +36,7 @@ class PlayerToast extends StatelessWidget {
             Semantics(
               container: true,
               liveRegion: true,
-              label: message,
+              label: tvHint ? '$message. Press Up to undo' : message,
               child: ExcludeSemantics(child: Text(
                 message,
                 maxLines: 2,
@@ -55,12 +55,14 @@ class PlayerToast extends StatelessWidget {
               onTap: onAction,
               child: ExcludeSemantics(child: Material(
                 color: FlickTokens.surface2,
-                borderRadius: radius,
+                // Concentric with the card's corner, 8 dp further in.
+                borderRadius: BorderRadius.circular(FlickTokens.controlRadius - FlickTokens.grid * 2),
                 child: TextButton(
                   onPressed: onAction,
                   style: TextButton.styleFrom(
                     minimumSize: const Size(FlickTokens.minTouchTarget, FlickTokens.minTouchTarget),
                     padding: const EdgeInsets.symmetric(horizontal: FlickTokens.railGap),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FlickTokens.controlRadius - FlickTokens.grid * 2)),
                     foregroundColor: FlickTokens.textPrimary,
                     textStyle: FlickText.button,
                     animationDuration: still ? Duration.zero : FlickTokens.stateDuration,
@@ -79,7 +81,8 @@ class PlayerToast extends StatelessWidget {
           ? const EdgeInsets.symmetric(horizontal: FlickTv.insetH, vertical: FlickTv.insetV)
           : EdgeInsets.zero,
       child: Padding(
-        padding: tv ? EdgeInsets.zero : const EdgeInsets.fromLTRB(
+        // On TV, below the title the bar shows at the top of the screen.
+        padding: tv ? const EdgeInsets.only(top: FlickTokens.grid * 14) : const EdgeInsets.fromLTRB(
           FlickTokens.pageGutter,
           FlickTokens.grid * 16 + FlickTokens.railGap,
           FlickTokens.pageGutter,
@@ -100,7 +103,8 @@ class PlayerToast extends StatelessWidget {
                 opacity: value,
                 alwaysIncludeSemantics: true,
                 child: Transform.translate(
-                  offset: Offset(0, still ? 0 : FlickTokens.grid * 2 * (1 - value)),
+                  // Top-anchored: it comes down from the edge it sits near.
+                  offset: Offset(0, still ? 0 : -FlickTokens.grid * 2 * (1 - value)),
                   child: child,
                 ),
               ),

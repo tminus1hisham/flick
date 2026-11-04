@@ -200,8 +200,9 @@ const maxSwitches = 3,
     giveUpLimit = Duration(seconds: 90);
 
 /// Nothing left to switch to and the stream still isn't moving: time to say so rather than show Buffering forever.
-bool stallGaveUp({required bool online, required bool busy, required bool exhausted, required Duration? waited}) =>
-    online && !busy && exhausted && waited != null && waited >= giveUpLimit;
+bool stallGaveUp({required bool online, required bool busy, required bool paused, required bool exhausted,
+        required Duration? waited}) =>
+    online && !busy && !paused && exhausted && waited != null && waited >= giveUpLimit;
 
 /// Whether a slow stream should give way to the next one (design/autostream.md). Never offline, when no stream would
 /// do better, and never while the viewer has paused.

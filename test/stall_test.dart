@@ -298,10 +298,11 @@ void main() {
   });
 
   group('stallGaveUp', () {
-    bool up({bool online = true, bool busy = false, bool exhausted = true, Duration? waited = giveUpLimit}) =>
-        stallGaveUp(online: online, busy: busy, exhausted: exhausted, waited: waited);
-    test('only with nothing left, online, not busy, after 90 s of waiting', () {
+    bool up({bool online = true, bool busy = false, bool paused = false, bool exhausted = true, Duration? waited = giveUpLimit}) =>
+        stallGaveUp(online: online, busy: busy, paused: paused, exhausted: exhausted, waited: waited);
+    test('only with nothing left, online, not busy or paused, after 90 s of waiting', () {
       expect(up(), isTrue);
+      expect(up(paused: true), isFalse);
       expect(up(online: false), isFalse);
       expect(up(busy: true), isFalse);
       expect(up(exhausted: false), isFalse);

@@ -134,7 +134,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
   Future<void> _watch(MetaPreview p) async {
     setState(() => _covered = true);
     try {
-      await Navigator.push(context, EpisodeRoute<void>(next: true, builder: (_) => WatchNowScreen(p)));
+      await Navigator.push(context, EpisodeRoute<void>(next: true, crossfade: true, builder: (_) => WatchNowScreen(p)));
     } finally {
       if (mounted) setState(() => _covered = false);
     }

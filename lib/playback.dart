@@ -110,8 +110,9 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
     }
     final next = _nextUp(starter, p);
     final video = p, from = start;
-    final result = await Navigator.push<Object?>(context, EpisodeRoute(next: moved || fade, builder: (_) => PlayerScreen(
-        title: title, starter: starter, playback: video, start: from, onStarted: started, next: next)));
+    final handOff = fade && !moved;
+    final result = await Navigator.push<Object?>(context, EpisodeRoute(next: moved || fade, crossfade: handOff, builder: (_) => PlayerScreen(
+        title: title, starter: starter, playback: video, start: from, onStarted: started, next: next, panelShown: handOff)));
     // Before the next episode's add (same season pack), or this release would remove the torrent under it.
     await starter.close();
     if (!context.mounted) return;

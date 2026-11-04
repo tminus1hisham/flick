@@ -71,12 +71,15 @@ List<StreamChoice> rankStreams(Iterable<StreamChoice> found,
   for (final choice in found) {
     final s = choice.stream;
     if (s.externalUrl != null || (s.url == null && s.infoHash == null)) continue;
-    if (!seen.add(s.infoHash == null ? s.url! : (s.infoHash!, s.fileIdx))) continue;
+    if (!seen.add(s.infoHash == null ? s.url! : (s.infoHash!.toLowerCase(), s.fileIdx))) continue;
     final info = describe(s);
     if (s.url == null && info.seeders == 0) continue;
     final quality = qualityRank(info.quality);
     final bitrate = streamBitrate(info, runtime);
-    final tooMuch = quality > limit || (speed != null && bitrate != null && bitrate * speedHeadroom > speed);
+    final tooMuch = quality > limit ||
+        (speed != null && bitrate != null && bitrate * speedHeadroom > speed) ||
+        // Reaching 4K takes a speed known to sustain this file.
+        (quality > qualityRank('1080p') && bitrate == null);
     final seeders = info.seeders ?? minSeeders;
     final group = tooMuch ? 3 : foreignLast && foreignOnly(s) ? 2 : s.url == null && seeders < minSeeders ? 1 : 0;
     scored.add((choice: choice, kind: s.url == null ? 1 : 0, group: group,

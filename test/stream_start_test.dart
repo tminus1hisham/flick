@@ -36,7 +36,7 @@ class _Addons extends Addons {
 class _Engine implements TorrentEngine {
   final added = <String>[], removed = <String>[], released = <String>[], stopped = <String>[], streamed = <String>[];
   final ids = <int, String>{};
-  final ready = <String>{}, failing = <String>{}, errors = <String>{}, empty = <String>{};
+  final ready = <String>{}, failing = <String>{}, errors = <String>{}, empty = <String>{}, finished = <String>{};
   var videoFiles = <TorrentFile>[(index: 0, name: 'film.mp4', size: 1000)];
   int next = 1;
   int maxLive = 0;
@@ -46,9 +46,13 @@ class _Engine implements TorrentEngine {
 
   @override
   Future<int> add(String magnet, String dir, {bool downloadOnly = false}) async {
-    final hash = _hash(magnet);
+    final hash = _hash(magnet).toLowerCase();
     added.add(hash);
     if (failing.contains(hash)) throw StateError('add failed');
+    // Like the native engine: a live torrent comes back under the same id.
+    for (final e in ids.entries) {
+      if (e.value == hash) return e.key;
+    }
     final id = next++;
     ids[id] = hash;
     if (live > maxLive) maxLive = live;
@@ -59,7 +63,7 @@ class _Engine implements TorrentEngine {
   Future<TorrentStatus?> status(int id) async {
     final hash = ids[id];
     if (hash == null) return null;
-    return (name: hash, peers: ready.contains(hash) ? 5 : 0, rate: 0, hasMetadata: ready.contains(hash),
+    return (name: hash, peers: ready.contains(hash) ? 5 : 0, rate: 0, hasMetadata: ready.contains(hash) || finished.contains(hash),
         error: errors.contains(hash) ? 'broken' : null);
   }
 
@@ -77,6 +81,10 @@ class _Engine implements TorrentEngine {
     expect(unlessKept, isTrue, reason: 'a race must never delete a kept download');
     removed.add(ids.remove(id)!);
   }
+
+  @override
+  Future<TorrentProgress?> downloadStatus(int id) async =>
+      finished.contains(ids[id]) ? const TorrentProgress(downloaded: 1, total: 1, done: true, path: '/film.mp4') : null;
 
   @override
   Future<void> stopStream(int id) async => stopped.add(ids[id]!);
@@ -244,6 +252,63 @@ void main() {
     expect(engine.released, ['hd', 'sd']);
     await s.close();
     expect(engine.released, ['hd', 'sd'], reason: 'closing twice is safe');
+  });
+
+  test('Retry winning with the torrent already playing must not stop its own stream', () async {
+    addons = _Addons([_torrent('a')]);
+    engine.ready.add('a');
+    final s = starter();
+    final first = await s.start();
+    s.reset();
+    final again = await s.start();
+    expect(again!.torrent!.id, first!.torrent!.id);
+    await s.retirePrevious();
+    expect(engine.stopped, isEmpty);
+    expect(engine.released, isEmpty);
+    expect(engine.removed, isEmpty);
+    await s.close();
+    expect(engine.released, ['a'], reason: 'released once, on the way out');
+  });
+
+  test('a race never deletes the torrent that is playing, whatever case its hash arrives in', () async {
+    addons = _Addons([_torrent('abc', seeds: 300), _torrent('ABC', seeds: 200), _torrent('new', seeds: 100)]);
+    engine.ready.addAll(['abc', 'new']);
+    final s = starter();
+    expect((await s.start())!.stream.infoHash, 'abc');
+    expect((await s.start())!.stream.infoHash, 'new');
+    expect(engine.removed, isNot(contains('abc')));
+  });
+
+  test('keepPrevious stays on the recovered stream and releases the replacement', () async {
+    addons = _Addons([_torrent('a', seeds: 300), _torrent('b', seeds: 200)]);
+    engine.ready.add('a');
+    final s = starter();
+    final first = await s.start();
+    engine.ready.add('b');
+    await s.start();
+    await s.keepPrevious();
+    expect(s.current, same(first));
+    expect(engine.released, ['b']);
+    await s.retirePrevious();
+    expect(engine.released, ['b'], reason: 'nothing left to retire');
+  });
+
+  test('a finished download plays with no peers', () async {
+    addons = _Addons([_torrent('kept')]);
+    engine.finished.add('kept');
+    expect(await starter().start(), isNotNull);
+    expect(engine.streamed, ['kept:0']);
+  });
+
+  test('a winner that arrives after closing is released, never adopted', () async {
+    addons = _Addons([_torrent('a')]);
+    engine.ready.add('a');
+    final s = starter();
+    final pending = s.start();
+    await s.close();
+    expect(await pending, isNull);
+    expect(s.current, isNull);
+    expect(engine.live, 0);
   });
 
   test('race losers stay available: they were beaten, not broken', () async {

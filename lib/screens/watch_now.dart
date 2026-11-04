@@ -77,7 +77,14 @@ class _WatchNowScreenState extends State<WatchNowScreen> {
       await Future<void>.delayed(FlickTokens.artworkFadeDuration * 2);
       if (mounted) setState(() => _covered = true);
       await played;
-      if (mounted) Navigator.pop(context);
+      if (!mounted) return;
+      // play() may have opened the next episode's stream list above this page.
+      final route = ModalRoute.of(context)!;
+      if (route.isCurrent) {
+        Navigator.pop(context);
+      } else {
+        Navigator.removeRoute(context, route);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -90,7 +97,13 @@ class _WatchNowScreenState extends State<WatchNowScreen> {
 
   Widget _action(String label, VoidCallback action, {bool primary = false}) => context.tv
     ? FocusFrame.button(semanticLabel: label, autofocus: primary, onActivate: action,
-        child: Padding(padding: const EdgeInsets.all(12), child: Text(label, style: FlickTv.body)))
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: primary ? FlickTokens.accent : FlickTokens.surface2,
+            borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
+          ),
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter, vertical: 12),
+            child: Text(label, style: FlickTv.body.copyWith(color: primary ? FlickTokens.onAccent : FlickTokens.textPrimary)))))
     : primary
         ? FilledButton(onPressed: action, child: Text(label))
         : TextButton(onPressed: action, child: Text(label));

@@ -448,6 +448,7 @@ class PlayerScreen extends StatefulWidget {
     required this.title,
     this.source = '',
     this.starter,
+    this.panelShown = false,
     this.headers = const {},
     this.subtitles = const [],
     this.downloadId,
@@ -499,6 +500,9 @@ class PlayerScreen extends StatefulWidget {
   /// Chooses the stream, and the next one when this one fails or is too slow.
   final StreamStarter? starter;
 
+  /// See [BufferingPanel.initiallyShown].
+  final bool panelShown;
+
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -526,7 +530,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   String _quality = 'Unknown';
   // Automatic switching (design/autostream.md).
   bool _starting = false, _switching = false, _failedWhileSwitching = false;
-  bool _noMoreStreams = false;
+  // Nothing at all is left, or nothing that wouldn't step quality up (a dead stream may still use those).
+  bool _noMoreStreams = false, _noSlowerStream = false;
+  // Between _open() and the new file loading, position reports still come from the outgoing file.
+  bool _loadingFile = false;
   final _stuck = StuckWatch();
   DateTime? _seekedAt;
   int _switches = 0, _peakRate = 0;
@@ -652,6 +659,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     widget.starter?.confirmTorrents = () =>
         mounted ? confirmTorrents(context) : Future.value(false);
     _loadSegments();
+    // The loading panel shows from the first frame; the rest of _init is asynchronous.
+    if (widget.starter != null) {
+      _opening = true;
+      _since = DateTime.now();
+    }
     _live++;
     _pagePresentation();
     _pip.addListener(_pipChanged);
@@ -659,6 +671,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _subs
       ..add(
         _player.stream.position.listen((p) {
+          if (_loadingFile) return;
           final wasPending = _earlyEnd.pending;
           _earlyEnd.position(p);
           if (wasPending && !_earlyEnd.pending) {
@@ -1137,14 +1150,23 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (!mounted) return;
     if (_switching) {
       _failedWhileSwitching = true;
-    } else if (widget.starter != null &&
-        !_starting &&
-        !_noMoreStreams &&
-        _online &&
-        _switches < maxSwitches) {
-      _switchStream(failed: true);
-    } else {
+    } else if (_retrying || _starting) {
+      // That attempt reports its own outcome; this is the old stream's late error.
+    } else if (widget.starter == null ||
+        _noMoreStreams ||
+        _switches >= maxSwitches) {
       _showFailure();
+    } else {
+      // Offline, no stream would do better, and trying them would use them up.
+      networkOnline().then((online) {
+        if (!mounted) return;
+        _online = online;
+        if (!online) {
+          _showFailure();
+        } else if (!_switching && !_retrying) {
+          _switchStream(failed: true);
+        }
+      });
     }
   }
 
@@ -1209,15 +1231,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (widget.starter != null &&
         stallGaveUp(
           online: _online,
-          busy:
-              _starting ||
-              _switching ||
-              _retrying ||
-              _opening ||
-              _error != null,
-          exhausted: _noMoreStreams || _switches >= maxSwitches,
+          busy: _starting || _switching || _retrying || _error != null,
+          paused: _started && !_player.state.playing,
+          exhausted:
+              _noMoreStreams || _noSlowerStream || _switches >= maxSwitches,
           waited: since == null ? null : DateTime.now().difference(since),
         )) {
+      // Stop it first: a stream recovering behind the failure screen would play unseen.
+      _player.pause().catchError((Object e) => debugPrint('pause: $e'));
       _showFailure();
     }
   }
@@ -1255,7 +1276,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               _committed ||
               _error != null,
           paused: _started && !_player.state.playing,
-          switches: _noMoreStreams ? maxSwitches : _switches,
+          switches: _noMoreStreams || _noSlowerStream ? maxSwitches : _switches,
           repeatedStalls: _pauseWait.stallsEscalated,
           opening: _opening,
           seeking:
@@ -1296,6 +1317,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _switches++;
     _failedWhileSwitching = failed;
     final from = _quality;
+    final repeated = _pauseWait.stallsEscalated;
     try {
       final next = await starter.start(
         duration: _duration,
@@ -1303,10 +1325,26 @@ class _PlayerScreenState extends State<PlayerScreen>
       );
       if (!mounted) return;
       if (next == null) {
-        _noMoreStreams = true;
+        if (failed) {
+          _noMoreStreams = true;
+        } else {
+          _noSlowerStream = true;
+        }
         if (_failedWhileSwitching) _showFailure();
         return;
       }
+      if (!_failedWhileSwitching) {
+        // The race can take a minute: is the switch still wanted?
+        final online = await networkOnline();
+        if (!mounted) return;
+        _online = online;
+        if (_committed || !online || (!repeated && _since == null)) {
+          await starter.keepPrevious();
+          return;
+        }
+      }
+      final resume =
+          _failedWhileSwitching || !_started || _player.state.playing;
       await _adopt(next);
       if (!mounted) return;
       _added.clear();
@@ -1326,13 +1364,16 @@ class _PlayerScreenState extends State<PlayerScreen>
             : 'Switched to ${next.quality}',
         undo: null,
       );
-      await _open(_pos);
+      _failedWhileSwitching = false;
+      await _open(_pos, play: resume);
       unawaited(starter.retirePrevious());
     } catch (e) {
       debugPrint('stream switch: $e');
       if (_failedWhileSwitching) _showFailure();
     } finally {
       _switching = false;
+      // A failure that came in while the new file was opening: look again now.
+      if (mounted && _failedWhileSwitching && _error == null) _checkStopped();
     }
   }
 
@@ -1372,7 +1413,12 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _showToast(String message, {VoidCallback? undo}) {
     _toastTimer?.cancel();
     _toast.value = (message: message, undo: undo);
-    _toastTimer = Timer(const Duration(seconds: 5), () => _toast.value = null);
+    // Screen-reader users need longer to reach Undo.
+    final accessible = mounted && MediaQuery.accessibleNavigationOf(context);
+    _toastTimer = Timer(
+      Duration(seconds: accessible ? 12 : 5),
+      () => _toast.value = null,
+    );
   }
 
   void _undoToast() {
@@ -1384,13 +1430,22 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Widget _toastLayer() => ValueListenableBuilder(
     valueListenable: _toast,
-    builder: (_, toast, _) => toast == null
-        ? const SizedBox.shrink()
-        : PlayerToast(
-            message: toast.message,
-            actionLabel: toast.undo == null ? null : 'Undo',
-            onAction: toast.undo == null ? null : _undoToast,
-          ),
+    builder: (context, toast, _) => AnimatedSwitcher(
+      // PlayerToast animates its own entry; this is the exit, faster than it came in.
+      duration: Duration.zero,
+      reverseDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : FlickTokens.stateDuration,
+      switchOutCurve: FlickTokens.curveOut,
+      child: toast == null
+          ? const SizedBox.shrink()
+          : PlayerToast(
+              key: ValueKey(toast.message),
+              message: toast.message,
+              actionLabel: toast.undo == null ? null : 'Undo',
+              onAction: toast.undo == null ? null : _undoToast,
+            ),
+    ),
   );
 
   BufferView get _bufferView {
@@ -1877,7 +1932,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (widget.starter case final starter?) {
         starter.reset();
         _switches = 0;
-        _noMoreStreams = false;
+        _noMoreStreams = _noSlowerStream = false;
         final next = await starter.start(duration: _duration);
         if (!mounted) return;
         if (next == null) {
@@ -1957,8 +2012,12 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (widget.starter case final starter?) {
       _starting = true;
       _beginEpisode(opening: true);
-      final next = await starter.start();
-      _starting = false;
+      final StartedStream? next;
+      try {
+        next = await starter.start();
+      } finally {
+        _starting = false;
+      }
       if (!mounted) return;
       if (next == null) {
         if (starter.declined) {
@@ -1988,7 +2047,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     await _open(_pos);
   }
 
-  Future<void> _open(Duration start) async {
+  Future<void> _open(Duration start, {bool play = true}) async {
     _earlyEnd.cancel();
     _completed = _endedEarly = false;
     _pauseWait.reset();
@@ -2012,13 +2071,19 @@ class _PlayerScreenState extends State<PlayerScreen>
           'Could not reset subtitle timing. Select the subtitle again to retry.';
     }
     if (!mounted) return;
-    await _player.open(
-      Media(
-        _source.url,
-        start: widget.live ? null : start,
-        httpHeaders: _source.headers,
-      ),
-    );
+    _loadingFile = true;
+    try {
+      await _player.open(
+        Media(
+          _source.url,
+          start: widget.live ? null : start,
+          httpHeaders: _source.headers,
+        ),
+        play: play,
+      );
+    } finally {
+      _loadingFile = false;
+    }
   }
 
   void _onBuffering(bool buffering) {
@@ -2546,6 +2611,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       title: _displayTitle,
                       logo: widget.playback?.logo,
                       poster: widget.playback?.poster,
+                      initiallyShown: widget.panelShown,
                     ),
                   ),
                 ),
@@ -2785,6 +2851,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 waiting: _since != null,
                 logo: widget.playback?.logo,
                 poster: widget.playback?.poster,
+                panelShown: widget.panelShown,
                 error: _error,
                 retrying: _retrying,
                 subtitlesOn: _activeSubtitle != 'Off',
