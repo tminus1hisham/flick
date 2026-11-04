@@ -27,8 +27,15 @@ String _bruDecode(String raw) {
   return utf8.decode(base64.decode(_rot13(Uri.decodeQueryComponent(raw.substring(8)))), allowMalformed: true).trim();
 }
 
-/// java.net.URI.getPath: the decoded path.
-String _path(String url) => Uri.decodeFull(Uri.parse(url).path);
+/// java.net.URI.getPath: the decoded path. A non-UTF-8 escape stays raw, where Java substitutes U+FFFD.
+String _path(String url) {
+  final path = Uri.parse(url).path;
+  try {
+    return Uri.decodeFull(path);
+  } on FormatException {
+    return path;
+  }
+}
 
 final _domain = RegExp(r'^[A-Za-z0-9.-]+$');
 
@@ -111,7 +118,20 @@ Future<ConnectionTask<Socket>> fctvMediaConnect(Uri uri) async {
           socket.destroy();
           break;
         }
-        return uri.scheme == 'https' ? await SecureSocket.secure(socket, host: uri.host) : socket;
+        if (uri.scheme != 'https') return socket;
+        // A handshake that stalls must not hold the raw socket forever, nor outlive a cancelled connection.
+        final SecureSocket secure;
+        try {
+          secure = await SecureSocket.secure(socket, host: uri.host, context: liveTrust).timeout(_ioTimeout);
+        } catch (_) {
+          socket.destroy();
+          rethrow;
+        }
+        if (cancelled) {
+          secure.destroy();
+          break;
+        }
+        return secure;
       } on SocketException catch (e) {
         failure = e;
       }
@@ -151,6 +171,8 @@ class FctvMedia implements LiveProxy {
           ..connectionTimeout = _ioTimeout
           ..findProxy = ((_) => 'DIRECT')
           ..connectionFactory = ((uri, _, _) => connect(uri)) {
+    // First, so a root URL that cannot be mapped throws before the timer and listener exist.
+    url = _local(_root);
     _watchdog = Timer.periodic(const Duration(seconds: 5), (_) {
       final now = _clock.elapsed;
       _clients.forEach((socket, progress) {
@@ -158,7 +180,6 @@ class FctvMedia implements LiveProxy {
       });
     });
     _server.listen(_accept, onError: (_) {});
-    url = _local(_root);
   }
 
   /// A [LiveProxyFactory]. [connect] replaces the private-address-checked connector only in tests.

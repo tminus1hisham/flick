@@ -7,11 +7,13 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
 import 'aes_ctr.dart';
+import 'roots.dart';
 
 /// Only the protobuf wire types used by FCTV; unknown fields are retained or skipped.
 class FctvMessage {
@@ -252,11 +254,17 @@ void _checkHeaders(Map<String, String> headers) {
 String _str(Object? v) => v is String ? v : jsonEncode(v);
 Map<String, Object?>? _object(Object? v) => v is String ? jsonDecode(v) as Map<String, Object?> : v is Map<String, Object?> ? v : null;
 
+/// TLS trust for Live's own connections: the OS roots plus Mozilla's ([mozillaRoots]) where the OS store can be
+/// incomplete (Windows, Linux). Null keeps Dart's default context elsewhere.
+final SecurityContext? liveTrust = Platform.isWindows || Platform.isLinux
+    ? (SecurityContext(withTrustedRoots: true)..setTrustedCertificatesBytes(utf8.encode(mozillaRoots)))
+    : null;
+
 /// A direct-stream adapter, independent of FCTV's ads, WebViews and P2P engine. [invoke] mirrors the
 /// `flick/live` method channel: same operations, arguments, results and PlatformException codes.
 class FctvClient {
   FctvClient({required this.proxy, http.Client? client})
-      : _http = client ?? IOClient(HttpClient()..connectionTimeout = _timeout);
+      : _http = client ?? IOClient(HttpClient(context: liveTrust)..connectionTimeout = _timeout);
 
   final LiveProxyFactory proxy;
   final http.Client _http;
@@ -306,6 +314,9 @@ class FctvClient {
       }
       throw ArgumentError('Unknown live operation');
     } catch (e) {
+      // The type only, like MainActivity's Log.w: messages can carry signed URLs.
+      debugPrint('flick-live: operation=$method failure=${e.runtimeType}');
+      if (e is FctvPlaybackException) debugPrint('flick-live: stage=${e.stage} status=${e.status}');
       if (e is FctvPlaybackException) _mediaHeaders = null;
       final code = e is FctvPlaybackException ? 'unsupported'
           : e is IOException || e is TimeoutException || e is http.ClientException ? 'unreachable' : 'unavailable';
