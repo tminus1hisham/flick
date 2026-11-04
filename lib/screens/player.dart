@@ -20,12 +20,17 @@ import '../queue.dart';
 import '../kit/sidebar.dart';
 import '../kit/sheet.dart';
 import 'player_feedback.dart';
+import 'player_toast.dart';
+import 'torrent_notice.dart';
 import 'live_queue.dart';
 import 'live_player.dart';
 import 'movie_queue.dart';
 import '../player_keys.dart' show LiveSeekRange, liveSeekRange;
+import '../skip.dart';
 import '../stall.dart';
 import '../state.dart';
+import '../stream_pick.dart';
+import '../stream_start.dart';
 import '../subtitles.dart';
 import '../offline_subtitles.dart';
 import '../theme.dart';
@@ -114,8 +119,9 @@ String subtitleLanguage(String code) {
 }
 
 /// One (code, name) per language, for pickers.
-final subtitleLanguageChoices = {for (final e in _subtitleLanguages.values) e.$1: e.$2}.entries
-    .where((e) => e.key != 'und').map((e) => (e.key, e.value)).toList();
+final subtitleLanguageChoices = {
+  for (final e in _subtitleLanguages.values) e.$1: e.$2,
+}.entries.where((e) => e.key != 'und').map((e) => (e.key, e.value)).toList();
 
 String subtitleLanguageName(String code) {
   final normalized = subtitleLanguage(code);
@@ -440,7 +446,9 @@ class SeekTaps {
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
     required this.title,
-    required this.source,
+    this.source = '',
+    this.starter,
+    this.panelShown = false,
     this.headers = const {},
     this.subtitles = const [],
     this.downloadId,
@@ -454,8 +462,6 @@ class PlayerScreen extends StatefulWidget {
     this.next,
     this.live = false,
     this.resolveLive,
-    this.resolveSource,
-    this.cancelResolution,
     this.liveEvent,
     this.liveChannel,
     this.liveClient,
@@ -472,8 +478,6 @@ class PlayerScreen extends StatefulWidget {
   final LiveClient? liveClient;
   final VoidCallback? onStarted;
   final Future<LiveSource> Function()? resolveLive;
-  final Future<LiveSource> Function()? resolveSource;
-  final VoidCallback? cancelResolution;
   final String? filename, hash;
   final int? size;
 
@@ -490,8 +494,14 @@ class PlayerScreen extends StatefulWidget {
   /// The next episode, for Up Next; the route pops with its `resolve()` answer. Null for movies.
   final Future<NextUp?>? next;
 
-  /// An addon stream URL, the local torrent stream server or a downloaded file.
+  /// An addon stream URL, the local torrent stream server or a downloaded file. Empty with a [starter].
   final String source;
+
+  /// Chooses the stream, and the next one when this one fails or is too slow.
+  final StreamStarter? starter;
+
+  /// See [BufferingPanel.initiallyShown].
+  final bool panelShown;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -501,7 +511,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     with WidgetsBindingObserver {
   late LiveEvent? _currentEvent = widget.liveEvent;
   int? _switchSport;
-  int? get _loadingSport => widget.live ? _switchSport ?? _currentEvent?.sport ?? 90 : null;
+  int? get _loadingSport =>
+      widget.live ? _switchSport ?? _currentEvent?.sport ?? 90 : null;
   late LiveChannel? _currentChannel = widget.liveChannel;
   bool _queueShowing = false, _movieAdvancing = false;
   final _queueProgress = MovieQueueProgress();
@@ -511,6 +522,31 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool get _hasQueue =>
       widget.playback?.type == 'movie' || widget.liveClient != null;
   late LiveSource _source = (url: widget.source, headers: widget.headers);
+  // What's playing: the widget's stream, or whichever the starter last adopted.
+  late ({TorrentEngine engine, int id})? _torrent = widget.torrent;
+  late String? _filename = widget.filename, _hash = widget.hash;
+  late int? _size = widget.size;
+  late List<Subtitle> _streamSubtitles = widget.subtitles;
+  String _quality = 'Unknown';
+  // Automatic switching (design/autostream.md).
+  bool _starting = false, _switching = false, _failedWhileSwitching = false;
+  // Nothing at all is left, or nothing that wouldn't step quality up (a dead stream may still use those).
+  bool _noMoreStreams = false, _noSlowerStream = false;
+  // Between _open() and the new file loading, position reports still come from the outgoing file.
+  bool _loadingFile = false;
+  // Reopened for a viewer who had paused: _started is false again, but they haven't asked to play.
+  bool _openedPaused = false;
+  final _stuck = StuckWatch();
+  DateTime? _seekedAt;
+  int _switches = 0, _peakRate = 0;
+  // Skipping (design/autostream.md). A message waits here for the first frame while the panel covers the video.
+  Segments? _segments;
+  SkipTracker? _skips;
+  ({String message, VoidCallback? undo})? _toastOnStart;
+  final _toast = ValueNotifier<({String message, VoidCallback? undo})?>(null);
+  Timer? _toastTimer;
+  final _openedScreenAt = DateTime.now();
+  bool _firstFrameLogged = false;
   final _player = Player(
     configuration: const PlayerConfiguration(bufferSize: 400 * 1024 * 1024),
   );
@@ -533,8 +569,6 @@ class _PlayerScreenState extends State<PlayerScreen>
   // Where the current Starting episode opened: mpv can report it before the first frame.
   Duration _openedAt = Duration.zero;
   double? _lastProgress;
-  ({int peers, int rate})? _status;
-  DateTime? _statusAt;
   bool _online = true;
   Timer? _ticker, _reveal;
   bool _panel = false, _languages = false, _loading = false, _fetched = false;
@@ -618,10 +652,19 @@ class _PlayerScreenState extends State<PlayerScreen>
             playback.videoId,
             scope: playback.scope,
           );
-      _checkpoint = Timer.periodic(
-        const Duration(seconds: 5),
-        (_) => _saveProgress(),
-      );
+      _checkpoint = Timer.periodic(const Duration(seconds: 5), (_) {
+        _saveProgress();
+        _sampleRate();
+        _watchStuck();
+      });
+    }
+    widget.starter?.confirmTorrents = () =>
+        mounted ? confirmTorrents(context) : Future.value(false);
+    _loadSegments();
+    // The loading panel shows from the first frame; the rest of _init is asynchronous.
+    if (widget.starter != null) {
+      _opening = true;
+      _since = DateTime.now();
     }
     _live++;
     _pagePresentation();
@@ -630,6 +673,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _subs
       ..add(
         _player.stream.position.listen((p) {
+          if (_loadingFile) return;
           final wasPending = _earlyEnd.pending;
           _earlyEnd.position(p);
           if (wasPending && !_earlyEnd.pending) {
@@ -646,6 +690,9 @@ class _PlayerScreenState extends State<PlayerScreen>
           );
           if (position != null && _burst.current(position)) _pos = position;
           if (p <= Duration.zero) return;
+          if (_stuck.position(p) && !_opening && !_player.state.buffering) {
+            _endEpisode();
+          }
           _pauseWait.position(p, DateTime.now());
           _syncPauseWait();
           if (!_started) {
@@ -656,14 +703,31 @@ class _PlayerScreenState extends State<PlayerScreen>
               if (widget.onStarted == null &&
                   widget.playback?.type == 'movie') {
                 final pending = movieQueue.items
-                    .where((m) => m.sameMovie(widget.playback!.videoId, null,
-                        scope: widget.playback!.scope))
+                    .where(
+                      (m) => m.sameMovie(
+                        widget.playback!.videoId,
+                        null,
+                        scope: widget.playback!.scope,
+                      ),
+                    )
                     .firstOrNull;
                 if (pending != null) movieQueue.remove(pending);
               }
             }
             _lastPlaybackError = null;
             if (_error != null && mounted) setState(() => _error = null);
+            if (!_firstFrameLogged) {
+              _firstFrameLogged = true;
+              // Device measurement (adb logcat -s flutter): tap to first frame.
+              debugPrint(
+                'flick-metric tap ${DateTime.now().difference(_openedScreenAt).inMilliseconds} ms',
+              );
+            }
+            final waiting = _toastOnStart;
+            _toastOnStart = null;
+            if (waiting != null) {
+              _showToast(waiting.message, undo: waiting.undo);
+            }
           }
           if (_opening && p != _openedAt) {
             _endEpisode();
@@ -671,6 +735,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           }
           _autoPick();
           _syncTiming();
+          _checkSkip(p);
         }),
       )
       ..add(
@@ -687,17 +752,31 @@ class _PlayerScreenState extends State<PlayerScreen>
       )
       ..add(
         _player.stream.completed.listen((done) {
-          if (done && !widget.live && _started && stoppedEarly(
-              started: true, error: false, confirmed: true, position: _pos,
-              duration: _player.state.duration, buffer: _player.state.buffer)) {
+          if (done &&
+              !widget.live &&
+              _started &&
+              stoppedEarly(
+                started: true,
+                error: false,
+                confirmed: true,
+                position: _pos,
+                duration: _player.state.duration,
+                buffer: _player.state.buffer,
+              )) {
             _completed = true; // ignore mpv's close-to-zero position reset
             _endedEarly = true;
             _countdown?.cancel();
             _countdown = null;
-            _earlyEnd.schedule(_pos,
-              idle: () async => mounted && await (_player.platform as NativePlayer).getProperty('idle-active') == 'yes',
-              ended: () { if (mounted) _fatalError(); },
-              recovered: () { if (mounted) _completed = _endedEarly = false; });
+            _earlyEnd.schedule(
+              _pos,
+              idle: () async => mounted && await _mpvStopped(),
+              ended: () {
+                if (mounted) _fatalError();
+              },
+              recovered: () {
+                if (mounted) _completed = _endedEarly = false;
+              },
+            );
             return;
           }
           _earlyEnd.cancel();
@@ -724,6 +803,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       ..add(
         _player.stream.playing.listen((playing) {
           if (!playing) _saveProgress();
+          if (playing) _openedPaused = false;
           if (_androidPip) _pip.playing(playing);
           if (device.tv) _tvRefresh.value++;
           if (!playing && _lastPlaybackError != null) _checkStopped();
@@ -739,7 +819,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           if (d > Duration.zero) _duration = d;
           if (device.tv) _tvRefresh.value++;
           _upNext();
-          final t = widget.torrent, size = widget.size;
+          final t = _torrent, size = _size;
           if (_bitrateSent || t == null || size == null || d.inSeconds <= 0) {
             return;
           }
@@ -761,7 +841,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       )
       ..add(_player.stream.error.listen(_showError));
     _init().catchError(_showError);
-    if (widget.playback != null) _fetchSubtitles();
+    if (widget.playback != null && widget.starter == null) _fetchSubtitles();
     widget.next?.then((next) {
       if (!mounted) return;
       setState(() => _next = next);
@@ -854,7 +934,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<bool> _switchLive(LiveEvent event, LiveChannel channel) async {
     _earlyEnd.cancel();
     if (_retrying || !mounted) return false;
-    setState(() { _retrying = true; _switchSport = event.sport; });
+    setState(() {
+      _retrying = true;
+      _switchSport = event.sport;
+    });
     var handedOff = false;
     try {
       final source = await widget.liveClient!.prepare(channel);
@@ -887,7 +970,12 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (!handedOff) {
         widget.liveClient!.cancelPrepared().catchError((_) {});
       }
-      if (mounted) setState(() { _retrying = false; _switchSport = null; });
+      if (mounted) {
+        setState(() {
+          _retrying = false;
+          _switchSport = null;
+        });
+      }
     }
   }
 
@@ -919,6 +1007,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     autoplay: settings.autoplayNext,
     counted: _counted,
     resolving: _resolving,
+    outro: outroStart(_segments, _player.state.duration),
   );
 
   /// Re-evaluates Up Next after anything that can change it: resets on a seek
@@ -929,7 +1018,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     final next = _next;
     if (next == null || !mounted) return;
     final p = position ?? _player.state.position;
-    final at = upNextAt(_player.state.duration);
+    final at = upNextAt(
+      _player.state.duration,
+      outro: outroStart(_segments, _player.state.duration),
+    );
     // Not at 0: open() (Retry) reports 0 until mpv seeks to
     // its start, and that is no seek back.
     if (at != null && p > Duration.zero && p < at) {
@@ -1058,6 +1150,36 @@ class _PlayerScreenState extends State<PlayerScreen>
   );
 
   void _fatalError() {
+    if (!mounted) return;
+    switch (onStreamFailure(
+      hasStarter: widget.starter != null,
+      switching: _switching,
+      starting: _starting,
+      retrying: _retrying,
+      noMoreStreams: _noMoreStreams,
+      switches: _switches,
+    )) {
+      case FailureStep.note:
+        _failedWhileSwitching = true;
+      case FailureStep.ignore:
+        break;
+      case FailureStep.show:
+        _showFailure();
+      case FailureStep.trySwitch:
+        // Offline, no stream would do better, and trying them would use them up.
+        networkOnline().then((online) {
+          if (!mounted) return;
+          _online = online;
+          if (!online) {
+            _showFailure();
+          } else if (!_switching && !_retrying) {
+            _switchStream(failed: true);
+          }
+        });
+    }
+  }
+
+  void _showFailure() {
     if (mounted) {
       setState(() {
         _error = 'playback';
@@ -1076,8 +1198,6 @@ class _PlayerScreenState extends State<PlayerScreen>
     _opening = opening;
     _since = DateTime.now();
     _lastProgress = null;
-    _status = null;
-    _statusAt = null;
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
     // A stall's panel appears at 600 ms, not at the next tick.
     if (!opening) {
@@ -1114,52 +1234,275 @@ class _PlayerScreenState extends State<PlayerScreen>
     networkOnline().then((on) {
       if (mounted) setState(() => _online = on);
     });
-    final t = widget.torrent;
+    _sampleRate();
+    _considerSwitch();
+    final since = _since;
+    if (widget.starter != null &&
+        stallGaveUp(
+          online: _online,
+          busy: _starting || _switching || _retrying || _error != null,
+          paused: _openedPaused || (_started && !_player.state.playing),
+          exhausted:
+              _noMoreStreams || _noSlowerStream || _switches >= maxSwitches,
+          waited: since == null ? null : DateTime.now().difference(since),
+        )) {
+      if (!_noMoreStreams && _switches < maxSwitches) {
+        // Nothing slower was found, but this stream is dead: a higher quality beats nothing.
+        _switchStream(failed: true);
+      } else {
+        // Stop it first: a stream recovering behind the failure screen would play unseen.
+        _player.pause().catchError((Object e) => debugPrint('pause: $e'));
+        _showFailure();
+      }
+    }
+  }
+
+  void _watchStuck() {
+    if (!_started || _opening || _completed || _since != null) {
+      if (_since == null) _stuck.reset();
+      return;
+    }
+    if (_stuck.tick(
+      _player.state.position,
+      playing: _player.state.playing,
+      now: DateTime.now(),
+    )) {
+      _beginEpisode(opening: false);
+    }
+  }
+
+  void _sampleRate() {
+    final t = _torrent;
     t?.engine.status(t.id).then((s) {
-      if (!mounted || s == null) return;
-      setState(() {
-        _status = (peers: s.peers, rate: s.rate);
-        _statusAt = DateTime.now();
-      });
+      if (s != null && s.rate > _peakRate) _peakRate = s.rate;
     }, onError: (Object e) => debugPrint('torrent status: $e'));
   }
 
+  void _considerSwitch() {
+    final since = _since;
+    if (widget.starter != null &&
+        switchDue(
+          online: _online,
+          busy:
+              _starting ||
+              _switching ||
+              _retrying ||
+              _committed ||
+              _error != null,
+          paused: _openedPaused || (_started && !_player.state.playing),
+          switches: _noMoreStreams || _noSlowerStream ? maxSwitches : _switches,
+          repeatedStalls: _pauseWait.stallsEscalated,
+          opening: _opening,
+          seeking:
+              _pauseWait.seeking ||
+              (_seekedAt != null &&
+                  DateTime.now().difference(_seekedAt!) < seekLimit),
+          waited: since == null ? null : DateTime.now().difference(since),
+        )) {
+      _switchStream();
+    }
+  }
+
+  /// Moves playback to [next], keeping the position; language preferences reapply to its tracks.
+  Future<void> _adopt(StartedStream next) async {
+    _source = (url: next.url, headers: next.headers);
+    _torrent = next.torrent;
+    _filename = next.filename;
+    _hash = next.hash;
+    _size = next.size;
+    _streamSubtitles = next.subtitles;
+    _quality = next.quality;
+    _bitrateSent = false;
+    await (_player.platform as NativePlayer)
+        .setProperty('network-timeout', next.torrent != null ? '120' : '30')
+        .catchError((Object e) => debugPrint('network-timeout: $e'));
+    if (_downloadPriority) {
+      _downloadManager
+          .beginPlayback(_downloadOwner, torrentId: next.torrent?.id)
+          .catchError((Object e) => debugPrint('playback priority: $e'));
+    }
+    if (widget.playback != null) _fetchSubtitles(force: true);
+  }
+
+  Future<void> _switchStream({bool failed = false}) async {
+    final starter = widget.starter;
+    if (starter == null || _switching || !mounted) return;
+    _switching = true;
+    _switches++;
+    _failedWhileSwitching = failed;
+    final from = _quality;
+    final repeated = _pauseWait.stallsEscalated;
+    var tryAnyQuality = false;
+    try {
+      final next = await starter.start(
+        duration: _duration,
+        maxQuality: failed ? null : qualityRank(from),
+      );
+      if (!mounted) return;
+      if (next == null) {
+        if (failed) {
+          _noMoreStreams = true;
+        } else {
+          _noSlowerStream = true;
+        }
+        if (_failedWhileSwitching) {
+          // It died while only slower streams were being tried: the others are still there.
+          if (failed || _switches >= maxSwitches) {
+            _showFailure();
+          } else {
+            tryAnyQuality = true;
+          }
+        }
+        return;
+      }
+      if (!_failedWhileSwitching) {
+        // The race can take a minute: is the switch still wanted?
+        final online = await networkOnline();
+        if (!mounted) return;
+        _online = online;
+        if (_committed || !online || (!repeated && _since == null)) {
+          await starter.keepPrevious();
+          return;
+        }
+      }
+      final resume =
+          !_openedPaused &&
+          (_failedWhileSwitching || !_started || _player.state.playing);
+      await _adopt(next);
+      if (!mounted) return;
+      _added.clear();
+      _lastPlaybackError = null;
+      setState(() {
+        _error = null;
+        _selected = null;
+      });
+      // Device measurement (adb logcat -s flutter).
+      debugPrint(
+        'flick-metric switch $from to ${next.quality} (${failed ? 'failed' : 'slow'})',
+      );
+      // Set first: the first frame can arrive before open() returns.
+      _toastOnStart = (
+        message: next.quality == 'Unknown' || next.quality == from
+            ? 'Switched to another stream'
+            : 'Switched to ${next.quality}',
+        undo: null,
+      );
+      _failedWhileSwitching = false;
+      await _open(_pos, play: resume);
+      unawaited(starter.retirePrevious());
+    } catch (e) {
+      debugPrint('stream switch: $e');
+      if (_failedWhileSwitching) _showFailure();
+    } finally {
+      _switching = false;
+      if (mounted && tryAnyQuality) {
+        _switchStream(failed: true);
+      } else if (mounted && _failedWhileSwitching && _error == null) {
+        // A failure that came in while the new file was opening: look again now.
+        _checkStopped();
+      }
+    }
+  }
+
+  void _loadSegments() {
+    final p = widget.playback;
+    if (widget.live || p == null || !settings.skipSegments) return;
+    final video = p.meta?.videos.where((v) => v.id == p.videoId).firstOrNull;
+    final ref = imdbRef(p.type, p.videoId, video?.imdb);
+    if (ref == null) return;
+    skipClient.segments(ref).then((segments) {
+      if (!mounted || segments == null) return;
+      _segments = segments;
+      _skips = SkipTracker(segments);
+      _upNext();
+    });
+  }
+
+  void _checkSkip(Duration p) {
+    final skips = _skips;
+    if (skips == null || _opening || !mounted) return;
+    final kind = skips.position(p);
+    if (kind == null) return;
+    final end = skips.end(kind), start = skips.start(kind);
+    final duration = _player.state.duration;
+    if (duration > Duration.zero && end >= duration) return;
+    skips.moved(end);
+    _seekTo(end);
+    _showToast(
+      kind == SkipKind.intro ? 'Skipped intro' : 'Skipped recap',
+      undo: () {
+        skips.moved(start);
+        _seekTo(start);
+      },
+    );
+  }
+
+  void _showToast(String message, {VoidCallback? undo}) {
+    _toastTimer?.cancel();
+    _toast.value = (message: message, undo: undo);
+    // Screen-reader users need longer to reach Undo.
+    final accessible = mounted && MediaQuery.accessibleNavigationOf(context);
+    _toastTimer = Timer(
+      Duration(seconds: accessible ? 12 : 5),
+      () => _toast.value = null,
+    );
+  }
+
+  void _undoToast() {
+    final undo = _toast.value?.undo;
+    _toastTimer?.cancel();
+    _toast.value = null;
+    undo?.call();
+  }
+
+  Widget _toastLayer() => ValueListenableBuilder(
+    valueListenable: _toast,
+    builder: (context, toast, _) => AnimatedSwitcher(
+      // PlayerToast animates its own entry; this is the exit, faster than it came in.
+      duration: Duration.zero,
+      reverseDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : FlickTokens.stateDuration,
+      switchOutCurve: FlickTokens.curveOut,
+      child: toast == null
+          ? const SizedBox.shrink()
+          : PlayerToast(
+              key: ValueKey(toast.message),
+              message: toast.message,
+              actionLabel: toast.undo == null ? null : 'Undo',
+              onAction: toast.undo == null ? null : _undoToast,
+            ),
+    ),
+  );
+
   BufferView get _bufferView {
-    final since = _since, status = _status, statusAt = _statusAt;
+    final since = _since;
     final now = DateTime.now();
     final BufferView view = since == null
-        ? (
-            phase: BufferPhase.hidden,
-            progress: null,
-            stats: null,
-            offerSwitch: false,
-          )
+        ? (phase: BufferPhase.hidden, progress: null)
         : bufferView(
             started: !_opening,
-            buffering: _player.state.buffering,
+            buffering: _player.state.buffering || _stuck.stuck,
             waited: now.difference(since),
             percent: _player.state.bufferingPercentage,
             lastProgress: _lastProgress,
             online: _online,
-            repeatedStalls: _pauseWait.repeated,
-            torrent: status == null || statusAt == null
-                ? null
-                : (
-                    peers: status.peers,
-                    rate: status.rate,
-                    age: now.difference(statusAt),
-                  ),
           );
     _lastProgress = view.progress;
     return view;
   }
 
+  /// media_kit runs mpv with keep-open, so a stream that ends early pauses at eof-reached and never goes idle. A failed
+  /// load goes idle. A transient end of file during a seek has cleared by the time this is asked.
+  Future<bool> _mpvStopped() async {
+    final mpv = _player.platform as NativePlayer;
+    return await mpv.getProperty('idle-active') == 'yes' ||
+        await mpv.getProperty('eof-reached') == 'yes';
+  }
+
   Future<void> _checkStopped() async {
     try {
-      final idle = await (_player.platform as NativePlayer).getProperty(
-        'idle-active',
-      );
-      if (mounted && idle == 'yes' && _stoppedEarly) _fatalError();
+      if (await _mpvStopped() && mounted && _stoppedEarly) _fatalError();
     } catch (e) {
       debugPrint('player stop check: $e');
     }
@@ -1203,9 +1546,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       final entries = await addons.subtitles(
         p.type,
         p.videoId,
-        hash: widget.hash,
-        size: widget.size,
-        filename: widget.filename,
+        hash: _hash,
+        size: _size,
+        filename: _filename,
       );
       if (!mounted) return;
       setState(() {
@@ -1241,7 +1584,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     final seen = <String>{};
     for (final s in [
       ?_offlineSubtitle?.subtitle,
-      ...widget.subtitles,
+      ..._streamSubtitles,
       ..._catalogue,
     ]) {
       if (!seen.add(s.url)) continue;
@@ -1368,7 +1711,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       deviceLanguage: locale,
       audioLanguage: _player.state.track.audio.language,
       selectedId: _player.state.track.subtitle.id,
-      streamUrls: widget.subtitles.map((s) => s.url).toSet(),
+      streamUrls: _streamSubtitles.map((s) => s.url).toSet(),
       savedUrl: _offlineSubtitle?.subtitle.url,
     );
     if (caption != null) {
@@ -1614,10 +1957,22 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (!mounted) return;
         _source = source;
       }
-      if (widget.resolveSource != null) {
-        final source = await widget.resolveSource!();
+      if (widget.starter case final starter?) {
+        starter.reset();
+        _switches = 0;
+        _noMoreStreams = _noSlowerStream = false;
+        final next = await starter.start(duration: _duration);
         if (!mounted) return;
-        _source = source;
+        if (next == null) {
+          if (starter.declined) {
+            Navigator.pop(context);
+          } else {
+            _showFailure();
+          }
+          return;
+        }
+        await _adopt(next);
+        if (!mounted) return;
       }
       setState(() {
         _error = null;
@@ -1627,6 +1982,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _added.clear();
       _lastPlaybackError = null;
       await _open(widget.live ? Duration.zero : retryPosition);
+      unawaited(widget.starter?.retirePrevious());
     } catch (e) {
       if (widget.live) {
         _fatalError();
@@ -1640,10 +1996,15 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _init() async {
     final uri = Uri.tryParse(_source.url);
-    if (uri?.scheme == 'http' || uri?.scheme == 'https') {
+    if (widget.starter != null ||
+        uri?.scheme == 'http' ||
+        uri?.scheme == 'https') {
       _downloadPriority = true;
       try {
-        await _downloadManager.beginPlayback(_downloadOwner, torrentId: widget.torrent?.id);
+        await _downloadManager.beginPlayback(
+          _downloadOwner,
+          torrentId: _torrent?.id,
+        );
       } catch (e) {
         debugPrint('playback priority: $e');
       }
@@ -1666,7 +2027,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       ('cache-pause-wait', '${_pauseWait.seconds}'),
       // The torrent server holds a request open until its piece downloads, so outwait
       // media_kit's 5 s network-timeout, and reconnect at the current offset if it drops an idle one.
-      ('network-timeout', widget.torrent != null ? '120' : '30'),
+      ('network-timeout', _torrent != null ? '120' : '30'),
       (
         'stream-lavf-o',
         'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5',
@@ -1676,13 +2037,49 @@ class _PlayerScreenState extends State<PlayerScreen>
       await mpv.setProperty(k, v);
     }
     if (!mounted) return;
+    if (widget.starter case final starter?) {
+      _starting = true;
+      _beginEpisode(opening: true);
+      final StartedStream? next;
+      try {
+        next = await starter.start();
+      } finally {
+        _starting = false;
+      }
+      if (!mounted) return;
+      if (next == null) {
+        if (starter.declined) {
+          Navigator.pop(context);
+        } else {
+          _showFailure();
+        }
+        return;
+      }
+      await _adopt(next);
+      if (!mounted) return;
+    }
+    final past = startPastIntro(_segments, _pos);
+    if (past != _pos) {
+      final intro = _segments!.intro!;
+      _toastOnStart = (
+        message: 'Skipped intro',
+        undo: () {
+          _skips
+            ?..keep(SkipKind.intro)
+            ..moved(intro.start);
+          _seekTo(intro.start);
+        },
+      );
+      _pos = past;
+    }
     await _open(_pos);
   }
 
-  Future<void> _open(Duration start) async {
+  Future<void> _open(Duration start, {bool play = true}) async {
     _earlyEnd.cancel();
     _completed = _endedEarly = false;
     _pauseWait.reset();
+    _stuck.reset();
     _syncPauseWait();
     _cancelSeek();
     _trackGeneration++;
@@ -1702,22 +2099,30 @@ class _PlayerScreenState extends State<PlayerScreen>
           'Could not reset subtitle timing. Select the subtitle again to retry.';
     }
     if (!mounted) return;
-    await _player.open(
-      Media(
-        _source.url,
-        start: widget.live ? null : start,
-        httpHeaders: _source.headers,
-      ),
-    );
+    _openedPaused = !play;
+    _loadingFile = true;
+    try {
+      await _player.open(
+        Media(
+          _source.url,
+          start: widget.live ? null : start,
+          httpHeaders: _source.headers,
+        ),
+        play: play,
+      );
+    } finally {
+      _loadingFile = false;
+    }
   }
 
   void _onBuffering(bool buffering) {
-    _pauseWait.buffering(buffering, DateTime.now());
+    final escalated = _pauseWait.buffering(buffering, DateTime.now());
     _syncPauseWait();
     if (_started && !_opening) {
       if (buffering && _since == null) _beginEpisode(opening: false);
       if (!buffering && _since != null) _endEpisode();
     }
+    if (escalated) _considerSwitch();
   }
 
   void _syncPauseWait() {
@@ -1735,13 +2140,17 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   void dispose() {
-    widget.cancelResolution?.call();
     _earlyEnd.cancel();
     if (_downloadPriority) {
-      _downloadManager.endPlayback(_downloadOwner).catchError((Object e) => debugPrint('playback priority: $e'));
+      _downloadManager
+          .endPlayback(_downloadOwner)
+          .catchError((Object e) => debugPrint('playback priority: $e'));
     }
     _saveProgress();
+    _saveSpeed();
     _checkpoint?.cancel();
+    _toastTimer?.cancel();
+    _toast.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _pip.removeListener(_pipChanged);
     _pip.dispose();
@@ -1776,6 +2185,20 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) _saveProgress();
+  }
+
+  /// This session's best torrent rate teaches the picker what the connection can do.
+  void _saveSpeed() {
+    final sample = _peakRate;
+    if (sample <= 0) return;
+    networkMetered()
+        .then(
+          (metered) => settings.saveSpeed(
+            blendSpeed(settings.savedSpeed(metered: metered), sample),
+            metered: metered,
+          ),
+        )
+        .catchError((Object e) => debugPrint('playback speed: $e'));
   }
 
   void _saveProgress() {
@@ -1882,6 +2305,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _earlyEnd.cancel();
     _completed = _endedEarly = false;
     _pauseWait.seek(DateTime.now());
+    _seekedAt = DateTime.now();
     _syncPauseWait();
     if (widget.live) {
       final range = _liveRange.value;
@@ -1907,6 +2331,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         ? Stack(
             children: [
               MaterialVideoControls(state),
+              Positioned.fill(child: _toastLayer()),
               Positioned.fill(child: _controlFeedback()),
             ],
           )
@@ -1981,6 +2406,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           ),
         ),
       ),
+      Positioned.fill(child: _toastLayer()),
       Positioned.fill(child: _controlFeedback()),
     ],
   );
@@ -2205,15 +2631,18 @@ class _PlayerScreenState extends State<PlayerScreen>
                 excluding: _panel,
                 child: ExcludeSemantics(
                   excluding: _panel,
-                  child: TickerMode(enabled: !_panel, child: BufferingPanel(
-                    liveSport: _loadingSport,
-                    view: _bufferView,
-                    waiting: _since != null,
-                    title: _displayTitle,
-                    logo: widget.playback?.logo,
-                    poster: widget.playback?.poster,
-                    onSwitch: () => Navigator.pop(context),
-                  )),
+                  child: TickerMode(
+                    enabled: !_panel,
+                    child: BufferingPanel(
+                      liveSport: _loadingSport,
+                      view: _bufferView,
+                      waiting: _since != null,
+                      title: _displayTitle,
+                      logo: widget.playback?.logo,
+                      poster: widget.playback?.poster,
+                      initiallyShown: widget.panelShown,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -2299,13 +2728,15 @@ class _PlayerScreenState extends State<PlayerScreen>
                               : const SizedBox.shrink(),
                           feedback: _error != null
                               ? _playbackFailure()
-                              : TickerMode(enabled: !_panel, child: BufferingPanel(
-                                  liveSport: _loadingSport,
-                                  view: _bufferView,
-                                  waiting: _since != null,
-                                  title: _displayTitle,
-                                  onSwitch: () => _showQueue(context),
-                                )),
+                              : TickerMode(
+                                  enabled: !_panel,
+                                  child: BufferingPanel(
+                                    liveSport: _loadingSport,
+                                    view: _bufferView,
+                                    waiting: _since != null,
+                                    title: _displayTitle,
+                                  ),
+                                ),
                         )
                       : surface,
                 ),
@@ -2364,7 +2795,11 @@ class _PlayerScreenState extends State<PlayerScreen>
           children: [
             Icon(Icons.report_outlined, color: context.flick.danger),
             if (widget.live && _retrying)
-              LiveLoading(sport: _loadingSport!, label: 'Opening live stream…', compact: true),
+              LiveLoading(
+                sport: _loadingSport!,
+                label: 'Opening live stream…',
+                compact: true,
+              ),
             const SizedBox(height: 12),
             const Text("Couldn't play this video"),
             const SizedBox(height: 8),
@@ -2388,7 +2823,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                   onPressed: widget.live && _hasQueue
                       ? () => _showQueue(context)
                       : () => Navigator.pop(context),
-                  child: const Text('Choose another source'),
+                  child: Text(
+                    widget.live && _hasQueue ? 'Choose another source' : 'Back',
+                  ),
                 ),
               ],
             ),
@@ -2411,7 +2848,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
         Positioned.fill(
           child: ListenableBuilder(
-            listenable: Listenable.merge([_tvRefresh, _controlNotice]),
+            listenable: Listenable.merge([_tvRefresh, _controlNotice, _toast]),
             builder: (context, _) {
               final next = _next;
               final view = next == null
@@ -2423,6 +2860,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 onChooseSource: widget.live && _hasQueue
                     ? () => _showQueue(context)
                     : null,
+                onUndo: _toast.value?.undo == null ? null : _undoToast,
                 onSpeed: widget.live ? null : () => _showSpeed(context),
                 live: widget.live,
                 liveRange: _liveRange.value,
@@ -2442,6 +2880,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 waiting: _since != null,
                 logo: widget.playback?.logo,
                 poster: widget.playback?.poster,
+                panelShown: widget.panelShown,
                 error: _error,
                 retrying: _retrying,
                 subtitlesOn: _activeSubtitle != 'Off',
@@ -2478,6 +2917,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             },
           ),
         ),
+        Positioned.fill(child: _toastLayer()),
         Positioned.fill(child: _controlFeedback()),
       ],
     ),

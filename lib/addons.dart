@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'history.dart';
+import 'skip.dart' show ImdbRef;
 import 'trailers.dart';
 import 'moviepire.dart';
 export 'trailers.dart' show Trailer, parseTrailers;
@@ -16,7 +17,7 @@ export 'moviepire.dart' show MoviepireException;
 typedef MetaPreview = ({String id, String type, String name, String? poster, String? releaseInfo, ContentScope? scope});
 Object previewKey(MetaPreview p) => videoScope(p.id, p.scope) == null ? p.id : (p.type, p.id, p.scope);
 
-typedef Video = ({String id, String title, int? season, int? episode, DateTime? released, String? thumbnail});
+typedef Video = ({String id, String title, int? season, int? episode, DateTime? released, String? thumbnail, ImdbRef? imdb});
 typedef Meta = ({
   ContentScope? scope,
   String id,
@@ -341,6 +342,9 @@ class Addons extends ChangeNotifier {
               episode: _int(v['episode']),
               released: DateTime.tryParse(_str(v['released']) ?? ''),
               thumbnail: _str(v['thumbnail']),
+              // Kitsu titles carry their IMDb episode, which skip timestamps are keyed by.
+              imdb: v['imdb_id'] is String
+                  ? (id: v['imdb_id'] as String, season: _int(v['imdbSeason']), episode: _int(v['imdbEpisode'])) : null,
             ),
       ],
     );
@@ -348,6 +352,10 @@ class Addons extends ChangeNotifier {
 
   List<Addon> streamSources(String type, String videoId) =>
       active.where((a) => a.serves('stream', type, videoId)).toList();
+
+  /// Sources Flick may ask with nobody watching: a Moviepire lookup can open a verification page, so it stays explicit.
+  List<Addon> autoSources(String type, String videoId) =>
+      streamSources(type, videoId).where((a) => !a.isMoviepire).toList();
 
   /// Streams Flick can open; `ytId`-only (and other unplayable) entries are dropped.
   Future<List<AddonStream>> streams(Addon a, String type, String videoId) async {

@@ -8,11 +8,11 @@ import 'queue.dart';
 import 'screens/movie_queue.dart';
 import 'screens/player.dart';
 import 'screens/title.dart';
-import 'screens/torrent.dart';
 import 'state.dart';
+import 'stream_start.dart';
 import 'upnext.dart';
 
-/// What the player needs to name a title and find its subtitles; [meta] (series only) finds the next episode.
+/// What the player needs to name a title and find its subtitles; [meta], when known, finds the next episode and runtime.
 typedef Playback = ({
   ContentScope? scope,
   String title,
@@ -77,6 +77,12 @@ final class NextStream extends AddonNext {
   final Addon addon;
 }
 
+/// The next episode with no release to continue: the best stream is chosen again.
+final class BestStream extends AddonNext {
+  BestStream(this.playback);
+  final Playback playback;
+}
+
 /// No stream to continue with: the user picks one on the next episode's Streams screen.
 final class PickStream extends AddonNext {
   PickStream(this.meta, this.video);
@@ -84,46 +90,31 @@ final class PickStream extends AddonNext {
   final Video video;
 }
 
-/// Plays [s]: url → player, infoHash → torrent start (fileIdx, else a guessed file),
-/// externalUrl → the service's app or site. [addon] (the source of [s]) lets Up Next find the next episode's
-/// stream in the same binge group. Returns when the user is back on a stream list.
-Future<void> play(BuildContext context, AddonStream s, Playback p, {Addon? addon, Duration? start, QueuedMovie? queued}) async {
+/// Plays [s], or the best stream for [p] when it is null: externalUrl goes to the service's app or site, anything else
+/// to the player, which starts it and moves to another stream if it fails or is too slow. [addon] (the source of [s])
+/// lets Up Next find the next episode's stream in the same binge group. Returns when the user is back on a stream list.
+Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addon, Duration? start, QueuedMovie? queued, bool fade = false}) async {
   queued ??= movieQueue.items.where((m) => m.sameMovie(p.videoId, addon?.base, scope: p.scope) && p.type == 'movie').firstOrNull;
   for (var moved = false;; moved = true) {
-    final external = s.externalUrl, url = s.url;
+    final external = s?.externalUrl;
     if (external != null) {
       await openExternal(external);
       return;
     }
+    if (s != null && s.url == null && s.infoHash == null) throw ArgumentError('Stream has no playable source');
     final title = p.subtitle == null ? p.title : '${p.title} · ${p.subtitle}';
-    final next = _nextUp(s, p, addon);
+    final starter = StreamStarter(p, first: s, addon: addon);
     final pending = queued;
     void started() {
       if (pending != null) movieQueue.remove(pending);
     }
-    final Widget screen;
-    if (url != null) {
-      final sourceAddon = addon;
-      final sourcePlayback = p;
-      final resolutionOwner = Object();
-      screen = PlayerScreen(
-          title: title, source: url, headers: s.headers, subtitles: s.subtitles,
-          resolveSource: sourceAddon?.isMoviepire == true ? () async {
-            if (!addons.isEnabled(sourceAddon!)) throw StateError('Moviepire is disabled. Choose another source.');
-            final source = await addons.moviepire.resolve(sourcePlayback.type, sourcePlayback.videoId, owner: resolutionOwner);
-            if (source == null) throw StateError('No Moviepire source found. Choose another source.');
-            return source;
-          } : null,
-          cancelResolution: sourceAddon?.isMoviepire == true ? () { addons.moviepire.cancel(resolutionOwner); } : null,
-          playback: p, start: start, onStarted: started, filename: s.filename, size: s.videoSize, hash: s.videoHash, next: next);
-    } else if (s.infoHash != null) {
-      screen = TorrentScreen(magnetFor(s), fileIdx: s.fileIdx,
-          season: p.season, episode: p.episode, title: title,
-          playback: p, start: start, onStarted: started, subtitles: s.subtitles, hash: s.videoHash, next: next);
-    } else {
-      throw ArgumentError('Stream has no playable source');
-    }
-    final result = await Navigator.push<Object?>(context, EpisodeRoute(builder: (_) => screen, next: moved));
+    final next = _nextUp(starter, p);
+    final video = p, from = start;
+    final handOff = fade && !moved;
+    final result = await Navigator.push<Object?>(context, EpisodeRoute(next: moved || fade, crossfade: handOff, builder: (_) => PlayerScreen(
+        title: title, starter: starter, playback: video, start: from, onStarted: started, next: next, panelShown: handOff)));
+    // Before the next episode's add (same season pack), or this release would remove the torrent under it.
+    await starter.close();
     if (!context.mounted) return;
     switch (result) {
       case MovieNext r:
@@ -131,6 +122,10 @@ Future<void> play(BuildContext context, AddonStream s, Playback p, {Addon? addon
         (s, p, addon, queued, start) = (choice.stream, moviePlayback(choice.item), choice.addon, choice.item, choice.item.start);
       case NextStream r:
         (s, p, addon) = (r.stream, r.playback, r.addon);
+        start = null;
+        queued = null;
+      case BestStream r:
+        (s, p, addon) = (null, r.playback, null);
         start = null;
         queued = null;
       case PickStream r:
@@ -142,21 +137,21 @@ Future<void> play(BuildContext context, AddonStream s, Playback p, {Addon? addon
   }
 }
 
-/// Up Next for an addon episode: null for movies and the last episode. Resolving never throws; anything short
-/// of a binge-group match sends the user to pick a stream.
-Future<NextUp?>? _nextUp(AddonStream s, Playback p, Addon? addon) {
-  final meta = p.meta, group = s.bingeGroup;
+/// Up Next for an addon episode: null for movies and the last episode. It follows whichever stream is playing by then.
+Future<NextUp?>? _nextUp(StreamStarter starter, Playback p) {
+  final meta = p.meta;
   final video = meta == null ? null : nextVideo(meta.videos, p.videoId);
   if (meta == null || video == null) return null;
   final NextUp up = (
     episode: (label: episodeLabel(video.season, video.episode), title: video.title, thumbnail: video.thumbnail),
-    resolve: () => resolveNext(addon, meta, video, group),
+    resolve: () => resolveNext(starter.current?.addon ?? starter.addon, meta, video,
+        (starter.current?.stream ?? starter.first)?.bingeGroup),
   );
   return Future.value(up);
 }
 
-/// The stremio-core rule: the same addon's stream in the same binge group plays on; no addon, no group, no match
-/// or a failed fetch means the user picks a stream. Never throws.
+/// The stremio-core rule: the same addon's stream in the same binge group plays on. Without a match the best stream is
+/// chosen again; with no stream source at all the user lands on the stream list. Never throws.
 Future<AddonNext> resolveNext(Addon? addon, Meta meta, Video video, String? group) async {
   if (addon != null && group != null) {
     try {
@@ -164,5 +159,6 @@ Future<AddonNext> resolveNext(Addon? addon, Meta meta, Video video, String? grou
       if (match != null) return NextStream(match, episodePlayback(meta, video), addon);
     } catch (_) {}
   }
+  if (addons.autoSources(meta.type, video.id).isNotEmpty) return BestStream(episodePlayback(meta, video));
   return PickStream(meta, video);
 }

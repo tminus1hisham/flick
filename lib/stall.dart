@@ -52,6 +52,12 @@ class PauseWait {
   /// True once 3 genuine stalls have fallen inside 2 minutes; stays true.
   bool get repeated => _repeated;
 
+  /// 2 genuine stalls have fallen inside 60 s since the last open.
+  bool get stallsEscalated => _escalated;
+
+  /// The current buffering comes from a seek.
+  bool get seeking => _seek && _since != null;
+
   /// Records a position report; a jump of more than 5 s is a seek.
   void position(Duration p, DateTime t) {
     final last = _position;
@@ -87,7 +93,9 @@ class EarlyEndCheck {
   bool get pending => _position != null;
 
   void position(Duration value) {
-    if (value > Duration.zero && _position != null && value != _position) cancel();
+    // The last frame can report just after end of file (63 ms, measured); only real movement means playback recovered.
+    final at = _position;
+    if (value > Duration.zero && at != null && (value - at).abs() > const Duration(milliseconds: 500)) cancel();
   }
 
   void cancel() {
@@ -112,13 +120,51 @@ class EarlyEndCheck {
   }
 }
 
+/// mpv can sit on a seek or a dead stream without ever reporting buffering (seen on an emulator: a seek on a throttled
+/// torrent showed Pause at a frozen position, with no panel). Playing with a position that doesn't move is a stall.
+class StuckWatch {
+  StuckWatch({this.limit = const Duration(seconds: 5)});
+  final Duration limit;
+  Duration? _position;
+  DateTime? _since;
+  bool stuck = false;
+
+  void reset() {
+    _position = _since = null;
+    stuck = false;
+  }
+
+  /// A periodic check. True when playback has just been found stuck.
+  bool tick(Duration position, {required bool playing, required DateTime now}) {
+    if (!playing) {
+      reset();
+      return false;
+    }
+    if (position != _position || _since == null) {
+      _position = position;
+      _since = now;
+      stuck = false;
+      return false;
+    }
+    if (stuck || now.difference(_since!) < limit) return false;
+    return stuck = true;
+  }
+
+  /// A position report. True when it ended a stuck spell.
+  bool position(Duration position) {
+    if (!stuck || position == _position) return false;
+    stuck = false;
+    _position = position;
+    _since = null;
+    return true;
+  }
+}
+
 enum BufferPhase { hidden, starting, stalled, offline }
 
 typedef BufferView = ({
   BufferPhase phase,
   double? progress, // 0..1 toward resuming in this episode; null = unknown
-  ({int peers, int? rate})? stats, // torrent only; null = hide the line; rate null = not fresh
-  bool offerSwitch, // show "Try another source"
 });
 
 /// What the addon player's buffering panel shows (design/buffering.md, Contract).
@@ -129,8 +175,6 @@ BufferView bufferView({
   required double percent,
   required double? lastProgress,
   required bool online,
-  required bool repeatedStalls,
-  ({int peers, int rate, Duration age})? torrent,
 }) {
   final visible = !started || (buffering && waited >= const Duration(milliseconds: 600));
   final phase = !visible
@@ -144,9 +188,48 @@ BufferView bufferView({
   return (
     phase: phase,
     progress: offline ? lastProgress : percent > 0 ? (percent / 100).clamp(0.0, 1.0) : null,
-    stats: torrent == null || offline
-        ? null
-        : (peers: torrent.peers, rate: torrent.age > const Duration(seconds: 2) ? null : torrent.rate),
-    offerSwitch: visible && (waited >= const Duration(seconds: 15) || repeatedStalls),
   );
+}
+
+/// Tuning values; adjust after device measurements. Recorded cold starts take 21 to 83 s and uncached seeks up to 20 s,
+/// so those wait longer than a plain stall; each switch while opening restarts the wait for a first frame.
+const maxSwitches = 3,
+    stallLimit = Duration(seconds: 15),
+    seekLimit = Duration(seconds: 30),
+    openLimit = Duration(seconds: 60),
+    giveUpLimit = Duration(seconds: 90);
+
+/// Nothing left to switch to and the stream still isn't moving: time to say so rather than show Buffering forever.
+bool stallGaveUp({required bool online, required bool busy, required bool paused, required bool exhausted,
+        required Duration? waited}) =>
+    online && !busy && !paused && exhausted && waited != null && waited >= giveUpLimit;
+
+enum FailureStep { note, ignore, show, trySwitch }
+
+/// What a stream failing means for the player. Without a starter (Live, offline, a pasted magnet) it always shows:
+/// nothing else would tell the viewer. During a switch it is noted; during a start or Retry that attempt reports its
+/// own outcome, and this is the old stream's late error.
+FailureStep onStreamFailure({required bool hasStarter, required bool switching, required bool starting,
+    required bool retrying, required bool noMoreStreams, required int switches}) {
+  if (!hasStarter) return FailureStep.show;
+  if (switching) return FailureStep.note;
+  if (starting || retrying) return FailureStep.ignore;
+  return noMoreStreams || switches >= maxSwitches ? FailureStep.show : FailureStep.trySwitch;
+}
+
+/// Whether a slow stream should give way to the next one (design/autostream.md). Never offline, when no stream would
+/// do better, and never while the viewer has paused.
+bool switchDue({
+  required bool online,
+  required bool busy,
+  required bool paused,
+  required int switches,
+  required bool repeatedStalls,
+  required bool opening,
+  required bool seeking,
+  required Duration? waited,
+}) {
+  if (!online || busy || paused || switches >= maxSwitches) return false;
+  if (repeatedStalls) return true;
+  return waited != null && waited >= (opening ? openLimit : seeking ? seekLimit : stallLimit);
 }

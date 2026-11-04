@@ -6,20 +6,21 @@ import 'package:flick/stall.dart';
 import '../kit/focus.dart';
 import '../kit/live_loading.dart';
 import 'package:flick/theme.dart';
-import 'package:flick/torrent.dart';
 
-/// Playback status with a pass-through surface and an optional source action.
+/// Playback status on a pass-through surface: the player changes stream by itself, so there is nothing to press.
 class BufferingPanel extends StatefulWidget {
-  const BufferingPanel({required this.view, required this.onSwitch,
-    required this.title, this.logo, this.poster, this.waiting = false, this.liveSport, super.key});
+  const BufferingPanel({required this.view,
+    required this.title, this.logo, this.poster, this.waiting = false, this.liveSport, this.initiallyShown = false, super.key});
 
   final BufferView view;
-  final VoidCallback onSwitch;
   final String title;
   final String? logo, poster;
   /// A new buffering episode can still be inside its 600 ms suppression window.
   final bool waiting;
   final int? liveSport;
+
+  /// Takes over from an identical panel on the page below, so it must not fade in again.
+  final bool initiallyShown;
 
   @override
   State<BufferingPanel> createState() => _BufferingPanelState();
@@ -30,6 +31,7 @@ class _BufferingPanelState extends State<BufferingPanel> {
   bool _shown = false;
   Timer? _dismiss;
   bool _completing = false;
+  bool _handedOver = false;
 
   @override
   void didChangeDependencies() {
@@ -56,10 +58,7 @@ class _BufferingPanelState extends State<BufferingPanel> {
       }
       if (_completing) return;
       _completing = true;
-      _lastVisible = (
-        phase: _lastVisible!.phase, progress: 1,
-        stats: _lastVisible!.stats, offerSwitch: false,
-      );
+      _lastVisible = (phase: _lastVisible!.phase, progress: 1);
       _dismiss = Timer(FlickTokens.artworkFadeDuration, () {
         if (!mounted) return;
         setState(() => _shown = false);
@@ -82,7 +81,9 @@ class _BufferingPanelState extends State<BufferingPanel> {
       _shown = true;
       return;
     }
-    _shown = false;
+    // Only the first appearance takes over from another panel; later stalls fade in as usual.
+    _shown = widget.initiallyShown && !_handedOver;
+    _handedOver = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.view.phase != BufferPhase.hidden) {
         setState(() => _shown = true);
@@ -102,11 +103,9 @@ class _BufferingPanelState extends State<BufferingPanel> {
     if (view == null) return const SizedBox.shrink();
 
     final visible = widget.view.phase != BufferPhase.hidden;
-    final offered = visible && widget.view.offerSwitch;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final enter = reducedMotion ? Duration.zero : FlickTokens.artworkFadeDuration;
     final exit = reducedMotion ? Duration.zero : FlickTokens.stateDuration;
-    final stats = view.phase == BufferPhase.offline ? null : view.stats;
     final content = Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: FlickTokens.grid * 6, vertical: FlickTokens.grid * 4),
@@ -125,71 +124,15 @@ class _BufferingPanelState extends State<BufferingPanel> {
               logo: widget.logo,
               poster: widget.poster,
               progress: view.progress,
-            ),
-          ),
-          IgnorePointer(
-            child: _FadeContent(
-              enter: enter,
-              exit: exit,
-              child: stats == null
-                  ? const SizedBox.shrink(key: ValueKey('no-stats'))
-                  : Padding(
-                      key: const ValueKey('stats'),
-                      padding: const EdgeInsets.only(top: FlickTokens.railGap),
-                      child: _BufferStats(stats),
-                    ),
-            ),
-          ),
-          IgnorePointer(
-            ignoring: !offered,
-            child: ExcludeSemantics(
-              excluding: !offered,
-              child: ExcludeFocus(
-                excluding: !offered,
-                child: _FadeContent(
-                  enter: enter,
-                  exit: exit,
-                  child: view.offerSwitch
-                      ? Padding(
-                          key: const ValueKey('action'),
-                          padding: const EdgeInsets.only(
-                            top: FlickTokens.grid * 4,
-                          ),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minWidth: double.infinity,
-                              minHeight: FlickTokens.minTouchTarget,
-                            ),
-                            child: context.tv
-                                ? FocusFrame.button(
-                                    semanticLabel: 'Try another source', onActivate: widget.onSwitch,
-                                    child: const Padding(padding: EdgeInsets.all(12),
-                                      child: Text('Try another source', style: FlickTv.body)),
-                                  )
-                                : Material(
-                              type: MaterialType.transparency,
-                              child: OutlinedButton(
-                                onPressed: widget.onSwitch,
-                                child: Text(
-                                  'Try another source',
-                                  style: FlickText.metadata.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                      : const SizedBox.shrink(key: ValueKey('no-action')),
-                ),
-              ),
+              // Offline nothing is happening, and the panel says so.
+              indeterminate: view.phase != BufferPhase.offline,
             ),
           ),
         ],
       ),
     );
     final panel = SizedBox(
-      width: FlickTokens.grid * 80,
+      width: FlickTokens.grid * (context.tv ? 110 : 80),
       child: ExcludeSemantics(
         excluding: !visible,
         child: AnimatedOpacity(
@@ -220,8 +163,9 @@ class _BufferingPanelState extends State<BufferingPanel> {
       ),
     );
 
-    // Above centre: a new row grows the card mostly downward (AnimatedSize) and it always fits.
-    return Align(alignment: const Alignment(0, -0.3), child: panel);
+    // A landscape phone keeps the top of the screen for the player's short messages.
+    final short = MediaQuery.sizeOf(context).height < FlickTokens.grid * 120;
+    return Align(alignment: short ? const Alignment(0, 0.5) : Alignment.center, child: panel);
   }
 }
 
@@ -285,16 +229,20 @@ class _PhaseText extends StatelessWidget {
           liveRegion: true,
           label: title,
           excludeSemantics: true,
-          child: _FadeContent(
-            enter: enter,
-            exit: exit,
-            child: Text(
-              title,
-              key: ValueKey(phase),
-              textAlign: TextAlign.start,
-              style: FlickText.cardTitle.copyWith(color: FlickTokens.textPrimary),
-            ),
-          ),
+          child: Row(children: [
+            const SlashMarker(),
+            const SizedBox(width: FlickTokens.grid * 2),
+            Expanded(child: _FadeContent(
+              enter: enter,
+              exit: exit,
+              child: Text(
+                title,
+                key: ValueKey(phase),
+                textAlign: TextAlign.start,
+                style: (context.tv ? FlickTv.railHeading : FlickText.cardTitle).copyWith(color: FlickTokens.textPrimary),
+              ),
+            )),
+          ]),
         ),
         _FadeContent(
           enter: enter,
@@ -316,46 +264,92 @@ class _PhaseText extends StatelessWidget {
   }
 }
 
-/// The same artwork in two layers: a translucent base and a clipped clear reveal.
-class ArtworkProgress extends StatelessWidget {
+/// The same artwork in two layers: a quiet base and a clipped clear reveal. Until there is real progress to show, a
+/// band of the clear layer sweeps across, so a long wait never looks like a hang.
+class ArtworkProgress extends StatefulWidget {
   const ArtworkProgress({required this.title, required this.progress,
-    this.logo, this.poster, super.key});
+    this.logo, this.poster, this.indeterminate = false, super.key});
 
   final String title;
   final String? logo, poster;
   final double? progress;
+  final bool indeterminate;
 
-  Widget _layers(Widget artwork, double progress) => Stack(children: [
-    Opacity(opacity: 0.25, child: artwork),
-    Positioned.fill(child: ClipRect(clipper: _ArtworkReveal(progress), child: artwork)),
+  @override
+  State<ArtworkProgress> createState() => _ArtworkProgressState();
+}
+
+class _ArtworkProgressState extends State<ArtworkProgress> with SingleTickerProviderStateMixin {
+  late final _sweep = AnimationController(vsync: this, duration: FlickTokens.liveLoadingDuration);
+
+  bool get _unknown => widget.indeterminate && !((widget.progress ?? 0) > 0);
+
+  void _syncSweep() {
+    if (_unknown && !MediaQuery.disableAnimationsOf(context)) {
+      if (!_sweep.isAnimating) _sweep.repeat();
+    } else if (_sweep.isAnimating) {
+      _sweep.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncSweep();
+  }
+
+  @override
+  void didUpdateWidget(ArtworkProgress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncSweep();
+  }
+
+  @override
+  void dispose() {
+    _sweep.dispose();
+    super.dispose();
+  }
+
+  Widget _layers(Widget base, Widget clear, double progress, double? sweep) => Stack(children: [
+    base,
+    Positioned.fill(child: ClipRect(clipper: _ArtworkReveal(progress, sweep: sweep), child: clear)),
   ]);
 
-  Widget _artwork(double progress) {
-    final text = _layers(Text(title, textAlign: TextAlign.center,
+  Widget _artwork(double progress, double? sweep) {
+    Text title(Color color) => Text(widget.title, textAlign: TextAlign.start,
       maxLines: 2, overflow: TextOverflow.ellipsis,
-      style: FlickText.railHeading.copyWith(color: FlickTokens.accent)), progress);
+      style: (context.tv ? FlickTv.page : FlickText.railHeading).copyWith(color: color));
+    // The title is the only identity when artwork is missing, so its base stays readable.
+    final text = _layers(title(FlickTokens.textSecondary), title(FlickTokens.accent), progress, sweep);
     Widget image(String url, Widget fallback) => Image.network(url,
       fit: BoxFit.contain,
-      frameBuilder: (_, child, frame, _) => frame == null ? text : _layers(child, progress),
+      alignment: Alignment.centerLeft,
+      frameBuilder: (_, child, frame, _) => frame == null ? text : _layers(Opacity(opacity: 0.25, child: child), child, progress, sweep),
       errorBuilder: (_, _, _) => fallback);
-    final cover = poster == null || poster!.isEmpty ? text : image(poster!, text);
-    return logo == null || logo!.isEmpty ? cover : image(logo!, cover);
+    final poster = widget.poster, logo = widget.logo;
+    final cover = poster == null || poster.isEmpty ? text : image(poster, text);
+    return logo == null || logo.isEmpty ? cover : image(logo, cover);
   }
 
   @override
   Widget build(BuildContext context) {
-    final value = progress == null || !progress!.isFinite
-        ? 0.0 : progress!.clamp(0.0, 1.0).toDouble();
+    final still = MediaQuery.disableAnimationsOf(context);
+    final progress = widget.progress;
+    // Reduced motion has no sweep: show the artwork whole.
+    final value = _unknown && still ? 1.0
+        : progress == null || !progress.isFinite ? 0.0 : progress.clamp(0.0, 1.0).toDouble();
     return ExcludeSemantics(
       child: SizedBox(
         width: double.infinity,
         height: FlickTokens.grid * 18,
         child: TweenAnimationBuilder<double>(
           tween: Tween<double>(end: value),
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero : FlickTokens.artworkFadeDuration,
+          duration: still ? Duration.zero : FlickTokens.artworkFadeDuration,
           curve: FlickTokens.curveIn,
-          builder: (context, value, child) => Center(child: _artwork(value)),
+          builder: (context, value, child) => Align(alignment: Alignment.centerLeft,
+            child: _unknown && !still
+                ? AnimatedBuilder(animation: _sweep, builder: (_, _) => _artwork(0, _sweep.value))
+                : _artwork(value, null)),
         ),
       ),
     );
@@ -363,45 +357,22 @@ class ArtworkProgress extends StatelessWidget {
 }
 
 class _ArtworkReveal extends CustomClipper<Rect> {
-  const _ArtworkReveal(this.progress);
+  const _ArtworkReveal(this.progress, {this.sweep});
   final double progress;
 
-  @override
-  Rect getClip(Size size) => Rect.fromLTWH(0, 0, size.width * progress, size.height);
+  /// 0..1 through a sweep of the band; null for plain progress from the left.
+  final double? sweep;
+
+  static const _band = 0.3;
 
   @override
-  bool shouldReclip(_ArtworkReveal oldClipper) => progress != oldClipper.progress;
-}
-
-class _BufferStats extends StatelessWidget {
-  const _BufferStats(this.stats);
-
-  final ({int peers, int? rate}) stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final numberStyle = streamMonoStyle.copyWith(color: FlickTokens.textSecondary, fontSize: context.tv ? 14 : 12);
-    final rate = stats.rate;
-    final formattedRate = rate == null ? null : formatRate(rate);
-    final separator = formattedRate?.indexOf(' ') ?? -1;
-
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: '${stats.peers}', style: numberStyle),
-          TextSpan(text: stats.peers == 1 ? ' peer' : ' peers'),
-          if (formattedRate != null) ...[
-            const TextSpan(text: ' · '),
-            TextSpan(
-              text: separator < 0 ? formattedRate : formattedRate.substring(0, separator),
-              style: numberStyle,
-            ),
-            if (separator >= 0) TextSpan(text: formattedRate.substring(separator)),
-          ],
-        ],
-      ),
-      textAlign: TextAlign.start,
-      style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary),
-    );
+  Rect getClip(Size size) {
+    final at = sweep;
+    return at == null
+        ? Rect.fromLTWH(0, 0, size.width * progress, size.height)
+        : Rect.fromLTWH(size.width * ((1 + _band) * at - _band), 0, size.width * _band, size.height);
   }
+
+  @override
+  bool shouldReclip(_ArtworkReveal oldClipper) => progress != oldClipper.progress || sweep != oldClipper.sweep;
 }

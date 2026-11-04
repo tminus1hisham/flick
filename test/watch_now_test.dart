@@ -1,0 +1,218 @@
+import 'dart:async';
+
+import 'package:flick/addons.dart';
+import 'package:flick/history.dart';
+import 'package:flick/moviepire.dart' show moviepireId;
+import 'package:flick/playback.dart' show Playback;
+import 'package:flick/screens/buffering.dart';
+import 'package:flick/screens/title.dart';
+import 'package:flick/screens/watch_now.dart';
+import 'package:flick/state.dart';
+import 'package:flick/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Video _v(int season, int episode) => (id: 'tt1:$season:$episode', title: 'E$episode', season: season, episode: episode,
+    released: null, thumbnail: null, imdb: null);
+
+Meta _meta({String type = 'series', List<Video> videos = const [], String? logo}) => (id: 'tt1', type: type, name: 'Title',
+    poster: 'https://x.test/p.jpg', background: null, logo: logo, description: null, scope: null, releaseInfo: null,
+    runtime: '68 min', imdbRating: null, genres: const [], trailers: const <Trailer>[], videos: videos);
+
+const MetaPreview _preview = (id: 'tt1', type: 'movie', name: 'Title', poster: null, releaseInfo: null, scope: null);
+const MetaPreview _show = (id: 'tt1', type: 'series', name: 'Title', poster: null, releaseInfo: null, scope: null);
+final _addon = Addon({'id': 'org.test', 'name': 'Test', 'resources': const []}, 'https://example.invalid');
+
+class _Addons extends Addons {
+  _Addons(this.answer, {this.sources = true});
+  Object answer;
+  final bool sources;
+  int calls = 0;
+  @override
+  Future<Meta> scopedMeta(String type, String id, ContentScope? scope) async {
+    calls++;
+    final a = answer;
+    if (a is Completer<Meta>) return a.future;
+    if (a is Meta) return a;
+    throw a;
+  }
+  @override
+  Future<Meta> meta(String type, String id) => scopedMeta(type, id, null);
+  @override
+  List<Addon> streamSources(String type, String videoId) => sources ? [_addon] : const [];
+  @override
+  Future<List<AddonStream>> streams(Addon a, String type, String videoId) async => const [];
+}
+
+class _OnlyMoviepire extends _Addons {
+  _OnlyMoviepire(super.answer);
+  @override
+  List<Addon> streamSources(String type, String videoId) =>
+      [Addon({'id': moviepireId, 'name': 'Moviepire', 'resources': const []}, 'https://moviepire.sc', bundled: true)];
+}
+
+Future<void> _pump(WidgetTester tester, MetaPreview preview, List<Playback> played,
+    {Size size = const Size(360, 640), double text = 1, Completer<void>? finish}) async {
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: Builder(builder: (context) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(size: size, textScaler: TextScaler.linear(text)),
+    child: Scaffold(body: Center(child: TextButton(
+      onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => WatchNowScreen(preview,
+        player: (_, stream, playback) async {
+          expect(stream, isNull, reason: 'Watch Now leaves the choice to the player');
+          played.add(playback);
+          await finish?.future;
+        }))),
+      child: const Text('open'))))))));
+  await tester.tap(find.text('open'));
+  await tester.pump();
+}
+
+void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await settings.load();
+    await history.load();
+    device.tv = false;
+  });
+  tearDown(() {
+    device.tv = false;
+    addons = Addons();
+  });
+
+  group('videoToWatch', () {
+    final meta = _meta(videos: [_v(1, 2), _v(2, 1), _v(0, 1), _v(1, 1)]);
+    WatchProgress at(String id, {String type = 'series'}) =>
+        WatchProgress(type: type, videoId: id, title: 'Title', position: const Duration(minutes: 3), duration: const Duration(minutes: 40));
+
+    test('the latest unfinished episode of this show', () {
+      expect(videoToWatch(meta, [at('tt1:2:1'), at('tt1:1:2')])!.id, 'tt1:2:1');
+    });
+    test('other titles and missing episodes are ignored', () {
+      expect(videoToWatch(meta, [at('tt9:1:1'), at('tt1:9:9'), at('tt1:1:2')])!.id, 'tt1:1:2');
+      expect(videoToWatch(meta, [at('tt1:1:2', type: 'movie')])!.id, 'tt1:1:1');
+    });
+    test('otherwise the first regular episode, never a special', () {
+      expect(videoToWatch(meta, const [])!.id, 'tt1:1:1');
+    });
+    test('a show with only specials opens one; no episodes means nothing', () {
+      expect(videoToWatch(_meta(videos: [_v(0, 2), _v(0, 1)]), const [])!.id, 'tt1:0:1');
+      expect(videoToWatch(_meta(), const []), isNull);
+    });
+  });
+
+  testWidgets('a movie goes straight to the player, carrying its runtime', (tester) async {
+    addons = _Addons(_meta(type: 'movie'));
+    final played = <Playback>[];
+    await _pump(tester, _preview, played);
+    await tester.pumpAndSettle();
+    expect(played.single.videoId, 'tt1');
+    expect(played.single.meta?.runtime, '68 min');
+    expect(played.single.poster, 'https://x.test/p.jpg');
+    expect(find.byType(WatchNowScreen), findsNothing, reason: 'back from the player returns to Discover');
+    expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('a series opens its first episode with next-episode data', (tester) async {
+    addons = _Addons(_meta(videos: [_v(1, 2), _v(1, 1)]));
+    final played = <Playback>[];
+    await _pump(tester, _show, played);
+    await tester.pumpAndSettle();
+    expect(played.single.videoId, 'tt1:1:1');
+    expect(played.single.season, 1);
+    expect(played.single.meta, isNotNull);
+  });
+
+  testWidgets('the loading panel shows from the tap, with no list or peer counts', (tester) async {
+    final pending = Completer<Meta>();
+    addons = _Addons(pending);
+    final played = <Playback>[];
+    await _pump(tester, _preview, played);
+    await tester.pump();
+    expect(find.byType(BufferingPanel), findsOneWidget);
+    expect(find.text('Starting playback'), findsOneWidget);
+    expect(find.textContaining('peer'), findsNothing);
+    expect(played, isEmpty);
+    pending.complete(_meta(type: 'movie'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Back while the title resolves cancels: the player never opens', (tester) async {
+    final pending = Completer<Meta>();
+    addons = _Addons(pending);
+    final played = <Playback>[];
+    await _pump(tester, _preview, played);
+    await tester.pump(const Duration(seconds: 1));
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    pending.complete(_meta(type: 'movie'));
+    await tester.pumpAndSettle();
+    expect(played, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('leaving the player keeps nothing on screen behind it', (tester) async {
+    addons = _Addons(_meta(type: 'movie'));
+    final finish = Completer<void>();
+    await _pump(tester, _preview, [], finish: finish);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(BufferingPanel), findsNothing);
+    finish.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('no stream source switched on: the title page explains it', (tester) async {
+    addons = _Addons(_meta(type: 'movie'), sources: false);
+    final played = <Playback>[];
+    await _pump(tester, _preview, played);
+    await tester.pumpAndSettle();
+    expect(played, isEmpty);
+    expect(find.byType(TitleScreen), findsOneWidget);
+    expect(find.text('Install a stream source to find playable links'), findsOneWidget);
+  });
+
+  testWidgets('only Moviepire switched on: the title page offers its explicit lookup', (tester) async {
+    addons = _OnlyMoviepire(_meta(type: 'movie'));
+    final played = <Playback>[];
+    await _pump(tester, _preview, played);
+    await tester.pumpAndSettle();
+    expect(played, isEmpty);
+    expect(find.byType(TitleScreen), findsOneWidget);
+  });
+
+  testWidgets('a show with no episodes opens the title page', (tester) async {
+    addons = _Addons(_meta());
+    final played = <Playback>[];
+    await _pump(tester, _show, played);
+    await tester.pumpAndSettle();
+    expect(played, isEmpty);
+    expect(find.byType(TitleScreen), findsOneWidget);
+  });
+
+  for (final tv in [false, true]) {
+    testWidgets('failed lookup offers Retry, More Info and Back at 1.3x (${tv ? 'TV' : 'phone'})', (tester) async {
+      device.tv = tv;
+      final fake = _Addons(AddonException(AddonError.timeout));
+      addons = fake;
+      final played = <Playback>[];
+      await _pump(tester, _preview, played, size: tv ? const Size(960, 540) : const Size(360, 640), text: 1.3);
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('More Info'), findsOneWidget);
+      expect(find.text('Back'), findsOneWidget);
+      expect(find.textContaining('peer'), findsNothing);
+      expect(tester.takeException(), isNull);
+      fake.answer = _meta(type: 'movie');
+      if (tv) {
+        expect(FocusManager.instance.primaryFocus?.hasFocus, isTrue);
+      }
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(played.length, 1);
+      expect(fake.calls, 2);
+    });
+  }
+}

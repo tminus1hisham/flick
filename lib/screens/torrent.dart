@@ -13,9 +13,9 @@ import '../playback.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../torrent.dart';
-import '../upnext.dart';
 import '../widgets.dart';
 import 'player.dart';
+import 'torrent_notice.dart';
 
 bool _entryBusy = false;
 
@@ -123,20 +123,14 @@ class _MagnetDialogState extends State<_MagnetDialog> {
 
 class TorrentScreen extends StatefulWidget {
   const TorrentScreen(this.magnet,
-      {this.fileIdx, this.season, this.episode, this.title, this.playback, this.subtitles = const [], this.hash,
-      this.next, this.start, this.onStarted, this.download = false, this.poster, super.key});
+      {this.fileIdx, this.season, this.episode, this.title, this.playback, this.subtitles = const [],
+      this.download = false, this.poster, super.key});
   final String magnet;
   final int? fileIdx, season, episode;
   final String? title, poster;
   final Playback? playback;
-  final Duration? start;
-  final VoidCallback? onStarted;
   final List<Subtitle> subtitles;
-  final String? hash;
   final bool download;
-
-  /// Handed to the player; its answer comes back out of this route, which pops with it.
-  final Future<NextUp?>? next;
 
   @override
   State<TorrentScreen> createState() => _TorrentScreenState();
@@ -157,8 +151,6 @@ class _TorrentScreenState extends State<TorrentScreen> {
   int? _openingFile; // UI only: the row showing "Opening…", tracks _opening
   int? _suggested;
   bool _autoAttempted = false;
-  // Up Next: blank while the release before the next episode runs, so this screen doesn't cut back in.
-  bool _handingOff = false;
   DateTime? _startedAt;
 
   @override
@@ -173,6 +165,12 @@ class _TorrentScreenState extends State<TorrentScreen> {
     _busy = true;
     _startedAt = DateTime.now();
     try {
+      if (!await confirmTorrents(context)) {
+        if (mounted) Navigator.pop(context);
+        return;
+      }
+      if (stale()) return;
+      _startedAt = DateTime.now();
       final engine = _engine = await torrentEngine();
       if (stale()) return;
       if (!widget.download) {
@@ -285,42 +283,22 @@ class _TorrentScreenState extends State<TorrentScreen> {
         await _downloadManager.endPlayback(_downloadOwner).catchError((Object e) => debugPrint('playback priority: $e'));
       }
       if (!mounted || id != _id) return;
-      Object? result;
       try {
-        result = await Navigator.push<Object?>(
+        await Navigator.push<Object?>(
             context,
             EpisodeRoute(
                 builder: (_) => PlayerScreen(
                     title: widget.title ?? f.name,
                     source: url,
                     playback: widget.playback,
-                    start: widget.start,
-                    onStarted: widget.onStarted,
                     subtitles: widget.subtitles,
-                    hash: widget.hash,
                     filename: f.name,
                     size: f.size,
-                    torrent: (engine: engine, id: id),
-                    next: widget.next)));
+                    torrent: (engine: engine, id: id))));
       } finally {
         if (id == _id) _forget(engine.stopStream(id));
       }
-      // Up Next: hand the player's answer on to play(), from the file list too. The isCurrent check keeps a late
-      // answer from popping a route pushed above this one.
-      if (result != null && mounted && id == _id && ModalRoute.of(context)?.isCurrent == true) {
-        // Release before popping: the next episode's add (same season pack) must come after it, or the release
-        // from dispose would remove the torrent under it 60 s later.
-        setState(() => _handingOff = true);
-        await _teardown();
-        if (!mounted) return;
-        if (ModalRoute.of(context)?.isCurrent == true) {
-          popForNext(context, result);
-        } else {
-          setState(() => _handingOff = false);
-        }
-      } else if (automatic && mounted && id == _id) {
-        Navigator.pop(context);
-      }
+      if (automatic && mounted && id == _id) Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -355,7 +333,6 @@ class _TorrentScreenState extends State<TorrentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_handingOff) return const ColoredBox(color: FlickTokens.background);
     final i = _info, files = _files;
     final error = _error ?? i?.error;
     final t = Theme.of(context).textTheme;

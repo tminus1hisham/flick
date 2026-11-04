@@ -5,7 +5,6 @@ import 'package:flick/kit/route.dart';
 import 'package:flick/playback.dart';
 import 'package:flick/screens/player.dart';
 import 'package:flick/screens/title.dart';
-import 'package:flick/screens/torrent.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -14,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _video = (id: 'tt1:2:3', title: 'Third episode', season: 2, episode: 3,
-  released: null, thumbnail: null);
+  released: null, thumbnail: null, imdb: null);
 Meta _meta(String type) => (id: 'tt1', type: type, name: 'Test title', poster: null,
   background: null, logo: null, description: null, scope: null, releaseInfo: null, runtime: null,
   imdbRating: null, genres: <String>[], trailers: const <Trailer>[], videos: [_video]);
@@ -119,9 +118,8 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(target);
             final screen = routes.screen;
-            expect(screen, torrent ? isA<TorrentScreen>() : isA<PlayerScreen>());
-            expect(torrent ? (screen as TorrentScreen).start : (screen as PlayerScreen).start,
-              startOver ? Duration.zero : null);
+            expect(screen, isA<PlayerScreen>());
+            expect((screen as PlayerScreen).start, startOver ? Duration.zero : null);
             routes.navigator!.pop();
             await tester.pumpAndSettle();
             expect(history.position(type, id), const Duration(seconds: 123));
@@ -144,7 +142,7 @@ void main() {
     final done = play(routes.navigator!.context, _stream(false), p, start: Duration.zero);
     expect((routes.screen as PlayerScreen).start, Duration.zero);
     const nextVideo = (id: 'tt1:2:4', title: 'Fourth episode', season: 2, episode: 4,
-      released: null, thumbnail: null);
+      released: null, thumbnail: null, imdb: null);
     routes.navigator!.pop(NextStream(_stream(false), episodePlayback(_meta('series'), nextVideo), _source));
     // Let play() consume the result and push the next route without mounting mpv.
     await tester.idle();

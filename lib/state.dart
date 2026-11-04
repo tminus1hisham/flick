@@ -41,6 +41,21 @@ class Settings {
     if (!await _prefs.setBool('autoplayPreviews', on)) throw StateError('Could not save preview preference');
   }
 
+  /// Skips intros, recaps and outros with IntroDB; off, no lookup is made.
+  bool get skipSegments => _prefs.getBool('skipSegments') ?? true;
+  Future<void> saveSkipSegments(bool on) async {
+    if (!await _prefs.setBool('skipSegments', on)) throw StateError('Could not save skip preference');
+  }
+
+  /// The one-time notice that torrents share the IP address has been accepted.
+  bool get torrentNoticeSeen => _prefs.getBool('torrentNoticeSeen') ?? false;
+  Future<bool> saveTorrentNoticeSeen() => _prefs.setBool('torrentNoticeSeen', true);
+
+  /// Measured playback speed in bytes per second, kept apart for Wi-Fi and metered networks.
+  int? savedSpeed({required bool metered}) => _prefs.getInt(metered ? 'speedMetered' : 'speedWifi');
+  Future<void> saveSpeed(int bytesPerSec, {required bool metered}) =>
+      _prefs.setInt(metered ? 'speedMetered' : 'speedWifi', bytesPerSec);
+
   String? get audioLanguage => _prefs.getString('audioLanguage');
   /// A language code, 'off', or null to use the device-language default.
   String? get subtitleLanguage => _prefs.getString('subtitleLanguage');

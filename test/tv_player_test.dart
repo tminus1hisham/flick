@@ -46,6 +46,11 @@ class _HarnessState extends State<_Harness> {
   String? error;
   int toggles = 0, exits = 0, retry = 0, nextCalls = 0, closes = 0;
   int liveCalls = 0;
+  int undos = 0;
+  bool canUndo = false;
+  void offerUndo() => setState(() => canUndo = true);
+  void clearUndo() => setState(() => canUndo = false);
+  VoidCallback? get undo => canUndo ? () => undos++ : null;
   final seeks = <Duration>[];
   void showNext(bool value) => setState(() => next = value);
   void wait() => setState(() => waiting = true);
@@ -68,7 +73,8 @@ class _HarnessState extends State<_Harness> {
         },
       ));
     },
-    buffering: (phase: waiting ? BufferPhase.offline : BufferPhase.hidden, progress: null, stats: null, offerSwitch: waiting),
+    buffering: (phase: waiting ? BufferPhase.offline : BufferPhase.hidden, progress: null),
+    onUndo: undo,
     onToggle: () => setState(() { playing = !playing; toggles++; }),
     onSeek: seeks.add, onExit: () => exits++, onRetry: () => retry++,
     onTracks: () => setState(() => panel = true), onCloseTracks: () => setState(() { closes++; if (languages) { languages = false; } else { panel = false; } }),
@@ -347,25 +353,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('offered recovery on entry focuses and activates source action without toggling playback', (tester) async {
-    final h = await pump(tester, waiting: true);
-    expect(focused(), 'Try another source');
-    await key(tester, LogicalKeyboardKey.select);
-    expect(h.currentState!.exits, 1);
-    expect(h.currentState!.toggles, 0);
-  });
-
-  testWidgets('late offline state keeps valid focus; recovery is reachable from the bar', (tester) async {
+  testWidgets('offline state keeps valid focus and offers nothing to press', (tester) async {
     final h = await pump(tester);
     h.currentState!.wait(); await tester.pumpAndSettle();
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'Player keys');
+    expect(find.text('Try another source'), findsNothing);
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(focused(), 'Pause');
     await key(tester, LogicalKeyboardKey.arrowUp);
-    expect(focused(), 'Try another source');
-    await tester.pump(const Duration(seconds: 8));
-    expect(focused(), 'Try another source');
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(focused(), 'Pause');
+  });
+
+  testWidgets('Up undoes a reported skip while the bar is hidden, and otherwise shows the bar', (tester) async {
+    final h = await pump(tester);
+    h.currentState!.offerUndo(); await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(h.currentState!.undos, 1);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Player keys');
+    h.currentState!.clearUndo(); await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(h.currentState!.undos, 1);
+    expect(focused(), 'Pause');
+    h.currentState!.offerUndo(); await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(h.currentState!.undos, 2, reason: 'the hint holds with the bar open too');
     expect(focused(), 'Pause');
   });
 
