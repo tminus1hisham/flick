@@ -5,6 +5,7 @@ import 'package:flick/addons.dart';
 import 'package:flick/kit/dial.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/settings.dart';
+import 'package:flick/screens/sources.dart' show UpdateRow;
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -45,6 +46,17 @@ Future<void> _pump(WidgetTester tester, {Size size = _phone, double text = 1, bo
 
 double _page(WidgetTester tester) => tester.widget<PageView>(find.byType(PageView)).controller!.page!;
 
+/// Whether the primary focus owner contains [target].
+bool _focusOn(Finder target) {
+  final owner = FocusManager.instance.primaryFocus!.context!;
+  return find.descendant(of: find.byElementPredicate((e) => e == owner), matching: target).evaluate().isNotEmpty;
+}
+
+Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('label geometry', () {
     test('at rest at 360: selected at the apex, neighbours down the rim', () {
@@ -64,6 +76,10 @@ void main() {
       expect(half.dx, greaterThan(180));
       expect(half.dx, lessThan(dialLabelCentre(1, 0, 360).dx));
       expect(half.dy, lessThan(dialLabelCentre(1, 0, 360).dy));
+    });
+
+    test('major ticks mark the stops and nothing else', () {
+      expect([for (var tick = -90; tick < 90; tick++) if (dialMajorTick(tick, 4)) tick], [0, 12, 24, 36]);
     });
 
     test('a wider phone keeps the radius and only moves the centre', () {
@@ -229,6 +245,25 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('the labels within the strip are tabs for Switch Access; the one clipped off is not', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(tester);
+      final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
+      pages.jumpToPage(1);
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsDial), findsOneWidget);
+      expect(find.bySemanticsLabel('Playback, tab 1 of 4'), findsOneWidget);
+      expect(find.bySemanticsLabel('Sources, tab 3 of 4'), findsOneWidget);
+      expect(find.bySemanticsLabel('App, tab 4 of 4'), findsNothing);
+      final language = tester.getSemantics(find.bySemanticsLabel('Language, tab 2 of 4'));
+      expect(language.getSemanticsData().flagsCollection.isSelected.toBoolOrNull(), isTrue);
+      final sources = tester.getSemantics(find.bySemanticsLabel('Sources, tab 3 of 4'));
+      sources.owner!.performAction(sources.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(pages.page, 2);
+      semantics.dispose();
+    });
+
     testWidgets('the keyboard hides the dial and locks paging, and the draft survives', (tester) async {
       await _pump(tester);
       await tester.tap(find.text('Language'));
@@ -301,10 +336,53 @@ void main() {
       expect(find.byType(SettingsStops), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('going flat mid-drag ends the drag, so the panels settle on a stop', (tester) async {
+      await _pump(tester);
+      final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(SettingsDial)));
+      await gesture.moveBy(const Offset(-20, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      expect(pages.page, greaterThan(0));
+
+      tester.view.physicalSize = const Size(640, 360);
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsStops), findsOneWidget);
+      expect(pages.page, pages.page!.roundToDouble());
+      expect(pages.position.isScrollingNotifier.value, isFalse);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(pages.page, pages.page!.roundToDouble());
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('at 1.3× with TalkBack, a selected tab is revealed in the scrolling row', (tester) async {
+      await _pump(tester, text: 1.3, talkBack: true);
+      final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
+      for (final (page, stop) in const [(3, 'App'), (1, 'Language'), (2, 'Sources'), (0, 'Playback')]) {
+        pages.jumpToPage(page);
+        await tester.pumpAndSettle();
+        final tab = tester.getRect(find.ancestor(of: find.text(stop), matching: find.byType(InkWell)));
+        expect(tab.left, greaterThanOrEqualTo(0), reason: stop);
+        expect(tab.right, lessThanOrEqualTo(360), reason: stop);
+      }
+    });
+
+    testWidgets('a row that goes flat on a far stop opens with that tab revealed', (tester) async {
+      await _pump(tester, text: 1.3);
+      tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(3);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(360, 470);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.ancestor(of: find.text('App'), matching: find.byType(InkWell))).right, lessThanOrEqualTo(360));
+    });
   });
 
   group('TV', () {
-    testWidgets('D-pad: tabs change stop, Down enters, Up returns, and panels never change stop', (tester) async {
+    testWidgets('D-pad: tabs change stop, Down enters, and panels never change stop', (tester) async {
       await _pump(tester, tv: true, size: const Size(960, 540));
       expect(find.byType(PageView), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -323,11 +401,68 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pumpAndSettle();
       expect(find.text('Audio language').hitTestable(), findsOneWidget, reason: 'Left in a panel never changes stop');
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-      await tester.pumpAndSettle();
-      expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SettingsStops>(), isNotNull);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Up from the first row returns to the selected tab, on every stop', (tester) async {
+      await _pump(tester, tv: true, size: const Size(960, 540));
+      await _key(tester, LogicalKeyboardKey.tab);
+      final stops = <String, Finder>{
+        'Playback': find.text('Autoplay previews'),
+        'Language': find.text('Audio language'),
+        'Sources': find.text('Add a source'),
+        'App': find.byType(UpdateRow),
+      };
+      for (final MapEntry(key: stop, value: panel) in stops.entries) {
+        expect(_focusOn(find.text(stop)), isTrue, reason: stop);
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+        expect(_focusOn(find.text(stop)), isFalse, reason: '$stop: Down enters the panel');
+        expect(panel.hitTestable(), findsOneWidget, reason: stop);
+        await _key(tester, LogicalKeyboardKey.arrowUp);
+        expect(_focusOn(find.text(stop)), isTrue, reason: '$stop: the same tab has focus');
+        expect(panel.hitTestable(), findsOneWidget, reason: '$stop: the same stop is selected');
+        if (stop != 'App') await _key(tester, LogicalKeyboardKey.arrowRight);
+      }
+    });
+
+    testWidgets('Up from a later row stays in the panel', (tester) async {
+      await _pump(tester, tv: true, size: const Size(960, 540));
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.arrowUp);
+      expect(_focusOn(find.text('Autoplay previews')), isTrue);
+    });
+
+    testWidgets('the size buttons: Left and Right move between them, OK steps, and the outer arrows stay', (tester) async {
+      await _pump(tester, tv: true, size: const Size(960, 540));
+      await _key(tester, LogicalKeyboardKey.tab);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      for (var i = 0; i < 3; i++) {
+        await _key(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(_focusOn(find.byIcon(Icons.remove)) || _focusOn(find.byIcon(Icons.add)), isTrue);
+
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(_focusOn(find.byIcon(Icons.add)), isTrue);
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(settings.subtitleAppearance.size, 125);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(_focusOn(find.byIcon(Icons.add)), isTrue, reason: 'Right on + stays');
+
+      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(_focusOn(find.byIcon(Icons.remove)), isTrue);
+      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(_focusOn(find.byIcon(Icons.remove)), isTrue, reason: 'Left on − stays');
+      await _key(tester, LogicalKeyboardKey.select);
+      expect(settings.subtitleAppearance.size, 100);
+      expect(settings.subtitleAppearance.background, isTrue, reason: 'OK did not reach Subtitle background');
+    });
+
+    testWidgets('the tab strip fits the width and does not scroll', (tester) async {
+      await _pump(tester, tv: true, size: const Size(816, 540));
+      final strip = find.descendant(of: find.byType(SettingsStops), matching: find.byType(Scrollable));
+      expect(tester.state<ScrollableState>(strip).position.maxScrollExtent, 0);
     });
 
     testWidgets('hidden panels cannot take focus', (tester) async {
@@ -343,7 +478,7 @@ void main() {
       expect(find.text('Add a source').hitTestable(), findsNothing);
     });
 
-    testWidgets('OK toggles the focused row, and the size buttons are separate targets', (tester) async {
+    testWidgets('OK toggles the focused row', (tester) async {
       await _pump(tester, tv: true, size: const Size(960, 540), text: 1.3);
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pumpAndSettle();
@@ -375,6 +510,40 @@ void main() {
       await tester.pump();
       final still = tester.widget<FadeTransition>(find.ancestor(of: find.byType(IndexedStack), matching: find.byType(FadeTransition)).first);
       expect(still.opacity.value, 1);
+    });
+  });
+
+  // Last: a loaded font stays loaded for every later test in this file.
+  group('real Manrope', () {
+    testWidgets('the dial holds to 1.6× with its labels whole, then goes flat', (tester) async {
+      await tester.runAsync(() async {
+        final font = FontLoader('Manrope');
+        for (final weight in [400, 500, 600, 700, 800]) {
+          font.addFont(rootBundle.load('assets/fonts/Manrope-$weight.ttf'));
+        }
+        await font.load();
+      });
+      await _pump(tester, text: 1.6);
+      expect(find.byType(SettingsStops), findsNothing);
+      final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
+      for (final (page, labels) in const [(1, ['Playback', 'Language', 'Sources']), (2, ['Language', 'Sources', 'App'])]) {
+        pages.jumpToPage(page);
+        await tester.pumpAndSettle();
+        final strip = tester.getRect(find.byType(SettingsDial));
+        for (final label in labels) {
+          final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+          final text = TextSelection(baseOffset: 0, extentOffset: label.length);
+          expect(paragraph.getBoxesForSelection(text), hasLength(1), reason: '$label is on one line');
+          final rect = tester.getRect(find.text(label));
+          expect(rect.top, greaterThanOrEqualTo(strip.top), reason: label);
+          expect(rect.bottom, lessThanOrEqualTo(strip.bottom), reason: label);
+        }
+      }
+      expect(tester.takeException(), isNull);
+
+      await _pump(tester, text: 1.7);
+      expect(find.byType(SettingsStops), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

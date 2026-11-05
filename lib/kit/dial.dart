@@ -15,6 +15,9 @@ const _stripHeight = 84.0;
 const _labelWidth = 108.0;
 const _stopRadians = dialStopDegrees * math.pi / 180;
 
+/// A major tick marks a stop; the rim's other multiples of 24° have none to mark.
+bool dialMajorTick(int tick, int stops) => tick % 12 == 0 && tick >= 0 && tick ~/ 12 < stops;
+
 Offset dialLabelCentre(int index, double page, double width) {
   final angle = (index - page) * _stopRadians;
   return Offset(
@@ -112,8 +115,11 @@ class _SettingsDialState extends State<SettingsDial> {
           final flat = context.tv ||
               MediaQuery.accessibleNavigationOf(context) ||
               MediaQuery.sizeOf(context).height < 480 ||
-              width < 360;
+              width < 360 ||
+              MediaQuery.textScalerOf(context).scale(1) > 1.6;
           if (flat) {
+            // Flat drops the GestureDetector, and its cancel callback with it, so a drag in progress is ended here.
+            if (_drag != null) WidgetsBinding.instance.addPostFrameCallback((_) => _cancel());
             return AnimatedBuilder(
               animation: widget.controller,
               builder: (context, _) => SettingsStops(
@@ -124,69 +130,82 @@ class _SettingsDialState extends State<SettingsDial> {
             );
           }
 
-          return ExcludeSemantics(
-            child: ClipRect(
-              child: SizedBox(
-                height: _stripHeight,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onHorizontalDragStart: _start,
-                  onHorizontalDragUpdate: _update,
-                  onHorizontalDragEnd: _end,
-                  onHorizontalDragCancel: _cancel,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CustomPaint(painter: _DialRim(widget.controller)),
-                      AnimatedBuilder(
-                        animation: widget.controller,
-                        builder: (context, _) {
-                          final page = _page;
-                          return Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              for (var i = 0; i < widget.labels.length; i++)
-                                Positioned(
-                                  left: dialLabelCentre(i, page, width).dx - _labelWidth / 2,
-                                  top: dialLabelCentre(i, page, width).dy -
-                                      FlickTokens.minTouchTarget / 2,
-                                  width: _labelWidth,
-                                  height: FlickTokens.minTouchTarget,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
+          return ClipRect(
+            child: SizedBox(
+              height: _stripHeight,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onHorizontalDragStart: _start,
+                onHorizontalDragUpdate: _update,
+                onHorizontalDragEnd: _end,
+                onHorizontalDragCancel: _cancel,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CustomPaint(painter: _DialRim(widget.controller, widget.labels.length)),
+                    AnimatedBuilder(
+                      animation: widget.controller,
+                      builder: (context, _) {
+                        final page = _page;
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            for (var i = 0; i < widget.labels.length; i++)
+                              Positioned(
+                                left: dialLabelCentre(i, page, width).dx - _labelWidth / 2,
+                                top: dialLabelCentre(i, page, width).dy -
+                                    FlickTokens.minTouchTarget / 2,
+                                width: _labelWidth,
+                                height: FlickTokens.minTouchTarget,
+                                // Switch Access and Voice Access keep the dial, so its labels stay
+                                // reachable. Beyond 1.5 stops a label is clipped off the strip.
+                                child: ExcludeSemantics(
+                                  excluding: (i - page).abs() > 1.5,
+                                  child: Semantics(
+                                    container: true,
+                                    button: true,
+                                    selected: i == page.round(),
+                                    label: '${widget.labels[i]}, tab ${i + 1} of ${widget.labels.length}',
                                     onTap: () => _select(i),
-                                    child: Center(
-                                      child: Text(
-                                        widget.labels[i],
-                                        textAlign: TextAlign.center,
-                                        style: FlickText.button.copyWith(
-                                          color: Color.lerp(
-                                            FlickTokens.textPrimary,
-                                            FlickTokens.textSecondary,
-                                            (i - page).abs().clamp(0.0, 1.0),
+                                    excludeSemantics: true,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      excludeFromSemantics: true,
+                                      onTap: () => _select(i),
+                                      child: Center(
+                                        child: Text(
+                                          widget.labels[i],
+                                          textAlign: TextAlign.center,
+                                          style: FlickText.button.copyWith(
+                                            color: Color.lerp(
+                                              FlickTokens.textPrimary,
+                                              FlickTokens.textSecondary,
+                                              (i - page).abs().clamp(0.0, 1.0),
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                            ],
-                          );
-                        },
-                      ),
-                      const Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: IgnorePointer(
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            child: _DialSlash(),
-                          ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: _DialSlash(),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -196,9 +215,10 @@ class _SettingsDialState extends State<SettingsDial> {
 }
 
 class _DialRim extends CustomPainter {
-  _DialRim(this.controller) : super(repaint: controller);
+  _DialRim(this.controller, this.stops) : super(repaint: controller);
 
   final PageController controller;
+  final int stops;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -219,7 +239,7 @@ class _DialRim extends CustomPainter {
 
     for (var tick = -90; tick < 90; tick++) {
       final angle = tick * 2 * math.pi / 180 - page * _stopRadians;
-      final major = tick % 12 == 0;
+      final major = dialMajorTick(tick, stops);
       final inward = major ? 8.0 : 4.0;
       final direction = Offset(math.sin(angle), -math.cos(angle));
       outline.strokeWidth = major ? 2 : 1;
@@ -240,20 +260,24 @@ class _DialRim extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DialRim oldDelegate) => oldDelegate.controller != controller;
+  bool shouldRepaint(_DialRim oldDelegate) => oldDelegate.controller != controller || oldDelegate.stops != stops;
 }
 
 class SettingsStops extends StatelessWidget {
-  const SettingsStops({required this.labels, required this.selected, required this.onSelect, super.key});
+  const SettingsStops({required this.labels, required this.selected, required this.onSelect, this.focusNodes, super.key});
 
   final List<String> labels;
   final int selected;
   final ValueChanged<int> onSelect;
 
+  /// One per label, for a caller that sends focus to a tab; otherwise each tab owns its node.
+  final List<FocusNode>? focusNodes;
+
   @override
   Widget build(BuildContext context) {
     assert(labels.length == 4);
     final tv = context.tv;
+    const tvPadding = EdgeInsets.all(FlickTv.gridPad);
     return LayoutBuilder(
       builder: (context, constraints) => DecoratedBox(
         decoration: const BoxDecoration(
@@ -262,7 +286,7 @@ class SettingsStops extends StatelessWidget {
         ),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: tv ? const EdgeInsets.all(FlickTv.gridPad) : EdgeInsets.zero,
+          padding: tv ? tvPadding : EdgeInsets.zero,
           child: Row(
             children: [
               for (var i = 0; i < labels.length; i++)
@@ -270,7 +294,8 @@ class SettingsStops extends StatelessWidget {
                   label: labels[i],
                   index: i,
                   selected: selected == i,
-                  minWidth: constraints.maxWidth / 4,
+                  minWidth: (constraints.maxWidth - (tv ? tvPadding.horizontal : 0)) / 4,
+                  focusNode: focusNodes?[i],
                   onSelect: () => onSelect(i),
                 ),
             ],
@@ -288,6 +313,7 @@ class _SettingsStop extends StatefulWidget {
     required this.selected,
     required this.minWidth,
     required this.onSelect,
+    this.focusNode,
   });
 
   final String label;
@@ -295,18 +321,48 @@ class _SettingsStop extends StatefulWidget {
   final bool selected;
   final double minWidth;
   final VoidCallback onSelect;
+  final FocusNode? focusNode;
 
   @override
   State<_SettingsStop> createState() => _SettingsStopState();
 }
 
 class _SettingsStopState extends State<_SettingsStop> {
-  final _node = FocusNode(debugLabel: 'Settings tab');
+  FocusNode? _own;
+
+  FocusNode get _node => widget.focusNode ?? (_own ??= FocusNode(debugLabel: 'Settings tab'));
 
   @override
   void initState() {
     super.initState();
     _node.addListener(_focused);
+    _revealIfSelected();
+  }
+
+  @override
+  void didUpdateWidget(_SettingsStop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.selected) _revealIfSelected();
+  }
+
+  /// A swipe or TalkBack can select a tab that is scrolled out of view, with no input focus to reveal it.
+  /// On TV, selection only follows focus, which has its own reveal.
+  void _revealIfSelected() {
+    if (!widget.selected || context.tv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _reveal();
+    });
+  }
+
+  void _reveal() {
+    Scrollable.ensureVisible(
+      context,
+      alignment: 0.5,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : FlickTokens.sheetDuration,
+      curve: FlickTokens.curveIn,
+    );
   }
 
   void _focused() {
@@ -318,14 +374,7 @@ class _SettingsStopState extends State<_SettingsStop> {
       if (context.tv) {
         tvReveal(_node);
       } else {
-        Scrollable.ensureVisible(
-          context,
-          alignment: 0.5,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : FlickTokens.sheetDuration,
-          curve: FlickTokens.curveIn,
-        );
+        _reveal();
       }
     });
   }
@@ -333,7 +382,7 @@ class _SettingsStopState extends State<_SettingsStop> {
   @override
   void dispose() {
     _node.removeListener(_focused);
-    _node.dispose();
+    _own?.dispose();
     super.dispose();
   }
 

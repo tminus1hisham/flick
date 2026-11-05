@@ -90,10 +90,10 @@ y  = 306 − 270·cos θᵢ
 
 **Tap:** a neighbour label animates with `sheetDuration`, `curveIn`; `jumpToPage` when `disableAnimationsOf`. Tapping the selected label does nothing.
 
-**Semantics:** the strip is `ExcludeSemantics`, because accessible navigation swaps in flat tabs (below).
+**Semantics:** accessible navigation swaps in flat tabs (below), but it reflects touch exploration, so Switch Access and Voice Access keep the dial. Each label within 1.5 stops of the page is therefore a node with the flat tabs' semantics; labels further off are clipped off the strip and excluded. The rim and slash have none. Real Switch Access behaviour is still a device check.
 
 ### Flat tabs
-`SettingsStops`: four tabs over a 1 dp `outline` rule with the red slash under the selected one. Each is at least a quarter of the width and 48 dp tall and grows with text; the row sits in a horizontal scroll view, so if the labels no longer fit four equal columns it scrolls rather than truncates, and the focused tab is revealed. Used when `context.tv || MediaQuery.accessibleNavigationOf(context) || height < 480 || width < 360`. Semantics: `button`, `selected`, label `Language, tab 2 of 4`. On phone they sit where the dial sits; on TV above the content.
+`SettingsStops`: four tabs over a 1 dp `outline` rule with the red slash under the selected one. Each is at least a quarter of the width and 48 dp tall and grows with text; the row sits in a horizontal scroll view, so if the labels no longer fit four equal columns it scrolls rather than truncates, and the focused tab is revealed. Used when `context.tv || MediaQuery.accessibleNavigationOf(context) || height < 480 || width < 360 || textScale > 1.6`: the dial's labels have fixed 108x48 slots, and Manrope fits them up to 1.6. Semantics: `button`, `selected`, label `Language, tab 2 of 4`. On phone they sit where the dial sits; on TV above the content.
 
 ### Panels
 - `AutomaticKeepAliveClientMixin` on each, so scroll offset, the form draft and Undo survive a stop change. Every panel is scrollable.

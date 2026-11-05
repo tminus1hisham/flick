@@ -23,6 +23,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _stops = ['Playback', 'Language', 'Sources', 'App'];
   final _pages = PageController();
+  final _tabs = [for (final _ in _stops) FocusNode(debugLabel: 'Settings tab')];
   late final AnimationController _fade;
   int _stop = 0;
   bool _typing = false;
@@ -40,6 +41,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pages.dispose();
+    for (final tab in _tabs) {
+      tab.dispose();
+    }
     _fade.dispose();
     super.dispose();
   }
@@ -49,6 +53,18 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     // The shell's Scaffold takes the keyboard out of this screen's MediaQuery, so ask the view.
     final typing = View.of(context).viewInsets.bottom > 0;
     if (typing != _typing) setState(() => _typing = typing);
+  }
+
+  /// Rows are full width, so every tab is "above" the first one and traversal picks the tab nearest the row's
+  /// centre; focus on a tab selects it. So Up from the first row names its target: the selected tab.
+  KeyEventResult _panelKey(FocusNode panels, KeyEvent event) {
+    final current = FocusManager.instance.primaryFocus;
+    if (event is KeyUpEvent || event.logicalKey != LogicalKeyboardKey.arrowUp || current == null ||
+        panels.traversalDescendants.any((row) => row.rect.center.dy < current.rect.top)) {
+      return KeyEventResult.ignored;
+    }
+    _tabs[_stop].requestFocus();
+    return KeyEventResult.handled;
   }
 
   void _selectTv(int stop) {
@@ -181,11 +197,16 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       () => 'Could not save subtitle text size. Still ${settings.subtitleAppearance.size}%.');
   }
 
-  Widget _step(IconData icon, String label, VoidCallback? onTap) {
+  /// [edge] is the arrow pointing out of the stepper: inside a panel Left and Right move only between row actions.
+  Widget _step(IconData icon, String label, LogicalKeyboardKey edge, VoidCallback? onTap) {
     final glyph = SizedBox.square(dimension: FlickTokens.minTouchTarget,
       child: Icon(icon, color: onTap == null ? FlickTokens.outline : FlickTokens.textPrimary));
     // At a limit the TV button stays focusable: excluding it would throw focus off the control just pressed.
-    if (context.tv) return RevealArea(child: FocusFrame.button(semanticLabel: label, onActivate: onTap ?? () {}, child: glyph));
+    if (context.tv) {
+      return RevealArea(child: Focus(canRequestFocus: false, skipTraversal: true, includeSemantics: false,
+        onKeyEvent: (_, event) => event.logicalKey == edge ? KeyEventResult.handled : KeyEventResult.ignored,
+        child: FocusFrame.button(semanticLabel: label, onActivate: onTap ?? () {}, child: glyph)));
+    }
     final radius = BorderRadius.circular(FlickTokens.controlRadius);
     return Material(color: FlickTokens.surface2, borderRadius: radius,
       child: InkWell(borderRadius: radius, onTap: onTap, child: glyph));
@@ -220,10 +241,10 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
         decreasedValue: smaller == null ? null : '${look.size - 25} percent',
         onIncrease: larger, onDecrease: smaller,
         child: LedgerRow(title: 'Text size', trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          _step(Icons.remove, 'Smaller', smaller),
+          _step(Icons.remove, 'Smaller', LogicalKeyboardKey.arrowLeft, smaller),
           SizedBox(width: 56, child: Text('${look.size}%', textAlign: TextAlign.center,
             style: monoStyle.copyWith(color: FlickTokens.textPrimary))),
-          _step(Icons.add, 'Larger', larger),
+          _step(Icons.add, 'Larger', LogicalKeyboardKey.arrowRight, larger),
         ])),
       ),
       ?_failureAt('size'),
@@ -248,9 +269,10 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     appBar: context.tv ? null : AppBar(title: const Text('Settings'), toolbarHeight: 48),
     body: TvSurface(title: 'Settings', back: Navigator.canPop(context), child: context.tv
       ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          InitialFocus(child: SettingsStops(labels: _stops, selected: _stop, onSelect: _selectTv)),
+          InitialFocus(child: SettingsStops(labels: _stops, selected: _stop, onSelect: _selectTv, focusNodes: _tabs)),
           const SizedBox(height: FlickTokens.railGap),
-          Expanded(child: FadeTransition(opacity: _fade, child: IndexedStack(index: _stop, children: _panels()))),
+          Expanded(child: Focus(canRequestFocus: false, skipTraversal: true, includeSemantics: false, onKeyEvent: _panelKey,
+            child: FadeTransition(opacity: _fade, child: IndexedStack(index: _stop, children: _panels())))),
         ])
       : Column(children: [
           Expanded(child: PageView(
