@@ -11,14 +11,14 @@ Approved by the user on 2026-11-04. These rules win over `design/buffering.md` w
 - Keep torrents. Warn once that peers can see the IP.
 - Watch Now plays automatically. The title page keeps the source list (More Info).
 - "Try another source" is gone. The player changes stream by itself.
-- IntroDB skips intros, recaps and outros automatically.
+- IntroDB supplies skip timestamps and Up Next's outro. **Superseded by `design/skip.md`:** a button by default, auto-skip opt-in, nothing announced.
 
 **Screens (delta)**
 1. Watch Now loading: the `BufferingPanel` Starting state over the background, while metadata resolves.
 2. Player Starting state: the same panel while streams are chosen and raced. It replaces the torrent stage/peers page for addon playback. Stream-a-link magnets and downloads keep the stage page, because the user chooses a file there.
 3. Torrent notice (new): one-time house sheet before the first torrent connects.
-4. Player toast (new): short-lived message over the video. "Switched to 720p", or "Skipped intro" with Undo.
-5. Settings: one new row, "Skip intros and recaps".
+4. Player toast (new): short-lived message over the video. "Switched to 720p".
+5. Settings: see `design/skip.md`.
 
 **Flow map**
 ```
@@ -29,7 +29,7 @@ Discover hero ─ Watch Now ─► Loading ─► (first torrent ever: notice) �
 Title page ─ stream row ─► Starting panel (chosen stream first, same fallback)
 playing ─ stalls / long buffering / open failure ─► next stream at same position ─► toast "Switched to 720p"
         └ nothing left ─► recovery overlay: Retry · Back
-playing ─ reaches intro/recap ─► seek past it ─► toast "Skipped intro" · Undo
+playing ─ reaches intro/recap ─► Skip button (`design/skip.md`)
 playing ─ reaches outro (series) ─► Up Next card (Autoplay rules apply)
 ```
 
@@ -41,11 +41,10 @@ playing ─ reaches outro (series) ─► Up Next card (Autoplay rules apply)
 | Player start | Starting panel | Tries next stream, then recovery overlay | "Waiting for connection" | First frame |
 | Mid-play | Buffering panel | Next stream, then recovery overlay | Waits and resumes; never switches | Toast |
 | Notice | n/a | Save failure still lets playback continue; asks again next time | n/a | Continue / Cancel |
-| Skipping | Lookup is silent | Any failure: no skipping, no message | Silent | Toast with Undo |
+| Skipping | Lookup is silent | Any failure: no button, no message | Silent | Leaves the segment; nothing announced |
 
 **Interaction notes**
-- The toast never takes focus and never blocks touch outside its Undo. The player owns its 5 s lifetime and removal. It is announced through a live region.
-- On TV, Up triggers Undo while the toast offers it, and the toast shows that hint. Up otherwise only shows the bar, so nothing is lost.
+- The toast never takes focus and never blocks touch. The player owns its 5 s lifetime and removal, counted from when there is a picture. It is announced through a live region.
 - Back always leaves the player, including mid-race, and cancels the race.
 - No screen here is allowed to scroll, except the notice sheet's overflow at large text in landscape.
 

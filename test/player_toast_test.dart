@@ -2,10 +2,12 @@ import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/buffering.dart';
 import 'package:flick/screens/player_toast.dart';
 import 'package:flick/screens/settings.dart';
+import 'package:flick/screens/skip_button.dart';
 import 'package:flick/screens/torrent.dart';
 import 'package:flick/screens/torrent_notice.dart';
 import 'package:flick/screens/tv_player.dart';
 import 'package:flick/stall.dart';
+import 'package:flick/skip.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -36,44 +38,17 @@ void main() {
   tearDown(() => device.tv = false);
 
   group('PlayerToast', () {
-    Widget layer({VoidCallback? onUnder, VoidCallback? onAction, String message = 'Skipped intro', String? action}) => Stack(children: [
+    Widget layer({VoidCallback? onUnder, String message = 'Switched to 720p'}) => Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onUnder)),
-      Positioned.fill(child: PlayerToast(message: message, actionLabel: action, onAction: onAction)),
+      Positioned.fill(child: PlayerToast(message: message)),
     ]);
-
-    testWidgets('fits and keeps a 48 dp Undo at 1.3x on phone and landscape', (tester) async {
-      for (final size in [phone, landscape]) {
-        await _size(tester, size);
-        var undos = 0;
-        await tester.pumpWidget(_app(layer(action: 'Undo', onAction: () => undos++), size, text: 1.3));
-        await tester.pumpAndSettle();
-        final undo = find.widgetWithText(TextButton, 'Undo');
-        expect(tester.getSize(undo).height, greaterThanOrEqualTo(FlickTokens.minTouchTarget));
-        await tester.tap(undo);
-        expect(undos, 1);
-        expect(tester.takeException(), isNull);
-      }
-    });
-
-    testWidgets('Undo is a 32 dp pill in a 48 dp target, so it barely changes the card', (tester) async {
-      await _size(tester, phone);
-      double card() => tester.getSize(find.descendant(of: find.byType(PlayerToast), matching: find.byType(DecoratedBox)).first).height;
-      await tester.pumpWidget(_app(layer(), phone));
-      await tester.pumpAndSettle();
-      final plain = card();
-      await tester.pumpWidget(_app(layer(action: 'Undo', onAction: () {}), phone));
-      await tester.pumpAndSettle();
-      expect(tester.getSize(find.descendant(of: find.widgetWithText(TextButton, 'Undo'), matching: find.byType(Material))).height, 32);
-      expect(card(), FlickTokens.minTouchTarget);
-      expect(card() - plain, lessThanOrEqualTo(FlickTokens.grid * 3));
-    });
 
     testWidgets('touches on the message reach the player controls', (tester) async {
       await _size(tester, phone);
       var under = 0;
-      await tester.pumpWidget(_app(layer(onUnder: () => under++, action: 'Undo', onAction: () {}), phone));
+      await tester.pumpWidget(_app(layer(onUnder: () => under++), phone));
       await tester.pumpAndSettle();
-      await tester.tapAt(tester.getCenter(find.text('Skipped intro')));
+      await tester.tapAt(tester.getCenter(find.text('Switched to 720p')));
       expect(under, 1);
     });
 
@@ -90,7 +65,7 @@ void main() {
         expect(before.hasFocus, isTrue);
         await tester.pumpWidget(_app(Stack(children: [
           Focus(focusNode: before, child: const SizedBox.expand()),
-          Positioned.fill(child: layer(action: 'Undo', onAction: () {})),
+          Positioned.fill(child: layer()),
         ]), size));
         before.requestFocus();
         await tester.pumpAndSettle();
@@ -100,28 +75,16 @@ void main() {
       }
     });
 
-    testWidgets('TV shows the remote hint instead of a button', (tester) async {
-      device.tv = true;
-      await _size(tester, tv);
-      await tester.pumpWidget(_app(layer(action: 'Undo', onAction: () {}), tv, text: 1.3));
-      await tester.pumpAndSettle();
-      expect(find.text('Press Up to undo'), findsOneWidget);
-      expect(find.bySemanticsLabel('Skipped intro. Press Up to undo'), findsOneWidget);
-      expect(find.bySemanticsLabel('Press Up to undo'), findsNothing, reason: 'said once, as part of the message');
-      expect(find.byType(TextButton), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-
     testWidgets('the loading panel never covers the toast on a landscape phone', (tester) async {
       for (final text in [1.0, 1.3]) {
         await _size(tester, landscape);
         await tester.pumpWidget(_app(Stack(children: [
-          Positioned.fill(child: layer(action: 'Undo', onAction: () {})),
+          Positioned.fill(child: layer()),
           const Positioned.fill(child: BufferingPanel(view: (phase: BufferPhase.stalled, progress: null), title: 'The Kid', waiting: true)),
         ]), landscape, text: text));
         await tester.pump(const Duration(seconds: 1));
         final panel = tester.getRect(find.ancestor(of: find.byType(ArtworkProgress), matching: find.byType(AnimatedOpacity)).first);
-        expect(tester.getBottomLeft(find.widgetWithText(TextButton, 'Undo')).dy, lessThanOrEqualTo(panel.top), reason: 'text $text');
+        expect(tester.getBottomLeft(find.text('Switched to 720p')).dy, lessThanOrEqualTo(panel.top), reason: 'text $text');
         await tester.pumpWidget(const SizedBox.shrink());
       }
     });
@@ -136,11 +99,11 @@ void main() {
     testWidgets('a new message replaces the old one at once; clearing fades it out', (tester) async {
       await _size(tester, phone);
       Widget toast(String? message) => _app(PlayerToastLayer(message: message), phone);
-      await tester.pumpWidget(toast('Skipped intro'));
+      await tester.pumpWidget(toast('Switched to another stream'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(toast('Switched to 720p'));
       await tester.pump();
-      expect(find.text('Skipped intro'), findsNothing);
+      expect(find.text('Switched to another stream'), findsNothing);
       expect(find.text('Switched to 720p'), findsOneWidget);
       await tester.pumpAndSettle();
       await tester.pumpWidget(toast(null));
@@ -150,30 +113,20 @@ void main() {
       expect(find.text('Switched to 720p'), findsNothing);
     });
 
-    test('the TV hint is only offered when Up would undo', () {
-      expect(tvUndoOpen(panel: false, modal: false, upNext: false, failed: false), isTrue);
-      expect(tvUndoOpen(panel: true, modal: false, upNext: false, failed: false), isFalse);
-      expect(tvUndoOpen(panel: false, modal: true, upNext: false, failed: false), isFalse);
-      expect(tvUndoOpen(panel: false, modal: false, upNext: true, failed: false), isFalse);
-      expect(tvUndoOpen(panel: false, modal: false, upNext: false, failed: true), isFalse);
+    test('Up takes the Skip button only with nothing over the video', () {
+      expect(tvSkipOpen(panel: false, modal: false, upNext: false, failed: false), isTrue);
+      expect(tvSkipOpen(panel: true, modal: false, upNext: false, failed: false), isFalse);
+      expect(tvSkipOpen(panel: false, modal: true, upNext: false, failed: false), isFalse);
+      expect(tvSkipOpen(panel: false, modal: false, upNext: true, failed: false), isFalse);
+      expect(tvSkipOpen(panel: false, modal: false, upNext: false, failed: true), isFalse);
     });
 
-    testWidgets('a plain message has no action or hint', (tester) async {
-      await _size(tester, phone);
-      await tester.pumpWidget(_app(layer(message: 'Switched to 720p'), phone));
-      await tester.pumpAndSettle();
-      expect(find.text('Switched to 720p'), findsOneWidget);
-      expect(find.byType(TextButton), findsNothing);
-      expect(find.text('Press Up to undo'), findsNothing);
-    });
-
-    testWidgets('announced through a live region, with a labelled action', (tester) async {
+    testWidgets('announced through a live region', (tester) async {
       final semantics = tester.ensureSemantics();
       await _size(tester, phone);
-      await tester.pumpWidget(_app(layer(action: 'Undo', onAction: () {}), phone));
+      await tester.pumpWidget(_app(layer(), phone));
       await tester.pumpAndSettle();
-      expect(tester.getSemantics(find.bySemanticsLabel('Skipped intro')).flagsCollection.isLiveRegion, isTrue);
-      expect(find.bySemanticsLabel('Undo'), findsOneWidget);
+      expect(tester.getSemantics(find.bySemanticsLabel('Switched to 720p')).flagsCollection.isLiveRegion, isTrue);
       semantics.dispose();
     });
 
@@ -181,15 +134,15 @@ void main() {
       await _size(tester, phone);
       await tester.pumpWidget(_app(layer(), phone, reduce: true));
       await tester.pump();
-      final opacity = tester.widget<Opacity>(find.ancestor(of: find.text('Skipped intro'), matching: find.byType(Opacity)).first);
+      final opacity = tester.widget<Opacity>(find.ancestor(of: find.text('Switched to 720p'), matching: find.byType(Opacity)).first);
       expect(opacity.opacity, 1);
-      final transform = tester.widget<Transform>(find.ancestor(of: find.text('Skipped intro'), matching: find.byType(Transform)).first);
+      final transform = tester.widget<Transform>(find.ancestor(of: find.text('Switched to 720p'), matching: find.byType(Transform)).first);
       expect(transform.transform.getTranslation().y, 0);
     });
 
     testWidgets('a long message wraps to two lines without overflowing', (tester) async {
       await _size(tester, phone);
-      await tester.pumpWidget(_app(layer(message: 'A very long message ' * 8, action: 'Undo', onAction: () {}), phone, text: 1.3));
+      await tester.pumpWidget(_app(layer(message: 'A very long message ' * 8), phone, text: 1.3));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
@@ -298,19 +251,231 @@ void main() {
   });
 
   group('Settings', () {
-    testWidgets('Skip intros and recaps is on by default and saves, with attribution', (tester) async {
+    testWidgets('the Skip intro button is on by default and saves, with attribution', (tester) async {
       await _size(tester, phone);
       await tester.pumpWidget(_app(const SettingsScreen(), phone, text: 1.3));
       await tester.pumpAndSettle();
       expect(settings.skipSegments, isTrue);
-      expect(find.textContaining('Skip intros and recaps: On'), findsOneWidget);
+      expect(find.textContaining('Skip intro button: On'), findsOneWidget);
       expect(find.textContaining('IntroDB'), findsOneWidget);
-      await tester.ensureVisible(find.textContaining('Skip intros and recaps: On'));
-      await tester.tap(find.textContaining('Skip intros and recaps: On'));
+      await tester.ensureVisible(find.textContaining('Skip intro button: On'));
+      await tester.tap(find.textContaining('Skip intro button: On'));
       await tester.pumpAndSettle();
       expect(settings.skipSegments, isFalse);
-      expect(find.textContaining('Skip intros and recaps: Off'), findsOneWidget);
+      expect(find.textContaining('Skip intro button: Off'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('auto-skip is off by default, saves, and goes away with the button', (tester) async {
+      await _size(tester, phone);
+      await tester.pumpWidget(_app(const SettingsScreen(), phone, text: 1.3));
+      await tester.pumpAndSettle();
+      expect(settings.autoSkip, isFalse);
+      final off = find.textContaining('Auto-skip intros and recaps: Off');
+      await tester.ensureVisible(off);
+      await tester.pumpAndSettle();
+      await tester.tap(off);
+      await tester.pumpAndSettle();
+      expect(settings.autoSkip, isTrue);
+      expect(find.textContaining('Auto-skip intros and recaps: On'), findsOneWidget);
+
+      final button = find.textContaining('Skip intro button: On');
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Auto-skip intros and recaps'), findsNothing);
+      expect(settings.autoSkip, isTrue, reason: 'kept for when the button comes back');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the auto-skip row opens and closes instead of jumping the page', (tester) async {
+      await _size(tester, phone);
+      await tester.pumpWidget(_app(const SettingsScreen(), phone));
+      await tester.pumpAndSettle();
+      double below() => tester.getTopLeft(find.textContaining('Audio language')).dy;
+      final open = below();
+      // Indented under the row it depends on.
+      expect(tester.getTopLeft(find.textContaining('Auto-skip')).dx, greaterThan(tester.getTopLeft(find.textContaining('Skip intro button')).dx));
+      await tester.tap(find.textContaining('Skip intro button: On'));
+      // The row fades as the space closes, together.
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(FlickTokens.stateDuration ~/ 3);
+      final between = below();
+      await tester.pump(FlickTokens.stateDuration);
+      await tester.pump();
+      final closed = below();
+      await tester.pumpAndSettle();
+      expect(below(), closed, reason: 'closed by the end of stateDuration');
+      expect(between, inExclusiveRange(closed, open));
+    });
+
+    testWidgets('with reduced motion the auto-skip row changes without error', (tester) async {
+      await _size(tester, phone);
+      await tester.pumpWidget(_app(const SettingsScreen(), phone, reduce: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Skip intro button: On'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Auto-skip intros and recaps'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a saved Skip off stays off, with no migration', (tester) async {
+      SharedPreferences.setMockInitialValues({'skipSegments': false});
+      await settings.load();
+      await _size(tester, phone);
+      await tester.pumpWidget(_app(const SettingsScreen(), phone));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Skip intro button: Off'), findsOneWidget);
+    });
+  });
+
+  group('SkipButton', () {
+    Widget layer({SkipKind? kind, VoidCallback? onUnder, VoidCallback? onPressed}) => Stack(children: [
+      Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onUnder)),
+      Align(alignment: Alignment.bottomRight, child: SkipButton(kind: kind, onPressed: onPressed)),
+    ]);
+
+    testWidgets('names what it skips, at 48 dp and 1.3x, on phone and landscape', (tester) async {
+      for (final size in [phone, landscape]) {
+        await _size(tester, size);
+        for (final (kind, label) in [(SkipKind.intro, 'Skip intro'), (SkipKind.recap, 'Skip recap')]) {
+          await tester.pumpWidget(_app(layer(kind: kind, onPressed: () {}), size, text: 1.3));
+          await tester.pumpAndSettle();
+          expect(find.text(label), findsOneWidget);
+          expect(tester.getSize(find.byType(SkipButton)).height, greaterThanOrEqualTo(FlickTokens.minTouchTarget));
+          expect(find.text('Press Up'), findsNothing, reason: 'phones have no remote');
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+
+    testWidgets('a tap gives a haptic and acts once; beside it reaches the player', (tester) async {
+      await _size(tester, phone);
+      final haptics = <String?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments as String?);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      var presses = 0, under = 0;
+      await tester.pumpWidget(_app(layer(kind: SkipKind.intro, onPressed: () => presses++, onUnder: () => under++), phone));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Skip intro'));
+      expect((presses, under), (1, 0));
+      expect(haptics, ['HapticFeedbackType.lightImpact']);
+      await tester.tapAt(const Offset(50, 50));
+      expect((presses, under), (1, 1));
+    });
+
+    testWidgets('hidden is out of input and semantics at once, keeping its label through the exit', (tester) async {
+      await _size(tester, phone);
+      final semantics = tester.ensureSemantics();
+      var presses = 0, under = 0;
+      await tester.pumpWidget(_app(layer(kind: SkipKind.recap, onPressed: () => presses++, onUnder: () => under++), phone));
+      await tester.pumpAndSettle();
+      final centre = tester.getCenter(find.text('Skip recap'));
+      expect(find.bySemanticsLabel('Skip recap'), findsOneWidget);
+
+      await tester.pumpWidget(_app(layer(onPressed: () => presses++, onUnder: () => under++), phone));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('Skip recap'), findsOneWidget, reason: 'the label stays through the exit');
+      expect(find.semantics.byLabel('Skip recap'), findsNothing);
+      await tester.tapAt(centre);
+      expect((presses, under), (0, 1), reason: 'taps pass straight through');
+
+      await tester.pumpAndSettle();
+      expect(find.text('Skip recap'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('a screen reader hears a button, and can press it', (tester) async {
+      await _size(tester, phone);
+      final semantics = tester.ensureSemantics();
+      var presses = 0;
+      await tester.pumpWidget(_app(layer(kind: SkipKind.intro, onPressed: () => presses++), phone));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(find.bySemanticsLabel('Skip intro')),
+        isSemantics(isButton: true, isLiveRegion: true, hasTapAction: true));
+      tester.semantics.tap(find.semantics.byLabel('Skip intro'));
+      expect(presses, 1);
+      semantics.dispose();
+    });
+
+    testWidgets('reduced motion fades without moving or pressing in', (tester) async {
+      await _size(tester, phone);
+      await tester.pumpWidget(_app(layer(onPressed: () {}), phone, reduce: true));
+      await tester.pumpWidget(_app(layer(kind: SkipKind.intro, onPressed: () {}), phone, reduce: true));
+      await tester.pump(const Duration(milliseconds: 40));
+      final transform = tester.widget<Transform>(find.descendant(of: find.byType(SkipButton), matching: find.byType(Transform)).first);
+      expect(transform.transform.getTranslation().y, 0);
+      final fade = tester.widget<Opacity>(find.descendant(of: find.byType(SkipButton), matching: find.byType(Opacity)));
+      expect(fade.opacity, inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(tester.getCenter(find.text('Skip intro')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 1);
+      await gesture.up();
+    });
+
+    testWidgets('video shows through it', (tester) async {
+      await _size(tester, phone);
+      await tester.pumpWidget(_app(layer(kind: SkipKind.intro, onPressed: () {}), phone));
+      await tester.pumpAndSettle();
+      final box = tester.widget<DecoratedBox>(find.descendant(of: find.byType(SkipButton),
+        matching: find.byWidgetPredicate((w) => w is DecoratedBox && (w.decoration as BoxDecoration).color != null)));
+      final fill = (box.decoration as BoxDecoration).color!;
+      expect(fill.a, inExclusiveRange(0.5, 1));
+      // Light text over this fill on a white frame, the worst case.
+      final worst = Color.alphaBlend(fill, const Color(0xFFFFFFFF));
+      final contrast = (FlickTokens.textPrimary.computeLuminance() + 0.05) / (worst.computeLuminance() + 0.05);
+      expect(contrast, greaterThanOrEqualTo(4.5));
+    });
+
+    testWidgets('the slash keeps its own opaque cell, so it reads on any frame', (tester) async {
+      await _size(tester, phone);
+      for (final text in [1.0, 1.3]) {
+        await tester.pumpWidget(_app(layer(kind: SkipKind.intro, onPressed: () {}), phone, text: text));
+        await tester.pumpAndSettle();
+        final cell = find.descendant(of: find.byType(SkipButton), matching: find.byWidgetPredicate((w) => w is ColoredBox));
+        final colour = tester.widget<ColoredBox>(cell).color;
+        expect(colour.a, 1);
+        final contrast = (FlickTokens.accent.computeLuminance() + 0.05) / (colour.computeLuminance() + 0.05);
+        expect(contrast, greaterThanOrEqualTo(3));
+        final off = tester.getCenter(find.byType(SlashMarker)).dx - tester.getCenter(cell).dx;
+        expect(off.abs(), lessThanOrEqualTo(1), reason: 'centred at text $text');
+      }
+    });
+
+    testWidgets('a change of segment crossfades the label; reduced motion has no size animation', (tester) async {
+      await _size(tester, phone);
+      await tester.pumpWidget(_app(layer(kind: SkipKind.intro, onPressed: () {}), phone));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(SkipButton), matching: find.byType(AnimatedSize)), findsOneWidget);
+      await tester.pumpWidget(_app(layer(kind: SkipKind.recap, onPressed: () {}), phone));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(find.text('Skip recap'), findsOneWidget);
+      expect(find.text('Skip intro'), findsOneWidget, reason: 'still fading out');
+      await tester.pumpAndSettle();
+      expect(find.text('Skip intro'), findsNothing);
+      await tester.pumpWidget(_app(layer(kind: SkipKind.intro, onPressed: () {}), phone, reduce: true));
+      await tester.pump();
+      expect(find.descendant(of: find.byType(SkipButton), matching: find.byType(AnimatedSize)), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+      expect(find.text('Skip intro'), findsOneWidget);
+    });
+
+    testWidgets('a finger down presses it in', (tester) async {
+      await _size(tester, phone);
+      await tester.pumpWidget(_app(layer(kind: SkipKind.intro, onPressed: () {}), phone));
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(tester.getCenter(find.text('Skip intro')));
+      await tester.pump();
+      expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 0.97);
+      await gesture.up();
+      await tester.pumpAndSettle();
     });
   });
 }

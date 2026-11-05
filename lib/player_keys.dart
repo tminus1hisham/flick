@@ -42,7 +42,7 @@ TvPlayerCommand tvPlayerKey(LogicalKeyboardKey key, {required bool bar, required
   if (bar) return key == LogicalKeyboardKey.arrowDown ? TvPlayerCommand.hide : TvPlayerCommand.none;
   if (key == LogicalKeyboardKey.arrowLeft) return TvPlayerCommand.backward;
   if (key == LogicalKeyboardKey.arrowRight) return TvPlayerCommand.forward;
-  if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) return TvPlayerCommand.show;
+  if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) return repeat ? TvPlayerCommand.none : TvPlayerCommand.show;
   if (key == LogicalKeyboardKey.select || key == LogicalKeyboardKey.enter ||
       key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.gameButtonA || key == LogicalKeyboardKey.space) {
     return repeat ? TvPlayerCommand.none : TvPlayerCommand.toggle;

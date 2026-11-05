@@ -41,10 +41,16 @@ class Settings {
     if (!await _prefs.setBool('autoplayPreviews', on)) throw StateError('Could not save preview preference');
   }
 
-  /// Skips intros, recaps and outros with IntroDB; off, no lookup is made.
+  /// The Skip button and Up Next's outro timing, from IntroDB; off, no lookup is made.
   bool get skipSegments => _prefs.getBool('skipSegments') ?? true;
   Future<void> saveSkipSegments(bool on) async {
     if (!await _prefs.setBool('skipSegments', on)) throw StateError('Could not save skip preference');
+  }
+
+  /// Leaves intros and recaps without waiting for the button. Needs [skipSegments], which supplies the timestamps.
+  bool get autoSkip => _prefs.getBool('autoSkip') ?? false;
+  Future<void> saveAutoSkip(bool on) async {
+    if (!await _prefs.setBool('autoSkip', on)) throw StateError('Could not save auto-skip preference');
   }
 
   /// The one-time notice that torrents share the IP address has been accepted.

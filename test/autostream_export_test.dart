@@ -6,9 +6,11 @@ import 'package:flick/history.dart';
 import 'package:flick/screens/buffering.dart';
 import 'package:flick/screens/player_toast.dart';
 import 'package:flick/screens/settings.dart';
+import 'package:flick/screens/skip_button.dart';
 import 'package:flick/screens/torrent_notice.dart';
 import 'package:flick/screens/tv_player.dart';
 import 'package:flick/screens/watch_now.dart';
+import 'package:flick/skip.dart';
 import 'package:flick/stall.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -108,7 +110,7 @@ void main() {
         playing: true, panel: false, tracks: const SizedBox(), muted: false, onVolume: () async {},
         buffering: (phase: BufferPhase.hidden, progress: null), onToggle: _noop, onSeek: (_) {}, onExit: _noop,
         onTracks: _noop, onCloseTracks: _noop, onRetry: _noop)),
-      const Positioned.fill(child: PlayerToast(message: 'Skipped intro', actionLabel: 'Undo')),
+      const Positioned.fill(child: PlayerToast(message: 'Switched to 720p')),
     ]));
     Future<void> showBar() async {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
@@ -122,11 +124,22 @@ void main() {
     }
     Future<void> showSettingsRow() async {
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.ensureVisible(find.textContaining('Skip intros and recaps'));
+      await tester.ensureVisible(find.textContaining('Skip intro button'));
       await tester.pump(const Duration(milliseconds: 400));
     }
-    Widget skipped(BuildContext _) => video(const PlayerToast(message: 'Skipped intro', actionLabel: 'Undo', onAction: _noop));
     Widget switched(BuildContext _) => video(const PlayerToast(message: 'Switched to 720p'));
+    // Over the frame's bright end, the hardest case for something translucent.
+    // On TV, where the code really puts it, above the real bar.
+    Widget skipOverBar(BuildContext _) => video(TvPlayerControls(title: 'Flash Gordon', subtitle: 'S1 E2 · The Tunnel of Terror',
+      position: const Duration(minutes: 2), duration: const Duration(minutes: 10), buffer: const Duration(minutes: 3),
+      playing: true, panel: false, tracks: const SizedBox(), muted: false, onVolume: () async {},
+      buffering: (phase: BufferPhase.hidden, progress: null), onToggle: _noop, onSeek: (_) {}, onExit: _noop,
+      onTracks: _noop, onCloseTracks: _noop, onRetry: _noop, skip: const SkipButton(kind: SkipKind.intro)));
+    Widget skip(BuildContext _) => Stack(children: [
+      Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+        colors: [FlickTokens.surface2, FlickTokens.textPrimary])))),
+      const Positioned(right: FlickTokens.railGap, bottom: 56, child: SkipButton(kind: SkipKind.intro)),
+    ]);
     Widget notice(BuildContext context) => TextButton(onPressed: () => showTorrentNotice(context), child: const Text('open'));
     Widget failed(BuildContext _) => const WatchNowScreen((id: 'tt1', type: 'movie', name: 'The Kid', poster: null, releaseInfo: null, scope: null));
     addons = _FailingAddons();
@@ -139,8 +152,8 @@ void main() {
 
     for (final (name, size, scale) in [('phone', phone, 1.0), ('phone-1.3', phone, 1.3), ('large', large, 1.0), ('landscape', wide, 1.0), ('landscape-1.3', wide, 1.3)]) {
       await export('loading-$name', size, panel, scale: scale);
-      await export('toast-undo-$name', size, skipped, scale: scale);
       await export('toast-switched-$name', size, switched, scale: scale);
+      await export('skip-$name', size, skip, scale: scale);
       await export('notice-$name', size, notice, scale: scale, then: openNotice);
       await export('error-$name', size, failed, scale: scale);
       await export('loading-poster-$name', size, poster, scale: scale);
@@ -151,8 +164,8 @@ void main() {
     }
     for (final (name, scale) in [('tv', 1.0), ('tv-1.3', 1.3)]) {
       await export('loading-$name', tv, panel, scale: scale, tv: true);
-      await export('toast-undo-$name', tv, skipped, scale: scale, tv: true);
       await export('toast-switched-$name', tv, switched, scale: scale, tv: true);
+      await export('skip-$name', tv, skipOverBar, scale: scale, tv: true, then: showBar);
       await export('notice-$name', tv, notice, scale: scale, tv: true, then: openNotice);
       await export('error-$name', tv, failed, scale: scale, tv: true);
       await export('error-focus-$name', tv, failed, scale: scale, tv: true, then: moveFocus);

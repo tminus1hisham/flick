@@ -108,6 +108,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _language(String? code, String fallback) =>
       code == null ? fallback : code == 'off' ? 'Off' : subtitleLanguageName(code);
 
+  /// Depends on the row above, so it is indented under it, and it opens and closes rather than jumping the page.
+  Widget _autoSkipRow() {
+    final row = AnimatedSwitcher(
+      duration: FlickTokens.stateDuration,
+      // The outgoing row takes no space, so the page closes up as it fades.
+      layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [for (final row in previous) Positioned(left: 0, top: 0, child: row), ?current]),
+      child: settings.skipSegments
+          ? Padding(
+              key: const ValueKey('auto-skip'),
+              padding: const EdgeInsets.only(left: FlickTokens.railGap, top: FlickTokens.railGap),
+              child: HomeAction('Auto-skip intros and recaps: ${settings.autoSkip ? 'On' : 'Off'}', Icons.keyboard_double_arrow_right,
+                () => _save(() => settings.saveAutoSkip(!settings.autoSkip), 'Could not save auto-skip preference. Try again.')))
+          : const SizedBox.shrink(),
+    );
+    // A zero-length AnimatedSize asserts on a resize, so reduced motion leaves it out.
+    return MediaQuery.disableAnimationsOf(context) ? row : AnimatedSize(
+      duration: FlickTokens.stateDuration,
+      curve: FlickTokens.curveIn,
+      alignment: Alignment.topLeft,
+      child: row,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => SourcesScreen(title: 'Settings', header: FocusTraversalGroup(
     policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
@@ -126,8 +149,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         HomeAction('Autoplay next episode: ${settings.autoplayNext ? 'On' : 'Off'}',
           Icons.skip_next_outlined, _autoplayNext),
         const SizedBox(height: FlickTokens.railGap),
-        HomeAction('Skip intros and recaps: ${settings.skipSegments ? 'On' : 'Off'}', Icons.fast_forward_outlined,
+        HomeAction('Skip intro button: ${settings.skipSegments ? 'On' : 'Off'}', Icons.fast_forward_outlined,
           () => _save(() => settings.saveSkipSegments(!settings.skipSegments), 'Could not save skip preference. Try again.')),
+        // One slot either way, so the rows below keep their state when this one goes.
+        _autoSkipRow(),
         Padding(padding: const EdgeInsets.only(top: 4),
           child: Text('Intro data provided by IntroDB (introdb.app)', style: context.tv ? FlickTv.meta : FlickText.metadata)),
         const SizedBox(height: FlickTokens.railGap),

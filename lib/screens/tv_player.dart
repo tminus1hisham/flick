@@ -11,9 +11,9 @@ import '../stall.dart';
 import '../theme.dart';
 import 'buffering.dart';
 
-/// Whether Up would undo the toast's skip. Anything open over the video takes Up for itself, and the toast must not
+/// Whether Up would take the Skip button. Anything open over the video takes Up for itself, and the button must not
 /// offer what the remote won't do.
-bool tvUndoOpen({required bool panel, required bool modal, required bool upNext, required bool failed}) =>
+bool tvSkipOpen({required bool panel, required bool modal, required bool upNext, required bool failed}) =>
     !panel && !modal && !upNext && !failed;
 
 /// Remote controls, independent of libmpv so the complete key/focus contract is widget-testable.
@@ -23,7 +23,7 @@ class TvPlayerControls extends StatefulWidget {
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
     required this.muted, required this.onVolume, this.onSpeed,
     required this.onTracks, required this.onCloseTracks, required this.onRetry,
-    this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.onUndo, this.panelShown = false, this.panelHeld = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
+    this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.onSkip, this.skip, this.panelShown = false, this.panelHeld = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
   final String? subtitle, error, logo, poster;
   final bool waiting;
@@ -41,8 +41,9 @@ class TvPlayerControls extends StatefulWidget {
   final Future<void> Function()? onSpeed;
   final VoidCallback? onNext, onQueue, onChooseSource, onLive;
 
-  /// Up undoes the skip the player's toast just reported.
-  final VoidCallback? onUndo;
+  /// Up takes the Skip button, while it shows.
+  final VoidCallback? onSkip;
+  final Widget? skip;
 
   /// See [BufferingPanel.initiallyShown].
   final bool panelShown;
@@ -133,9 +134,10 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       }
       return KeyEventResult.ignored;
     }
-    if (key == LogicalKeyboardKey.arrowUp && !_card.hasFocus && widget.onUndo != null &&
-        tvUndoOpen(panel: widget.panel, modal: widget.modal, upNext: widget.upNextVisible, failed: widget.error != null)) {
-      widget.onUndo!();
+    // Down only: holding Up must not run on into the next segment's button.
+    if (key == LogicalKeyboardKey.arrowUp && event is KeyDownEvent && !_card.hasFocus && widget.onSkip != null &&
+        tvSkipOpen(panel: widget.panel, modal: widget.modal, upNext: widget.upNextVisible, failed: widget.error != null)) {
+      widget.onSkip!();
       return KeyEventResult.handled;
     }
     if (_bar && !widget.panel && key == LogicalKeyboardKey.arrowUp && widget.upNextVisible &&
@@ -308,6 +310,9 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
               if (_hint != null) Positioned(left: FlickTv.insetH, right: FlickTv.insetH, bottom: FlickTv.insetV + 40,
                 child: Center(child: Semantics(liveRegion: true, child: Text('Seeking ${playerTime(_hint!)}',
                   style: monoStyle.copyWith(fontSize: 18, backgroundColor: FlickTokens.surface1))))),
+              // Just above the bar, at 1.3x text too.
+              if (widget.skip != null) Positioned(key: const ValueKey('skip'), right: FlickTv.insetH + FlickTv.gridPad,
+                bottom: FlickTv.insetV + 92, child: widget.skip!),
             ]))),
           if (widget.error != null) Positioned.fill(child: ExcludeFocus(excluding: widget.panel,
             child: ColoredBox(color: FlickTokens.background, child: Center(child: Padding(
