@@ -53,6 +53,13 @@ class Settings {
     if (!await _prefs.setBool('autoSkip', on)) throw StateError('Could not save auto-skip preference');
   }
 
+  /// SharedPreferences updates its cache before writing, so a failed save would otherwise read back as saved.
+  Future<void> restoreSaved() async {
+    try {
+      await _prefs.reload();
+    } catch (_) { /* The save's own failure is what gets reported. */ }
+  }
+
   /// The one-time notice that torrents share the IP address has been accepted.
   bool get torrentNoticeSeen => _prefs.getBool('torrentNoticeSeen') ?? false;
   Future<bool> saveTorrentNoticeSeen() => _prefs.setBool('torrentNoticeSeen', true);

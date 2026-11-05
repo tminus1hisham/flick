@@ -97,7 +97,14 @@ Future<void> _pump(WidgetTester tester, {double textScale = 1, bool tv = false, 
   ));
 }
 
+Future<void> _open(WidgetTester tester) async {
+  if (find.byType(TextField).evaluate().isNotEmpty) return;
+  await tester.tap(find.text('Add a source'));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _submit(WidgetTester tester, String link) async {
+  await _open(tester);
   await tester.enterText(find.byType(TextField), link);
   await tester.pumpAndSettle(); // the field scrolls its caret into view first
   await tester.ensureVisible(find.byType(FilledButton));
@@ -122,31 +129,34 @@ void main() {
       await _pump(tester, tv: tv, textScale: 1.3, settingsTab: true);
       await tester.pumpAndSettle();
       Future<void> reveal(Finder target) async {
-        await tester.scrollUntilVisible(target, 200, scrollable: find.byType(Scrollable).first);
+        await tester.scrollUntilVisible(target, 200,
+          scrollable: find.descendant(of: find.byType(SourcesList), matching: find.byType(Scrollable)).first);
+        await tester.pumpAndSettle();
+      }
+      Future<void> stop(String label) async {
+        await tester.tap(find.text(label));
         await tester.pumpAndSettle();
       }
       expect(find.text('Settings'), findsOneWidget);
-      expect(find.byTooltip('Autoplay previews: Off'), findsOneWidget);
-      expect(find.byTooltip('Viewing history'), findsOneWidget);
-      final previews = tester.getRect(find.byTooltip('Autoplay previews: Off'));
-      final history = tester.getRect(find.byTooltip('Viewing history'));
-      expect(previews.center.dy, history.center.dy);
-      expect(previews.right, lessThan(history.left));
-      expect(previews.height, greaterThanOrEqualTo(48));
-      expect(history.height, greaterThanOrEqualTo(48));
-      await reveal(find.text('WatchHub'));
-      await tester.tap(find.text('WatchHub')); await tester.pumpAndSettle();
-      expect(_fake.calls, ['setEnabled watchhub false']);
+      expect(find.text('Autoplay previews'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Viewing history'), 200,
+        scrollable: find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.ancestor(of: find.text('Viewing history'), matching: find.byType(InkWell))).height, greaterThanOrEqualTo(48));
+      await stop('Language');
+      await stop('Sources');
+      // Top to bottom, the order they appear in.
+      await _submit(tester, 'nope'); await tester.pumpAndSettle();
+      expect(find.text("That isn't a Stremio addon link"), findsOneWidget);
       final remove = tv ? find.text('Northstar') : find.byTooltip('Remove Northstar');
       await reveal(remove); await tester.tap(remove); await tester.pumpAndSettle();
       expect(find.text('Northstar removed'), findsOneWidget);
       await tester.tap(find.text('Undo')); await tester.pumpAndSettle();
       expect(_fake.calls.last, 'restore northstar');
-      await reveal(find.byType(TextField));
-      await _submit(tester, 'nope'); await tester.pumpAndSettle();
-      expect(find.text("That isn't a Stremio addon link"), findsOneWidget);
-      await reveal(find.text('Check for updates'));
-      expect(find.text('App updates'), findsOneWidget);
+      await reveal(find.text('WatchHub'));
+      await tester.tap(find.text('WatchHub')); await tester.pumpAndSettle();
+      expect(_fake.calls.last, 'setEnabled watchhub false');
+      await stop('App');
       expect(find.text('Check for updates').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -155,11 +165,6 @@ void main() {
   testWidgets('TV remote reveals rows and keeps focus through Remove and Undo at larger text', (tester) async {
     await _pump(tester, tv: true, textScale: 1.3);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.sendKeyEvent(LogicalKeyboardKey.select);
-    await tester.pumpAndSettle();
-    expect(_fake.calls, ['setEnabled pdm false']);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
     final before = FocusManager.instance.primaryFocus;
@@ -174,7 +179,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(_fake.calls.last, 'restore northstar');
     expect(FocusManager.instance.primaryFocus, same(before));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(_fake.calls.last, 'setEnabled pdm false');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the form opens with the field focused and collapsing keeps the draft', (tester) async {
+    await _pump(tester);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Add a source'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
+    await tester.enterText(find.byType(TextField), 'https://draft.example');
+    await tester.tap(find.text('Add a source'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Add a source'));
+    await tester.pumpAndSettle();
+    expect(find.text('https://draft.example'), findsOneWidget);
+  });
+
+  testWidgets('on TV the field never takes focus unasked', (tester) async {
+    await _pump(tester, tv: true);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isFalse);
+  });
+
+  testWidgets('sources you added sit above the built-ins, so a new one is seen arriving', (tester) async {
+    await _pump(tester);
+    expect(tester.getTopLeft(find.text('Added by you')).dy, lessThan(tester.getTopLeft(find.text('Built-in')).dy));
+    expect(tester.getTopLeft(find.text('Add a source')).dy, lessThan(tester.getTopLeft(find.text('Added by you')).dy));
   });
 
   testWidgets('bundled rows have switches; Cinemeta is locked on', (tester) async {
@@ -209,7 +251,7 @@ void main() {
     expect(find.text('Checking link…'), findsOneWidget);
     _fake.pendingAdd!.complete(_Addon('ok', 'Ok'));
     await tester.pumpAndSettle();
-    expect(find.text('Add source'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing, reason: 'the form closes once the source is in');
 
     await _submit(tester, 'nope');
     await tester.pumpAndSettle();
@@ -232,8 +274,6 @@ void main() {
         'down': "Couldn't reach it. Check the link and your connection.",
         'server': "The addon's server had a problem. Try again in a moment.",
       }.entries) {
-        await tester.scrollUntilVisible(find.byType(TextField), 200, scrollable: find.byType(Scrollable).first);
-        await tester.pumpAndSettle();
         await _submit(tester, entry.key); await tester.pumpAndSettle();
         expect(find.text(entry.value), findsOneWidget);
         expect(find.text(entry.key), findsOneWidget);
@@ -259,9 +299,9 @@ void main() {
     expect(tester.getTopLeft(find.text('Northstar')).dy, lessThan(tester.getTopLeft(find.text('Atlas')).dy));
   });
 
-  testWidgets('four addons and the form fit 360×640; 1.3× text does not overflow', (tester) async {
-    _fake.list.removeLast();
+  testWidgets('the open form fits 360×640 at the top of the list; 1.3× text does not overflow', (tester) async {
     await _pump(tester);
+    await _open(tester);
     expect(tester.getBottomLeft(find.text('Add source')).dy, lessThan(616));
     await _pump(tester, textScale: 1.3);
     expect(tester.takeException(), isNull);

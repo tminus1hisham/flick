@@ -112,7 +112,10 @@ void main() {
       await saved.load();
     await settings.load();
       await pump(tester, tv: tv, settingsTab: true);
-      await tester.tap(find.byTooltip('Viewing history'));
+      await tester.scrollUntilVisible(find.text('Viewing history'), 200,
+        scrollable: find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Viewing history'));
       await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsOneWidget);
       expect(find.text('No unfinished videos'), findsOneWidget);
