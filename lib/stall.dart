@@ -160,6 +160,27 @@ class StuckWatch {
   }
 }
 
+/// How far playback must move past its first position before Starting gives way. On a phone mpv paused to buffer 411 ms
+/// after reporting that position, which dropped the card, left the screen black, then brought up Buffering.
+const settleAdvance = Duration(seconds: 1);
+
+/// mpv reports a first position before it has any cushion, so a first position doesn't mean playback is under way.
+class StartSettle {
+  Duration? _from;
+
+  bool get holding => _from != null;
+  void start(Duration position) => _from = position;
+  void cancel() => _from = null;
+
+  /// A position report. True when it ended the hold.
+  bool position(Duration position, {required bool buffering}) {
+    final from = _from;
+    if (from == null || buffering || (position - from).abs() < settleAdvance) return false;
+    _from = null;
+    return true;
+  }
+}
+
 enum BufferPhase { hidden, starting, stalled, offline }
 
 typedef BufferView = ({
@@ -170,20 +191,22 @@ typedef BufferView = ({
 /// What the addon player's buffering panel shows (design/buffering.md, Contract).
 BufferView bufferView({
   required bool started,
+  bool settling = false,
   required bool buffering,
   required Duration waited,
   required double percent,
   required double? lastProgress,
   required bool online,
 }) {
-  final visible = !started || (buffering && waited >= const Duration(milliseconds: 600));
+  final starting = !started || settling;
+  final visible = starting || (buffering && waited >= const Duration(milliseconds: 600));
   final phase = !visible
       ? BufferPhase.hidden
       : !online
           ? BufferPhase.offline
-          : started
-              ? BufferPhase.stalled
-              : BufferPhase.starting;
+          : starting
+              ? BufferPhase.starting
+              : BufferPhase.stalled;
   final offline = phase == BufferPhase.offline;
   return (
     phase: phase,

@@ -28,6 +28,7 @@ StreamInfo Function(AddonStream) describeStream = describe;
 
 const _muted = TextStyle(color: FlickTokens.textSecondary);
 final _glass = FlickTokens.background.withValues(alpha: 0.45);
+const _titleBarHeight = 56.0;
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 String _day(DateTime d) => '${d.day} ${_months[d.month - 1]}';
@@ -47,7 +48,14 @@ class TitleScreen extends StatefulWidget {
 class _TitleScreenState extends State<TitleScreen> {
   late Future<Meta> _meta = _load();
   final _streams = GlobalKey<_StreamListState>();
+  final _scroll = ScrollController();
   int? _season;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   bool get _series => widget.preview.type == 'series';
   Future<Meta> _load() => addons.scopedMeta(widget.preview.type, widget.preview.id, widget.preview.scope);
@@ -66,12 +74,33 @@ class _TitleScreenState extends State<TitleScreen> {
       body: Stack(children: [
         FlickRefresh(onRefresh: _refresh, child: FutureBuilder<Meta>(
           future: _meta,
-          builder: (context, s) => CustomScrollView(slivers: [
+          builder: (context, s) => CustomScrollView(controller: _scroll, slivers: [
             SliverToBoxAdapter(child: _hero(s.data, loading: !s.hasData && !s.hasError)),
             ..._body(s),
             SliverPadding(padding: EdgeInsets.only(bottom: 28 + MediaQuery.paddingOf(context).bottom)),
           ]),
         )),
+        // Nothing behind the status bar and these buttons at rest, where the artwork belongs. Content scrolls under a solid bar.
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: top + _titleBarHeight,
+          child: ListenableBuilder(listenable: _scroll, builder: (context, _) {
+            final shown = _scroll.hasClients ? (_scroll.offset / _titleBarHeight).clamp(0.0, 1.0) : 0.0;
+            return IgnorePointer(
+              ignoring: shown == 0,
+              child: Opacity(
+                key: const ValueKey('title-bar'),
+                opacity: shown,
+                child: const DecoratedBox(decoration: BoxDecoration(
+                  color: FlickTokens.background,
+                  border: Border(bottom: BorderSide(color: FlickTokens.outline)),
+                )),
+              ),
+            );
+          }),
+        ),
         // Pinned so the way back stays reachable once the artwork scrolls away.
         Positioned(
           top: top + 4,
@@ -692,9 +721,10 @@ class _StreamListState extends State<_StreamList> {
   List<Widget> _group(Addon a, String? quality) {
     final r = _results[a.id];
     final List<Widget> children;
-    if (a.isMoviepire && !_asking.containsKey(a.id) && (r == null || r is List<AddonStream> && r.isEmpty)) {
+    final empty = r is List<AddonStream> && r.isEmpty;
+    if (a.isMoviepire && !_asking.containsKey(a.id) && (r == null || empty || r is MoviepireException && r.cancelled)) {
       children = [_Heading(a.name), _Notice(Icons.play_circle_outline,
-        r == null ? 'Find a source with Moviepire' : 'No Moviepire source found for this title',
+        empty ? 'No Moviepire source found for this title' : 'Find a source with Moviepire',
         detail: 'Provider verification may be required. Downloads are unavailable.',
         actions: [TextButton(onPressed: () => setState(() { _ask(a); }), child: const Text('Find Moviepire sources'))])];
     } else if (r is List<AddonStream>) {
@@ -808,7 +838,8 @@ class _StreamRowState extends State<_StreamRow> {
     final playback = widget.playback;
     final addon = widget.addon;
     final i = describeStream(stream);
-    final release = i.lines.firstOrNull ?? stream.filename ?? stream.name ?? '';
+    final release = i.lines.firstOrNull ?? stream.filename ??
+        (stream.name == i.quality ? null : stream.name) ?? playback.title;
     final seeders = i.seeders;
     final tint = switch (seeders) {
       null => FlickTokens.textSecondary,

@@ -11,6 +11,11 @@ import '../stall.dart';
 import '../theme.dart';
 import 'buffering.dart';
 
+/// Whether Up would undo the toast's skip. Anything open over the video takes Up for itself, and the toast must not
+/// offer what the remote won't do.
+bool tvUndoOpen({required bool panel, required bool modal, required bool upNext, required bool failed}) =>
+    !panel && !modal && !upNext && !failed;
+
 /// Remote controls, independent of libmpv so the complete key/focus contract is widget-testable.
 class TvPlayerControls extends StatefulWidget {
   const TvPlayerControls({required this.title, this.subtitle, required this.position, required this.duration,
@@ -18,7 +23,7 @@ class TvPlayerControls extends StatefulWidget {
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
     required this.muted, required this.onVolume, this.onSpeed,
     required this.onTracks, required this.onCloseTracks, required this.onRetry,
-    this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.onUndo, this.panelShown = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
+    this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.onUndo, this.panelShown = false, this.panelHeld = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
   final String? subtitle, error, logo, poster;
   final bool waiting;
@@ -41,6 +46,9 @@ class TvPlayerControls extends StatefulWidget {
 
   /// See [BufferingPanel.initiallyShown].
   final bool panelShown;
+
+  /// See [BufferingPanel.held].
+  final bool panelHeld;
   final ValueChanged<Duration> onSeek;
   @override
   State<TvPlayerControls> createState() => _TvPlayerControlsState();
@@ -125,7 +133,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       }
       return KeyEventResult.ignored;
     }
-    if (key == LogicalKeyboardKey.arrowUp && !widget.panel && !_card.hasFocus && !widget.upNextVisible && widget.onUndo != null) {
+    if (key == LogicalKeyboardKey.arrowUp && !_card.hasFocus && widget.onUndo != null &&
+        tvUndoOpen(panel: widget.panel, modal: widget.modal, upNext: widget.upNextVisible, failed: widget.error != null)) {
       widget.onUndo!();
       return KeyEventResult.handled;
     }
@@ -290,7 +299,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                   if (widget.subtitle != null) Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickTv.body),
                 ]))),
               Positioned.fill(child: TickerMode(enabled: !widget.panel, child: BufferingPanel(view: widget.buffering, title: widget.title, logo: widget.logo, poster: widget.poster, liveSport: widget.liveSport,
-                waiting: widget.waiting, initiallyShown: widget.panelShown))),
+                waiting: widget.waiting, initiallyShown: widget.panelShown, held: widget.panelHeld))),
               if (widget.upNext != null) Positioned(right: FlickTv.insetH + FlickTv.gridPad,
                 bottom: FlickTv.insetV + 112,
                 child: FocusScope(node: _card, child: widget.upNext!)),

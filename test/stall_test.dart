@@ -200,6 +200,42 @@ void main() {
     });
   });
 
+  group('StartSettle', () {
+    const start = Duration(minutes: 3);
+    test('holds until playback has moved far enough', () {
+      final settle = StartSettle()..start(start);
+      expect(settle.holding, isTrue);
+      expect(settle.position(start + const Duration(milliseconds: 400), buffering: false), isFalse);
+      expect(settle.holding, isTrue);
+      expect(settle.position(start + settleAdvance, buffering: false), isTrue);
+      expect(settle.holding, isFalse);
+      expect(settle.position(start + settleAdvance * 2, buffering: false), isFalse);
+    });
+
+    test('a pause to buffer straight after the first position does not end it', () {
+      final settle = StartSettle()..start(start);
+      expect(settle.position(start + settleAdvance, buffering: true), isFalse);
+      expect(settle.holding, isTrue);
+      expect(settle.position(start + settleAdvance, buffering: false), isTrue);
+    });
+
+    test('a seek either way ends it, and so does cancel', () {
+      expect((StartSettle()..start(start)).position(start - settleAdvance, buffering: false), isTrue);
+      expect((StartSettle()..start(start)).position(start + const Duration(minutes: 1), buffering: false), isTrue);
+      final settle = StartSettle()..start(start);
+      settle.cancel();
+      expect(settle.holding, isFalse);
+      expect(settle.position(start + settleAdvance, buffering: false), isFalse);
+    });
+  });
+
+  test('bufferView keeps Starting up while playback settles, with nothing buffering', () {
+    BufferView settling({bool online = true}) => bufferView(started: true, settling: true, buffering: false,
+      waited: Duration.zero, percent: 0, lastProgress: null, online: online);
+    expect(settling().phase, BufferPhase.starting);
+    expect(settling(online: false).phase, BufferPhase.offline);
+  });
+
   group('bufferView', () {
     const ms = Duration(milliseconds: 1);
     BufferView view({

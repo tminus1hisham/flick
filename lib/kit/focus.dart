@@ -189,9 +189,47 @@ class SlashMarker extends StatelessWidget {
   static final _lean = FlickTv.slashHeight * math.tan(FlickTv.slashLean * math.pi / 180);
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-        size: Size(FlickTv.slashWidth + _lean, FlickTv.slashHeight),
-        painter: const _SlashPainter(),
+  Widget build(BuildContext context) {
+    // Grows with the text it marks.
+    final height = MediaQuery.textScalerOf(context).scale(FlickTv.slashHeight);
+    return CustomPaint(
+      size: Size((FlickTv.slashWidth + _lean) * height / FlickTv.slashHeight, height),
+      painter: const _SlashPainter(),
+    );
+  }
+}
+
+/// The TV action button: filled when [primary], outlined otherwise, never under 48 dp. Sizes to its label unless the
+/// parent stretches it.
+class TvActionButton extends StatelessWidget {
+  const TvActionButton(this.label, {required this.onActivate, this.primary = false, this.autofocus = false, super.key});
+
+  final String label;
+  final VoidCallback onActivate;
+  final bool primary, autofocus;
+
+  @override
+  Widget build(BuildContext context) => FocusFrame.button(
+        semanticLabel: label,
+        autofocus: autofocus,
+        onActivate: onActivate,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: primary ? FlickTokens.accent : FlickTokens.surface2,
+            borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
+            border: primary ? null : Border.all(color: FlickTokens.outline),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter, vertical: FlickTokens.railGap),
+              child: Center(widthFactor: 1, heightFactor: 1, child: ExcludeSemantics(child: Text(
+                label,
+                style: FlickTv.body.copyWith(color: primary ? FlickTokens.onAccent : FlickTokens.textPrimary),
+              ))),
+            ),
+          ),
+        ),
       );
 }
 
@@ -200,8 +238,7 @@ class _SlashPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const w = FlickTv.slashWidth;
-    final h = size.height, lean = size.width - w;
+    final h = size.height, w = FlickTv.slashWidth * h / FlickTv.slashHeight, lean = size.width - w;
     canvas.drawPath(
       Path()..addPolygon([Offset(0, h), Offset(w, h), Offset(size.width, 0), Offset(lean, 0)], true),
       Paint()..color = FlickTokens.activeMarker,

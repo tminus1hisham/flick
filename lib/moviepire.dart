@@ -10,11 +10,15 @@ const moviepireKey = '90b2cae8d7161e8ba0f3836240d7d352';
 typedef MoviepireSource = ({String url, Map<String, String> headers});
 
 class MoviepireException implements Exception {
-  const MoviepireException(this.message);
+  const MoviepireException(this.message, {this.cancelled = false});
   final String message;
+  /// The viewer backed out, which isn't a failure to report.
+  final bool cancelled;
   @override
   String toString() => message;
 }
+
+const _cancelled = MoviepireException('Moviepire lookup was cancelled.', cancelled: true);
 
 /// The canonical identity stays in Flick; only provider lookup uses TMDB IDs.
 ({String imdb, int? season, int? episode})? moviepireIdentity(String type, String id) {
@@ -48,7 +52,7 @@ class Moviepire {
     final request = '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
     _requests[owner] = request;
     void check() {
-      if (_requests[owner] != request) throw const MoviepireException('Moviepire lookup was cancelled.');
+      if (_requests[owner] != request) throw _cancelled;
     }
     try {
       final uri = Uri.https('api.themoviedb.org', '/3/find/${identity.imdb}',
@@ -92,8 +96,8 @@ class Moviepire {
     } on MissingPluginException {
       throw const MoviepireException('Moviepire requires Android System WebView.');
     } on PlatformException catch (e) {
+      if (e.code == 'cancelled') throw _cancelled;
       throw MoviepireException(switch (e.code) {
-        'cancelled' => 'Moviepire lookup was cancelled.',
         'busy' => 'Another Moviepire lookup is open. Finish or cancel it first.',
         'timeout' => 'Moviepire took too long. Try again.',
         'unsupported' => 'Update Android System WebView to use Moviepire.',

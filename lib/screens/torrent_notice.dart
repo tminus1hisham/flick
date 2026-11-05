@@ -36,33 +36,7 @@ class _TorrentNotice extends StatelessWidget {
             : OutlinedButton(onPressed: activate, child: Text(label));
       }
 
-      return FocusFrame.button(
-        semanticLabel: label,
-        autofocus: proceed,
-        onActivate: activate,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: proceed ? FlickTokens.accent : FlickTokens.surface2,
-            borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-            border: proceed ? null : Border.all(color: FlickTokens.outline),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: FlickTokens.pageGutter,
-                vertical: FlickTokens.railGap,
-              ),
-              child: Center(child: ExcludeSemantics(child: Text(
-                label,
-                style: FlickTv.body.copyWith(
-                  color: proceed ? FlickTokens.onAccent : FlickTokens.textPrimary,
-                ),
-              ))),
-            ),
-          ),
-        ),
-      );
+      return TvActionButton(label, onActivate: activate, primary: proceed, autofocus: proceed);
     }
 
     return InitialFocus(child: SingleChildScrollView(

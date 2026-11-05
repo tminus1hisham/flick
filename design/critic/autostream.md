@@ -6,7 +6,7 @@ Renders: `design/critic/autostream/` (untracked). Export with `flutter test --da
 
 distinct 6, hierarchy 6, motion 5, craft 7, states 7, theme 5, a11y 7, space 8. Fixed: panel covering the toast on a landscape phone, static Starting panel, 1.21:1 fallback title, toast hard-cut exit, Watch Now blink, TV type and width, notice tile, "Shown once", TV undo hint with the bar open, 12 s Undo for screen-reader users, TV title under the toast, Undo corners, TV drag handle, TV error emphasis.
 
-## Round 2: FAIL (open, the user decides what happens next)
+## Round 2: FAIL (the user chose to fix these; see the fix round below)
 
 distinct 7, hierarchy 5, motion 5, craft 7, states 7, theme 9, a11y 7, space 7. The two 5s are rubric caps, mostly from the Watch Now error state.
 
@@ -26,3 +26,31 @@ distinct 7, hierarchy 5, motion 5, craft 7, states 7, theme 9, a11y 7, space 7. 
 14. Low: the sweep restarts at the handoff; a replaced toast overlaps the old one for 120 ms; add a `RepaintBoundary` around the sweep.
 
 Holds up: toast pass-through and focus behaviour, kit sheet fit at every size, measured contrast, no blacklist hits.
+
+## Fix round for round 2 (2026-11-05): no critic has scored this yet
+
+All 14 findings changed, on branch `auto-stream-design-fixes`. No round 3 has run, so the FAIL above stands until one does.
+
+| # | Change |
+|---|---|
+| 1 | Watch Now's body crossfades with the motion tokens; the title page opens on `EpisodeRoute(next: true, crossfade: true)`. Covered by the player, the body drops without a fade. |
+| 2 | While an image loads it shows the layer below it, then crossfades over that layer and replaces it, so a transparent logo never shows the poster through it. |
+| 3 | The error reuses the panel's card (`StatusCard`): slash, "Couldn't open The Kid", one secondary line with no "addon", left-aligned actions. |
+| 4 | Export adds poster and logo fixtures, Buffering, Waiting for connection, Settings, the real TV bar under the toast, and TV focus rings. |
+| 5 | The sweep is a feathered `ShaderMask` (`artworkSweep`). |
+| 6 | `BufferingPanel.held`: fades out and stops its ticker while the notice is open. |
+| 7 | With no artwork URL, the card hugs the title. |
+| 8 | Undo is a 32 dp pill in a 48 dp target: 48 dp card, against 36 dp with no action. |
+| 9 | The TV toast's offset is computed from the text scale. |
+| 10 | `TvActionButton`, shared by the notice and the error, never under 48 dp. |
+| 11 | `tvUndoOpen` decides both the Up key and the hint; the hint is said once. |
+| 12 | The status is set in `textSecondary`. |
+| 13 | `SlashMarker` scales with text, on the first line of a wrapped error heading. |
+| 14 | The sweep follows the wall clock across a handoff; a replaced toast goes at once (`PlayerToastLayer`); `RepaintBoundary` around the sweep. |
+
+Limits of the evidence:
+- Poster and logo are generated fixtures, not real artwork. The phone's media_kit bar can't be pumped, so "toast with the bar visible" exists on TV only.
+- `PlayerScreen` can't be pumped, so `_noticeOpen` and `_tvUndoOpen` in the player have no test of their own. Their pieces do: `held`, `panelHeld` and `tvUndoOpen`.
+- The sweep's wall-clock start has no test.
+- A card whose artwork URL fails stays 72 dp tall with the title centred, rather than jumping in size.
+- Nothing here has run on a device.

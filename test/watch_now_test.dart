@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flick/addons.dart';
 import 'package:flick/history.dart';
+import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/route.dart';
 import 'package:flick/moviepire.dart' show moviepireId;
 import 'package:flick/playback.dart' show Playback;
 import 'package:flick/screens/buffering.dart';
@@ -132,7 +134,7 @@ void main() {
     await _pump(tester, _preview, played);
     await tester.pump();
     expect(find.byType(BufferingPanel), findsOneWidget);
-    expect(find.text('Starting playback'), findsOneWidget);
+    expect(find.byType(ArtworkProgress), findsOneWidget);
     expect(find.textContaining('peer'), findsNothing);
     expect(played, isEmpty);
     pending.complete(_meta(type: 'movie'));
@@ -172,6 +174,8 @@ void main() {
     expect(played, isEmpty);
     expect(find.byType(TitleScreen), findsOneWidget);
     expect(find.text('Install a stream source to find playable links'), findsOneWidget);
+    final route = ModalRoute.of(tester.element(find.byType(TitleScreen)));
+    expect(route, isA<EpisodeRoute<void>>().having((r) => r.crossfade, 'crossfade', isTrue), reason: 'fades in, no stock slide');
   });
 
   testWidgets('only Moviepire switched on: the title page offers its explicit lookup', (tester) async {
@@ -190,6 +194,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(played, isEmpty);
     expect(find.byType(TitleScreen), findsOneWidget);
+  });
+
+  testWidgets('loading crossfades into the error, and Retry can only fire once', (tester) async {
+    final fake = _Addons(AddonException(AddonError.timeout));
+    addons = fake;
+    await _pump(tester, _preview, []);
+    await tester.pump();
+    expect(find.byType(BufferingPanel), findsOneWidget, reason: 'still fading out');
+    expect(find.text('Retry'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byType(BufferingPanel), findsNothing);
+
+    fake.answer = Completer<Meta>();
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(find.text('Retry'), findsOneWidget, reason: 'fading out, still under the finger');
+    await tester.tap(find.text('Retry'), warnIfMissed: false);
+    await tester.pump(const Duration(seconds: 1));
+    expect(fake.calls, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final tv in [false, true]) {
+    testWidgets('the error names the title, says no more than it knows, and lines up (${tv ? 'TV' : 'phone'})', (tester) async {
+      device.tv = tv;
+      addons = _Addons(AddonException(AddonError.timeout));
+      await _pump(tester, _preview, [], size: tv ? const Size(960, 540) : const Size(360, 640));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't open Title"), findsOneWidget);
+      expect(find.text('Its details took too long to load. Try again.'), findsOneWidget);
+      expect(find.textContaining('addon'), findsNothing);
+      expect(find.byType(Icon), findsNothing);
+      final left = tester.getTopLeft(find.byType(SlashMarker)).dx;
+      expect(tester.getTopLeft(find.ancestor(of: find.text('Retry'), matching: find.byType(tv ? TvActionButton : FilledButton))).dx, left);
+      if (tv) {
+        for (final label in ['Retry', 'More Info', 'Back']) {
+          expect(tester.getSize(find.ancestor(of: find.text(label), matching: find.byType(TvActionButton))).height, greaterThanOrEqualTo(48));
+        }
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a long title wraps with the marker on its first line', (tester) async {
+    addons = _Addons(AddonException(AddonError.timeout));
+    const long = (id: 'tt1', type: 'movie', name: 'A Title Long Enough That It Has To Wrap', poster: null, releaseInfo: null, scope: null);
+    await _pump(tester, long, []);
+    await tester.pumpAndSettle();
+    final heading = tester.getRect(find.textContaining("Couldn't open"));
+    expect(heading.height, greaterThan(26));
+    expect(tester.getCenter(find.byType(SlashMarker)).dy, closeTo(heading.top + 13, 0.5));
   });
 
   for (final tv in [false, true]) {
