@@ -6,7 +6,7 @@ This file is the shared source for continuing the work in a new session. Read it
 
 ## Gates (run before calling anything done)
 - `flutter analyze lib test`: no issues after validation gate cleanup. Scope to app/test rather than the nested worktree in `.claude`.
-- `flutter test --concurrency=1`: latest complete run passes all 709 tests, including stream ranking/racing, automatic switching limits, IntroDB skipping, Watch Now, the torrent notice, tile-local multiview server panels, Moviepire identity mapping, explicit lookup, cancellation and existing playback/Discover/TV regressions.
+- `flutter test --concurrency=1`: latest complete run passes all 747 tests.
 - Kotlin unit tests: `cd android; ./gradlew :app:testDebugUnitTest`: 57 tests pass with zero failures/errors/skips.
 - `flutter build apk --debug` passes with the merged source; APK at `build/app/outputs/flutter-apk/app-debug.apk`. Provider/device acceptance is recorded below separately from compilation.
 - Design rules: `python ~/.claude/skills/build-mobile/scripts/gates.py .`: zero stock-control/colour violations and zero suppressions after cleanup. `design/gates.json` identifies the actual token file, `lib/theme.dart`.
@@ -28,8 +28,9 @@ This file is the shared source for continuing the work in a new session. Read it
 | `lib/state.dart` | Globals: `settings` (`Settings`: `autoplayNext`, persisted audio/subtitle language and Off preferences), `saved`, `downloads`, `addons`. `addons` and `downloads` are not final so tests can swap in a fake. |
 | `lib/playback.dart` | `Playback` record (title, subtitle, type, canonical Stremio `videoId` such as `tt123:4:2`, season, episode) and `play(context, stream, playback)`, the only way screens start playback. A null stream means choose the best. Routing: externalUrl → Android ACTION_VIEW; anything else → `PlayerScreen` with a `StreamStarter`. |
 | `lib/stream_pick.dart`, `lib/stream_start.dart` | `rankStreams` (pure: direct first, then suitability for this connection, quality, seeders) and `StreamStarter`: races up to 3 torrents, owns the winner, finds the next stream on failure or a slow stream. See `design/autostream.md`. |
-| `lib/skip.dart` | IntroDB client, `SkipTracker` and Up Next's outro start. Failures never affect playback. |
-| `lib/screens/watch_now.dart`, `lib/screens/player_toast.dart`, `lib/screens/torrent_notice.dart` | Watch Now's loading screen and episode choice; the short message over video ("Skipped intro" · Undo); the one-time IP notice, shown before any torrent connects. |
+| `lib/skip.dart` | IntroDB client, `SkipTracker` (`offer` for the button, `position` for auto-skip) and Up Next's outro start. Failures never affect playback. |
+| `lib/screens/skip_button.dart` | The translucent Skip intro/recap button. Spec: design/skip.md. |
+| `lib/screens/watch_now.dart`, `lib/screens/player_toast.dart`, `lib/screens/torrent_notice.dart` | Watch Now's loading screen and episode choice; the short message over video, only for what the viewer didn't ask for ("Switched to 720p"); the one-time IP notice, shown before any torrent connects. |
 | `lib/torrent.dart` | `TorrentEngine` (MethodChannel `flick/torrent`: add / status / files / stream / stopStream / release / remove), `isTv()` (native `tv`), `isMagnet`, `isVideo`, `guessFile` (Stremio enginefs guessFileIdx: unique SxxEyy match or sole video means sure; otherwise suggest the largest). |
 | `android/.../Torrents.kt` | libtorrent4j session. `add` reuses a live entry with the same info-hash. `release` stops streaming and removes the torrent after 60 s (enginefs ENGINE_TIMEOUT); only a re-`add` cancels that. `openExternal` (http/https only) answers on the main thread, with error `noHandler` when no app can open the link (a TV with no browser; the Where to watch row then shows the URL). `tv` answers whether the UI mode is television. All TorrentHandle calls run on the single `ctl` executor under `synchronized(e)` after checking `alive`. |
 | `android/.../StreamServer.kt` | Loopback HTTP server: Range requests and hash verification of each piece before serving it. Classifies each request (seek vs tail probe, `isSeek` in Http.kt) and advances the entry's reader; a waiting request ends only when its own client hangs up. Piece deadlines come from `Entry.reschedule()` in Torrents.kt (bitrate-aware window, 1 s tick, `bitrate` channel method). |
@@ -65,11 +66,14 @@ This file is the shared source for continuing the work in a new session. Read it
 - **Parallel building:** one git worktree per maker (`git worktree add ../stremio-<name> -b <branch> discover`). Another session (`stremio-99`) worked on this repo the same day, so check `git worktree list` and ListAgents before you start.
 - **The Redmi's mobile data is on.** `settings get global mobile_data` reads 0 regardless; the real switches are `mobile_data0` and `mobile_data1`. Turning Wi-Fi off moves the phone to paid LTE. For an offline test use USB adb, `svc data disable` as well, confirm no network in `dumpsys connectivity`, and restore with `svc data enable`. Earlier notes in this file saying mobile data was off relied on the wrong setting.
 - **Don't run `dart format` on files other than player.dart.** The repo is hand-formatted and a format reflows whole files.
+- **The phone is the user's and may be in use.** Before scripted input or an install, check what is on screen, and guard each script on `adb get-state`. On 2026-11-05 a script kept tapping after USB came back, and an install closed a film the user appears to have been watching. A test build left installed gives wrong Skip buttons, so restore the normal APK straight away.
 - On Windows, a worktree whose `build/` paths are too long won't delete with `git worktree remove`. Use `git worktree prune`, then PowerShell `Remove-Item -LiteralPath '\\?\C:\...\stremio-<name>' -Recurse -Force`.
 - In a `Stack`, `Row` or `Column`, an `if (...)` child placed before stateful siblings needs a `key` on those siblings, or they are rebuilt from scratch when the condition flips (lost focus/ring state; the TV rail ring bug of 2026-10-31).
 - `lib/addons.dart` has one `// ignore: valid_regexps` on the emoji regex. The lint parses it without `unicode: true`; the regex is valid and pinned by tests.
 
 ## Status (2026-11-05)
+
+`lib/screens/title.dart` has an uncommitted one-line edit in the shared tree (removes the Sources button's glass background). Its owner is unknown: `stremio-b4` says it isn't theirs, and it isn't the skip work's. It was left uncommitted.
 
 ### Title-only loading for Discover and Anime (branch `auto-stream-design-fixes`, uncommitted)
 
@@ -106,6 +110,29 @@ Final source review captures the retry position before awaiting fresh resolution
 ### Moviepire endpoint documentation (2026-11-04)
 
 `swagger.md` records the public `moviepire.sc` frontend bundle, its published TMDB query key, all discovered application endpoint templates, exact query variants, active versus legacy iframe helpers, observed redirects and compatibility with Flick's existing addon/playback models. The embedded OpenAPI 3.0.3 JSON covers 39 paths / 41 server-path pairs, including 28 TMDB metadata paths. All 28 representative metadata requests returned parseable HTTP 200 JSON; eight external probes returned HTML and four failed DNS. Direct origin access reset connections, so static source was retrieved through a public reader; no browser HAR, iframe media resolution or native playback was verified. OpenAPI JSON parsing, internal references, unique operation IDs, required path parameters and whitespace were checked. No app code, dependencies or device state changed; app/native tests and APK were not rerun for documentation. Backlog reviewed: no existing item was completed and no additional implementation item was justified by this documentation task.
+### Skip button, auto-skip setting and Up Next timing (merged into `main` 2026-11-05)
+
+Spec: `design/skip.md`; decisions: `design/decisions.md`; critic: `design/critic/skip.md`. Replaces auto-skip as the default.
+
+- A visible **Skip intro / Skip recap** button shows for the whole segment, just above the player's controls. It is translucent, with the slash in an opaque cell so it reads on any frame. On phone it also exists in media_kit's fullscreen route. On TV, Up takes it directly; it never takes focus.
+- **Settings:** `Skip intro button` (the old `skipSegments`, default on; off makes no lookups) and `Auto-skip intros and recaps` (`autoSkip`, default off, hidden while the first is off).
+- **Nothing announces a skip** (the user's decision), so Undo went too. Seeking back into a segment plays it and offers the button again. `PlayerToast` is left with messages the viewer didn't ask for, and now waits until there is a picture.
+- **Up Next:** an outro only counts if it starts past 50%, lasts at most 5 min, has no `post_credits`, and ends within 2 min of the video's end. Otherwise T-30 s.
+
+Verification: all 747 Flutter tests pass, app/test analysis is clean and both design gates report zero violations. Native code is unchanged, so Kotlin tests were not rerun. The debug APK builds and is installed on the phone. Each new rule's test failed with its fix set aside. Logs: `build/skip-{full-tests,analyze,gates,apk}.log`. Renders: `build/autostream/skip-*.png`. Phone captures: `build/skip-device/` (some predate the slash cell).
+
+Reviews: Codex spec review REVISE, then APPROVED. Code review PASS-WITH-NITS, fixed. QA critic FAIL, then FAIL narrowly (craft 7, the slash off-centre in its cell). That and a slow row close were fixed after round 2, and the user chose not to wait for a third round by asking to merge. **The critic's last verdict stands as FAIL, on findings since fixed.**
+
+On the phone (Redmi, The Kid, with another title's IntroDB timestamps rewritten onto it by a temporary entry point, so "synthetic content mapping", never committed): the button at opening and at a recap; a tap skips silently; a manual seek offers it and doesn't skip; tracks panel; fullscreen; auto-skip in play and opening past an intro, then a recap in the same run; zero lookups with the setting off; the speed sheet hides it and it returns.
+
+**Not verified:** the final card on a phone (renders only; the earlier card was seen), and any card over a real picture, since the film's black bars sit behind it. The volume sheet. Series Up Next on a device (unit tests with real timestamps and approximate runtimes). A lookup arriving late, which the 5 s limit makes rare. A skip during a double-tap burst, or the button clearing on a failure (`PlayerScreen` can't be pumped). TV, TalkBack, and any real title's timestamps against its real stream.
+
+Codex's unverified suspicions, left alone: `SkipTracker` reads a position gap over 5 s as a seek, so sparse updates could suppress an auto-skip, and a late lookup loses seek history. Both only affect auto-skip, now opt-in; neither was seen.
+
+**What's known about IntroDB (measured 2026-11-05):** `GET https://api.introdb.app/segments?imdb_id=tt..&season=1&episode=1` or `&is_movie=true`. Each segment has `start_sec`, `end_sec`, `start_ms`, `end_ms`, `confidence`, `submission_count`, `updated_at`; the parser's fields match. Popular shows have data: Naruto S1E1 intro 0-91, recap 103.7-182.7; GoT S1E1 intro 437-531, S1E2 6-105; Breaking Bad S1E2 314.5-331; Simpsons S5 mostly 0-25. Confidence is nearly always 1 even with one submission, so `minConfidence` filters almost nothing and `submission_count` is unused. Timestamps are per episode, not per release, so another cut can be offset. Junk exists: The Dark Knight outro 150-210; `tt0000000` returns an intro. Of 16 popular films, none has an intro and outros mostly look like real credits, so movie lookups are harmless and were deliberately kept (Codex wanted them dropped). No usable data for 34 public-domain catalog movies, 10 open or public-domain films, or about 15 older public-domain series. Twilight Zone (tt0052520) has data but unclear copyright.
+
+**Driving the phone:** Redmi Note 11 Pro, USB serial `DEUCB6OB65UCMJUK`; it dropped off USB and Wi-Fi at the end of this session, so check `adb devices` and ask the user to reconnect. The wireless port changes. Test with The Kid: search from Discover, not the Watch Now hero. Taps are by coordinates, from screenshots at 1080x2400; the seek bar only takes a tap once the controls are showing. Flutter gives uiautomator nothing here. ffmpeg for frames is `imageio-ffmpeg`, pip-installed into a session scratch folder, so reinstall it there. Delete screenshots that catch the user's notifications.
+
 ### Automatic streaming: phone check and fixes (merged into `main` 2026-11-05)
 
 At the user's request, Flick was uninstalled from the Redmi Note 11 Pro (losing its data) and the debug APK of this branch installed; it remains there. Driven by adb with screenshots and screen recordings. Evidence: `build/device-check/`. Logs: `build/autostream-round3-{analyze,gates,full-tests,kotlin,apk,negative}.log`.

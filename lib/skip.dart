@@ -12,6 +12,15 @@ typedef ImdbRef = ({String id, int? season, int? episode});
 /// Tuning values; adjust after device measurements.
 const minConfidence = 0.8, minSegment = Duration(seconds: 5), _lookupTimeout = Duration(seconds: 5);
 
+/// Longer than any intro, recap or series outro seen (105 s). A junk end time would otherwise open a video past its
+/// end, before its duration is known. The parser keeps long outros because film credits run long; [outroStart] drops
+/// them, since only a series reaches Up Next.
+const maxSkip = Duration(minutes: 5);
+
+/// How far an outro's end may be from the video's end. Previews after the credits are fine to lose (The Office S1E1,
+/// about 112 s); past this it is another cut, or an ending the viewer would miss.
+const maxOutroTail = Duration(minutes: 2);
+
 final _imdbId = RegExp(r'^tt\d+$');
 
 /// The IMDb identity IntroDB accepts: from the video id, or [imdb] when the catalog supplied one (Kitsu).
@@ -23,6 +32,11 @@ ImdbRef? imdbRef(String type, String videoId, ImdbRef? imdb) {
   if (parts.length != 3) return null;
   final season = int.tryParse(parts[1]), episode = int.tryParse(parts[2]);
   return season == null || episode == null ? null : (id: parts.first, season: season, episode: episode);
+}
+
+Segment? _skippable(Object? value) {
+  final s = _segment(value);
+  return s != null && s.end - s.start <= maxSkip ? s : null;
 }
 
 Segment? _segment(Object? value) {
@@ -37,8 +51,8 @@ Segment? _segment(Object? value) {
 
 /// Only trustworthy segments survive; anything malformed reads as missing.
 Segments parseSegments(Map<String, dynamic> body) => (
-  intro: _segment(body['intro']),
-  recap: _segment(body['recap']),
+  intro: _skippable(body['intro']),
+  recap: _skippable(body['recap']),
   outro: _segment(body['outro']),
   postCredits: body['post_credits'] != null,
 );
@@ -93,33 +107,57 @@ class SkipClient {
 /// Not final so tests and device probes can swap in a fake.
 SkipClient skipClient = SkipClient();
 
-/// When an intro at the very start is known before opening, open after it instead of seeking on a torrent.
-Duration startPastIntro(Segments? s, Duration start) {
+/// With auto-skip on, an intro at the very start known before opening: open after it instead of seeking on a torrent.
+Duration startPastIntro(Segments? s, Duration start, {required bool auto}) {
   final intro = s?.intro;
-  return intro != null && intro.start <= const Duration(seconds: 1) && start < intro.end ? intro.end : start;
+  return auto && intro != null && intro.start <= const Duration(seconds: 1) && start < intro.end ? intro.end : start;
 }
 
-/// Where Up Next may begin early: a series outro, unless a scene follows it or the timestamp looks wrong.
+/// Where Up Next may begin early: a series outro, unless a scene follows it or the timestamp looks wrong. The card
+/// starts a countdown to the next episode, so anything doubtful falls back to T-30 s.
 Duration? outroStart(Segments? s, Duration duration) {
   final outro = s?.outro;
   if (outro == null || s!.postCredits || duration <= Duration.zero) return null;
-  return outro.start < duration * 0.5 ? null : outro.start;
+  if (outro.start < duration * 0.5 || outro.end - outro.start > maxSkip) return null;
+  return (duration - outro.end).abs() > maxOutroTail ? null : outro.start;
 }
 
-/// Decides, from position reports, which segment to skip. Each is skipped once, and any jump that lands inside one
-/// means the viewer went there on purpose.
+/// Decides, from position reports, what the viewer can leave. The button offers a segment for as long as the viewer is
+/// in it. With [auto] on, each is also left by itself once, and any jump that lands inside one means the viewer went
+/// there on purpose.
 class SkipTracker {
-  SkipTracker(this.segments);
+  SkipTracker(this.segments, {required this.auto});
   final Segments segments;
+  final bool auto;
   final _done = <SkipKind>{};
   Duration? _last;
+  SkipKind? _leaving;
 
   static const _jump = Duration(seconds: 5);
 
   Segment? _of(SkipKind kind) => kind == SkipKind.intro ? segments.intro : segments.recap;
 
+  /// What the button offers at [p]. Nothing while a skip is landing, which on a torrent can take seconds, or when the
+  /// segment's end is at or past the video's, which means the timestamp isn't for this cut.
+  SkipKind? offer(Duration p, Duration duration) {
+    bool inside(Segment s) => p >= s.start && p < s.end;
+    final leaving = _leaving == null ? null : _of(_leaving!);
+    if (leaving != null && !inside(leaving)) _leaving = null;
+    for (final kind in SkipKind.values) {
+      final s = _of(kind);
+      if (s == null || kind == _leaving || !inside(s)) continue;
+      if (duration > Duration.zero && s.end >= duration) continue;
+      return kind;
+    }
+    return null;
+  }
+
+  /// A skip is on its way: stop offering [kind] until the position has left it.
+  void leaving(SkipKind kind) => _leaving = kind;
+
   /// The segment to leave now, or null. The first report after opening is not a jump.
   SkipKind? position(Duration p) {
+    if (!auto) return null;
     final last = _last;
     _last = p;
     final jumped = last != null && (p - last).abs() > _jump;
@@ -133,11 +171,7 @@ class SkipTracker {
   }
 
   Duration end(SkipKind kind) => _of(kind)!.end;
-  Duration start(SkipKind kind) => _of(kind)!.start;
 
   /// After our own seek, so the landing is not read as the viewer's jump.
   void moved(Duration p) => _last = p;
-
-  /// Undo, or a skip made by opening past the segment: it plays from here on.
-  void keep(SkipKind kind) => _done.add(kind);
 }

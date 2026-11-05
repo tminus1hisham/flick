@@ -40,6 +40,7 @@ import '../widgets.dart';
 import 'buffering.dart';
 import '../kit/live_loading.dart';
 import 'seek.dart';
+import 'skip_button.dart';
 import 'speed.dart';
 import 'subtitle_adjustments.dart';
 import 'offline_subtitles.dart';
@@ -514,7 +515,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   int? get _loadingSport =>
       widget.live ? _switchSport ?? _currentEvent?.sport ?? 90 : null;
   late LiveChannel? _currentChannel = widget.liveChannel;
-  bool _queueShowing = false, _movieAdvancing = false;
+  bool _queueShowing = false, _sheetShowing = false, _movieAdvancing = false;
   final _queueProgress = MovieQueueProgress();
   String get _displayTitle => widget.live && _currentEvent != null
       ? '${_currentEvent!.name} · ${_currentChannel!.name}'
@@ -539,11 +540,12 @@ class _PlayerScreenState extends State<PlayerScreen>
   final _stuck = StuckWatch();
   DateTime? _seekedAt;
   int _switches = 0, _peakRate = 0;
-  // Skipping (design/autostream.md). A message waits here for the first frame while the panel covers the video.
+  // Skipping (design/skip.md). A message waits in _toastOnStart until there is a picture to show it over.
   Segments? _segments;
   SkipTracker? _skips;
-  ({String message, VoidCallback? undo})? _toastOnStart;
-  final _toast = ValueNotifier<({String message, VoidCallback? undo})?>(null);
+  final _skipOffer = ValueNotifier<SkipKind?>(null);
+  String? _toastOnStart;
+  final _toast = ValueNotifier<String?>(null);
 
   /// The torrent notice is up, so the loading panel steps aside.
   bool _noticeOpen = false;
@@ -669,6 +671,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (mounted) setState(() => _noticeOpen = false);
       return accepted;
     };
+    // Panels and sheets open while paused too, when no position report comes.
+    _tvRefresh.addListener(_syncSkip);
+    _controlNotice.addListener(_syncSkip);
     _loadSegments();
     // The loading panel shows from the first frame; the rest of _init is asynchronous.
     if (widget.starter != null) {
@@ -732,11 +737,6 @@ class _PlayerScreenState extends State<PlayerScreen>
                 'flick-metric tap ${DateTime.now().difference(_openedScreenAt).inMilliseconds} ms',
               );
             }
-            final waiting = _toastOnStart;
-            _toastOnStart = null;
-            if (waiting != null) {
-              _showToast(waiting.message, undo: waiting.undo);
-            }
           }
           if (_opening && p != _openedAt) {
             // A viewer who opened paused has nothing to wait for.
@@ -747,9 +747,17 @@ class _PlayerScreenState extends State<PlayerScreen>
               mounted) {
             setState(() {});
           }
+          // Once there is a picture: mpv's first position can come 10 s before
+          // one, and the toast would run out behind the title.
+          final waiting = _toastOnStart;
+          if (waiting != null && !_opening && !_settle.holding) {
+            _toastOnStart = null;
+            _showToast(waiting);
+          }
           _autoPick();
           _syncTiming();
           _checkSkip(p);
+          _syncSkip();
         }),
       )
       ..add(
@@ -822,6 +830,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             if (mounted) setState(() {});
           }
           if (playing) _openedPaused = false;
+          _syncSkip();
           if (_androidPip) _pip.playing(playing);
           if (device.tv) _tvRefresh.value++;
           if (!playing && _lastPlaybackError != null) _checkStopped();
@@ -1078,6 +1087,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       return;
     }
     if (view != _shown) setState(() => _shown = view);
+    _syncSkip();
   }
 
   void _tick() {
@@ -1120,6 +1130,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _resolving = true;
     });
     _nextBar.value++;
+    _syncSkip();
     _player.pause().catchError((Object e) => debugPrint('pause: $e'));
     Object? result;
     var ok = false;
@@ -1203,6 +1214,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         _error = 'playback';
         _panel = false;
       });
+      _syncSkip();
       _endEpisode();
       if (_portraitLive && _video.currentState?.isFullscreen() == true) {
         _video.currentState?.exitFullscreen();
@@ -1400,12 +1412,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         'flick-metric switch $from to ${next.quality} (${failed ? 'failed' : 'slow'})',
       );
       // Set first: the first frame can arrive before open() returns.
-      _toastOnStart = (
-        message: next.quality == 'Unknown' || next.quality == from
-            ? 'Switched to another stream'
-            : 'Switched to ${next.quality}',
-        undo: null,
-      );
+      _toastOnStart = next.quality == 'Unknown' || next.quality == from
+          ? 'Switched to another stream'
+          : 'Switched to ${next.quality}';
       _failedWhileSwitching = false;
       await _open(_pos, play: resume);
       unawaited(starter.retirePrevious());
@@ -1432,8 +1441,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     skipClient.segments(ref).then((segments) {
       if (!mounted || segments == null) return;
       _segments = segments;
-      _skips = SkipTracker(segments);
+      _skips = SkipTracker(segments, auto: settings.autoSkip);
       _upNext();
+      _syncSkip();
     });
   }
 
@@ -1442,60 +1452,80 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (skips == null || _opening || !mounted) return;
     final kind = skips.position(p);
     if (kind == null) return;
-    final end = skips.end(kind), start = skips.start(kind);
     final duration = _player.state.duration;
-    if (duration > Duration.zero && end >= duration) return;
-    skips.moved(end);
+    if (duration > Duration.zero && skips.end(kind) >= duration) return;
+    _skip(kind);
+  }
+
+  /// The only way to leave a segment: the button, the remote's Up and auto-skip.
+  /// Nothing announces it: the viewer pressed the button or chose auto-skip, and
+  /// seeking back offers the button again.
+  void _skip(SkipKind kind) {
+    // A double-tap burst still waiting would seek back over this.
+    _cancelSeek();
+    final skips = _skips!;
+    final end = skips.end(kind);
+    skips
+      ..moved(end)
+      ..leaving(kind);
     _seekTo(end);
-    _showToast(
-      kind == SkipKind.intro ? 'Skipped intro' : 'Skipped recap',
-      undo: () {
-        skips.moved(start);
-        _seekTo(start);
-      },
-    );
+    _syncSkip();
   }
 
-  void _showToast(String message, {VoidCallback? undo}) {
+  void _skipOffered() {
+    final kind = _skipOffer.value;
+    if (kind != null) _skip(kind);
+  }
+
+  /// Off a notifier, because the button also lives in media_kit's fullscreen
+  /// route and must not rebuild the player on each position report.
+  void _syncSkip() {
+    final skips = _skips;
+    _skipOffer.value =
+        skips == null || _opening || _settle.holding || !_videoClear
+        ? null
+        : skips.offer(_player.state.position, _player.state.duration);
+  }
+
+  Widget _skipLayer() => ValueListenableBuilder(
+    valueListenable: _skipOffer,
+    builder: (_, kind, _) => SafeArea(
+      child: Padding(
+        // Just above the bar's 48 dp buttons, centred in its 64 dp, whether it
+        // shows or not: media_kit keeps the controls' visibility private.
+        padding: const EdgeInsets.only(
+          right: FlickTokens.railGap,
+          bottom: _barHeight - FlickTokens.grid * 2,
+        ),
+        child: Align(
+          alignment: Alignment.bottomRight,
+          child: SkipButton(kind: kind, onPressed: _skipOffered),
+        ),
+      ),
+    ),
+  );
+
+  void _showToast(String message) {
     _toastTimer?.cancel();
-    _toast.value = (message: message, undo: undo);
-    // Screen-reader users need longer to reach Undo.
-    final accessible = mounted && MediaQuery.accessibleNavigationOf(context);
-    _toastTimer = Timer(
-      Duration(seconds: accessible ? 12 : 5),
-      () => _toast.value = null,
-    );
+    _toast.value = message;
+    _toastTimer = Timer(const Duration(seconds: 5), () => _toast.value = null);
   }
 
-  void _undoToast() {
-    final undo = _toast.value?.undo;
-    _toastTimer?.cancel();
-    _toast.value = null;
-    undo?.call();
-  }
-
-  /// What the remote's Up does right now, which is what the toast may offer.
-  bool get _tvUndoOpen {
+  /// Nothing over the video, so the Skip button can show and the remote's Up
+  /// can take it.
+  bool get _videoClear {
     final next = _next;
-    return tvUndoOpen(
+    return tvSkipOpen(
       panel: _panel,
-      modal: _queueShowing || _controlNotice.value != null,
+      modal: _queueShowing || _sheetShowing || _controlNotice.value != null,
       upNext: next != null && _upNextView(next, _player.state.position).visible,
       failed: _error != null,
     );
   }
 
-  Widget _toastLayer() => ListenableBuilder(
-    listenable: Listenable.merge([_toast, _tvRefresh, _controlNotice]),
-    builder: (context, _) {
-      final toast = _toast.value;
-      final undo = toast?.undo != null && (!device.tv || _tvUndoOpen);
-      return PlayerToastLayer(
-        message: toast?.message,
-        actionLabel: undo ? 'Undo' : null,
-        onAction: undo ? _undoToast : null,
-      );
-    },
+  Widget _toastLayer() => ValueListenableBuilder(
+    valueListenable: _toast,
+    builder: (_, message, _) => PlayerToastLayer(message: message),
   );
 
   BufferView get _bufferView {
@@ -1971,6 +2001,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<void> _retry() async {
     if (_retrying) return;
     final retryPosition = _pos;
+    _toastOnStart = null;
     _earlyEnd.cancel();
     _cancelSeek();
     setState(() => _retrying = true);
@@ -2086,24 +2117,12 @@ class _PlayerScreenState extends State<PlayerScreen>
       await _adopt(next);
       if (!mounted) return;
     }
-    final past = startPastIntro(_segments, _pos);
-    if (past != _pos) {
-      final intro = _segments!.intro!;
-      _toastOnStart = (
-        message: 'Skipped intro',
-        undo: () {
-          _skips
-            ?..keep(SkipKind.intro)
-            ..moved(intro.start);
-          _seekTo(intro.start);
-        },
-      );
-      _pos = past;
-    }
+    _pos = startPastIntro(_segments, _pos, auto: settings.autoSkip);
     await _open(_pos);
   }
 
   Future<void> _open(Duration start, {bool play = true}) async {
+    _skipOffer.value = null;
     _earlyEnd.cancel();
     _completed = _endedEarly = false;
     _pauseWait.reset();
@@ -2198,6 +2217,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _token++;
     _nextBar.dispose();
     _tvRefresh.dispose();
+    _skipOffer.dispose();
     _controlNotice.dispose();
     for (final s in _subs) {
       s.cancel();
@@ -2273,8 +2293,20 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// The speed and volume sheets, which take the remote and cover the video.
+  Future<T?> _sheet<T>(BuildContext context, WidgetBuilder builder) async {
+    _sheetShowing = true;
+    _tvRefresh.value++;
+    try {
+      return await showFlickSheet<T>(context, builder);
+    } finally {
+      _sheetShowing = false;
+      if (mounted) _tvRefresh.value++;
+    }
+  }
+
   Future<void> _showVolume(BuildContext context) async {
-    await showFlickSheet<void>(
+    await _sheet<void>(
       context,
       (_) => VolumePanel(
         stream: _player.stream.volume,
@@ -2286,7 +2318,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _showSpeed(BuildContext context) async {
-    final rate = await showFlickSheet<double>(
+    final rate = await _sheet<double>(
       context,
       (_) => SpeedPanel(rate: _player.state.rate),
     );
@@ -2434,6 +2466,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           ),
         ),
       ),
+      Positioned.fill(child: _skipLayer()),
       Positioned.fill(child: _toastLayer()),
       Positioned.fill(child: _controlFeedback()),
     ],
@@ -2877,19 +2910,25 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
         Positioned.fill(
           child: ListenableBuilder(
-            listenable: Listenable.merge([_tvRefresh, _controlNotice, _toast]),
+            listenable: Listenable.merge([
+              _tvRefresh,
+              _controlNotice,
+              _skipOffer,
+            ]),
             builder: (context, _) {
               final next = _next;
               final view = next == null
                   ? null
                   : _upNextView(next, _player.state.position);
+              final skip = _skipOffer.value;
               return TvPlayerControls(
+                onSkip: skip == null ? null : _skipOffered,
+                skip: SkipButton(kind: skip, onPressed: _skipOffered),
                 onQueue: _hasQueue ? () => _showQueue(context) : null,
                 modal: _queueShowing || _controlNotice.value != null,
                 onChooseSource: widget.live && _hasQueue
                     ? () => _showQueue(context)
                     : null,
-                onUndo: _toast.value?.undo == null ? null : _undoToast,
                 onSpeed: widget.live ? null : () => _showSpeed(context),
                 live: widget.live,
                 liveRange: _liveRange.value,

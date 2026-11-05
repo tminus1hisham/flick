@@ -15,6 +15,29 @@ Map<String, Object?> _json(num start, num end, {num confidence = 1}) =>
 Duration _s(int seconds) => Duration(seconds: seconds);
 
 void main() {
+  test('reads a real IntroDB response', () {
+    // Naruto S1E1, verbatim from the API on 2026-11-05 apart from the shortened fields.
+    final s = parseSegments(jsonDecode('''{"imdb_id":"tt0409591","media_type":"tv","is_movie":false,"season":1,"episode":1,
+      "intro":{"start_sec":0,"end_sec":91,"start_ms":0,"end_ms":91000,"confidence":1,"submission_count":2,"updated_at":"2026-04-08T18:29:11.621Z"},
+      "recap":{"start_sec":103.707,"end_sec":182.733,"start_ms":103707,"end_ms":182733,"confidence":1,"submission_count":1,"updated_at":"2026-04-08T18:29:11.621Z"},
+      "outro":{"start_sec":1281,"end_sec":1375,"start_ms":1281000,"end_ms":1375000,"confidence":1,"submission_count":1,"updated_at":"2026-04-08T18:29:11.621Z"},
+      "post_credits":null}''') as Map<String, dynamic>);
+    expect(s.intro!.end, const Duration(seconds: 91));
+    expect(s.recap!.start, const Duration(milliseconds: 103707));
+    expect(s.outro!.start, const Duration(seconds: 1281));
+    expect(s.postCredits, isFalse);
+  });
+
+  test('an intro or recap too long to be one is dropped, so nothing opens past the end of a video', () {
+    Map<String, dynamic> segment(int seconds) => {'start_ms': 0, 'end_ms': seconds * 1000, 'confidence': 1};
+    expect(parseSegments({'intro': segment(300)}).intro, isNotNull);
+    expect(parseSegments({'intro': segment(301)}).intro, isNull);
+    expect(parseSegments({'recap': segment(301)}).recap, isNull);
+    // Film credits run long, and an outro only ever opens Up Next.
+    expect(parseSegments({'outro': segment(433)}).outro, isNotNull);
+    expect(startPastIntro(parseSegments({'intro': segment(99999)}), Duration.zero, auto: true), Duration.zero);
+  });
+
   group('imdbRef', () {
     test('reads IMDb ids from video ids', () {
       expect(imdbRef('movie', 'tt123', null), (id: 'tt123', season: null, episode: null));
@@ -145,14 +168,18 @@ void main() {
 
   group('startPastIntro', () {
     test('an intro at the very start moves the start position', () {
-      expect(startPastIntro(_segments(intro: _seg(0, 90)), Duration.zero), _s(90));
-      expect(startPastIntro(_segments(intro: _seg(1, 90)), _s(30)), _s(90));
+      expect(startPastIntro(_segments(intro: _seg(0, 90)), Duration.zero, auto: true), _s(90));
+      expect(startPastIntro(_segments(intro: _seg(1, 90)), _s(30), auto: true), _s(90));
     });
     test('later intros, later starts and missing data change nothing', () {
-      expect(startPastIntro(_segments(intro: _seg(437, 531)), Duration.zero), Duration.zero);
-      expect(startPastIntro(_segments(intro: _seg(0, 90)), _s(200)), _s(200));
-      expect(startPastIntro(null, _s(5)), _s(5));
-      expect(startPastIntro(_segments(), _s(5)), _s(5));
+      expect(startPastIntro(_segments(intro: _seg(437, 531)), Duration.zero, auto: true), Duration.zero);
+      expect(startPastIntro(_segments(intro: _seg(0, 90)), _s(200), auto: true), _s(200));
+      expect(startPastIntro(null, _s(5), auto: true), _s(5));
+      expect(startPastIntro(_segments(), _s(5), auto: true), _s(5));
+    });
+    test('without auto-skip the video opens where it was going to, intro and all', () {
+      expect(startPastIntro(_segments(intro: _seg(0, 90)), Duration.zero, auto: false), Duration.zero);
+      expect(startPastIntro(_segments(intro: _seg(0, 90)), _s(30), auto: false), _s(30));
     });
   });
 
@@ -168,6 +195,34 @@ void main() {
       expect(outroStart(null, duration), isNull);
       expect(outroStart(_segments(outro: _seg(2300, 2400)), Duration.zero), isNull);
     });
+    test('an outro ending far from the video\'s end is another cut, or hides an ending', () {
+      expect(outroStart(_segments(outro: _seg(1400, 1500)), duration), isNull, reason: '15 min of story after it');
+      expect(outroStart(_segments(outro: _seg(2300, 2400)), _s(2520)), _s(2300), reason: 'exactly 2 min after');
+      expect(outroStart(_segments(outro: _seg(2300, 2400)), _s(2521)), isNull);
+      expect(outroStart(_segments(outro: _seg(2300, 2400)), _s(2280)), _s(2300), reason: 'exactly 2 min past the end');
+      expect(outroStart(_segments(outro: _seg(2300, 2400)), _s(2279)), isNull);
+    });
+    test('an outro too long to be one is junk, even starting past half way', () {
+      expect(outroStart(_segments(outro: _seg(1200, 1500)), _s(1500)), _s(1200));
+      expect(outroStart(_segments(outro: _seg(1200, 1501)), _s(1501)), isNull);
+    });
+    test('real episodes open Up Next at their outro', () {
+      // Timestamps from IntroDB (2026-11-05). Runtimes are approximate, since no stream was played.
+      UpNextView view(Segment outro, int runtime, int at) => upNextView(position: _s(at), duration: _s(runtime),
+          dismissed: false, forced: false, autoplay: true, counted: Duration.zero, resolving: false,
+          outro: outroStart(_segments(outro: outro), _s(runtime)));
+      for (final (name, outro, runtime) in [
+        ('The Office S1E1', _seg(1228, 1268), 1380),
+        ('Game of Thrones S1E2', _seg(3252, 3320), 3360),
+        ('Naruto S1E1', _seg(1281, 1375), 1380),
+      ]) {
+        final at = outro.start.inSeconds;
+        expect(view(outro, runtime, at - 1).visible, isFalse, reason: name);
+        expect(view(outro, runtime, at).visible, isTrue, reason: name);
+      }
+      // The Dark Knight's junk outro, on an episode-length video.
+      expect(outroStart(_segments(outro: _seg(150, 210)), _s(3360)), isNull);
+    });
     test('Up Next opens at the outro when that comes first, otherwise at T-30 s', () {
       expect(upNextAt(duration, outro: _s(2300)), _s(2300));
       expect(upNextAt(duration, outro: _s(2395)), _s(2370));
@@ -177,7 +232,58 @@ void main() {
   });
 
   group('SkipTracker', () {
-    SkipTracker tracker() => SkipTracker(_segments(intro: _seg(100, 190), recap: _seg(200, 280)));
+    SkipTracker tracker() => SkipTracker(_segments(intro: _seg(100, 190), recap: _seg(200, 280)), auto: true);
+
+    test('without auto-skip nothing moves by itself, and nothing is used up', () {
+      final t = SkipTracker(_segments(intro: _seg(100, 190)), auto: false);
+      expect(t.position(_s(100)), isNull);
+      expect(t.position(_s(101)), isNull);
+      expect(t.offer(_s(101), _s(1000)), SkipKind.intro);
+    });
+
+    group('offer', () {
+      SkipTracker offering() => SkipTracker(_segments(intro: _seg(100, 190), recap: _seg(200, 280)), auto: false);
+      const video = Duration(minutes: 40);
+
+      test('names the segment the viewer is in, for as long as they are in it', () {
+        final t = offering();
+        expect(t.offer(_s(99), video), isNull);
+        expect(t.offer(_s(100), video), SkipKind.intro);
+        expect(t.offer(_s(189), video), SkipKind.intro);
+        expect(t.offer(_s(190), video), isNull);
+        expect(t.offer(_s(200), video), SkipKind.recap);
+        expect(t.offer(_s(280), video), isNull);
+      });
+      test('is still there after seeking in, and with no duration known yet', () {
+        final t = offering();
+        expect(t.offer(_s(50), video), isNull);
+        expect(t.offer(_s(150), video), SkipKind.intro);
+        expect(t.offer(_s(150), Duration.zero), SkipKind.intro);
+      });
+      test('never when the end is at or past the video\'s, which would finish it', () {
+        final t = offering();
+        expect(t.offer(_s(150), _s(190)), isNull);
+        expect(t.offer(_s(150), _s(100)), isNull);
+        expect(t.offer(_s(150), _s(191)), SkipKind.intro);
+      });
+      test('goes as soon as a skip is on its way, and returns when the viewer comes back', () {
+        final t = offering()..leaving(SkipKind.intro);
+        expect(t.offer(_s(150), video), isNull, reason: 'a torrent seek can take seconds');
+        expect(t.offer(_s(151), video), isNull);
+        expect(t.offer(_s(190), video), isNull, reason: 'landed');
+        expect(t.offer(_s(150), video), SkipKind.intro, reason: 'sought back in');
+      });
+      test('landing inside the next segment offers that one', () {
+        final t = SkipTracker(_segments(intro: _seg(0, 90), recap: _seg(90, 180)), auto: false)..leaving(SkipKind.intro);
+        expect(t.offer(_s(90), video), SkipKind.recap);
+      });
+      test('with auto-skip on, a segment the viewer chose to stay in is still offered', () {
+        final t = tracker();
+        expect(t.position(_s(50)), isNull);
+        expect(t.position(_s(150)), isNull, reason: 'a seek into it');
+        expect(t.offer(_s(150), video), SkipKind.intro);
+      });
+    });
 
     test('skips each segment once as playback reaches it', () {
       final t = tracker();
@@ -206,20 +312,6 @@ void main() {
       expect(t.position(_s(150)), isNull);
       expect(t.position(_s(151)), isNull);
     });
-    test('Undo watches from the start without skipping again', () {
-      final t = tracker();
-      t.position(_s(100));
-      t.moved(_s(100));
-      expect(t.position(_s(101)), isNull);
-    });
-    test('undoing a skip made at opening plays the intro instead of skipping it again', () {
-      final t = tracker();
-      t.position(_s(190));
-      t.keep(SkipKind.intro);
-      t.moved(_s(100));
-      expect(t.position(_s(100)), isNull);
-      expect(t.position(_s(101)), isNull);
-    });
     test('a position past every segment does nothing', () {
       expect(tracker().position(_s(1000)), isNull);
     });
@@ -229,7 +321,7 @@ void main() {
       expect(t.position(_s(101)), SkipKind.intro);
     });
     test('a video with nothing to skip does nothing', () {
-      expect(SkipTracker(_segments()).position(_s(10)), isNull);
+      expect(SkipTracker(_segments(), auto: true).position(_s(10)), isNull);
     });
   });
 }

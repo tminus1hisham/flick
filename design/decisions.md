@@ -141,3 +141,13 @@ User decisions: free sources only, no debrid or scrapers; keep torrents with a o
 - Phone check fixes (2026-11-05, Claude, no new visual language): Starting holds until playback has moved 1 s, since mpv pauses to buffer right after its first position. Cancelling a Moviepire lookup is not a failure, so it returns to the prompt. The Title page gets a solid bar only once content scrolls under it, leaving the artwork clear at rest. Native provider pages use Afterglow colours and Manrope through `FlickDialog.kt`. A stream row with no release text names the title rather than repeating its quality.
 - HLS connection reuse off for all playback (2026-11-05, measured on the phone, see `CLAUDE.md`): ffmpeg's `http_persistent` cost a reconnect wait per segment on Moviepire's CDN.
 - Found on the emulator: the silent early stop recorded in Phase 4 (2026-10-30) has its root cause confirmed. mpv never goes idle under keep-open, and the last frame's position report cancelled the check. Both fixed in the shared stop check, so offline and Miruro playback benefit too. A frozen position with no buffering report now counts as a stall.
+
+## Skip button (2026-11-05)
+
+Spec: `design/skip.md`. User decisions: a visible Skip intro button; auto-skip is a Settings option, default off; IntroDB tunes Up Next. Overrides the auto-skip default in `design/autostream.md`.
+- After seeing it on the phone, the user: no message when something is skipped, because the viewer is in control of it. Translucent, like Netflix's, and just above the controls. Undo only existed in that toast, so it went too; seeking back replaces it. Worked from the user's description, not compared with Netflix itself.
+- TV: Up skips directly. Codex first proposed a focusable button with a focused state; Claude cut it as focus to manage for no gain, and matched what Up already did. Codex's round 1 objection (Up changes meaning while navigating) was rejected for the bar, which has no other Up target, and accepted as a gate: Up acts only while the button shows. Codex: REVISE, then APPROVED at round 2.
+- Codex's visual was an opaque light card. The user's translucent direction replaced its colours directly, without another Codex round; layout, slash, motion and press are still Codex's.
+- Codex's review added the outro length limit: a junk outro starting past 50% could otherwise start an autoplay countdown early.
+- The first "two rows" reading of Settings holds: Skip intro button (the old `skipSegments`, no migration) and Auto-skip, hidden while the first is off.
+- Found on the phone: a toast raised on mpv's first position could expire before there was a picture. Toasts now wait for the loading title to let go, which matters for "Switched to 720p".
