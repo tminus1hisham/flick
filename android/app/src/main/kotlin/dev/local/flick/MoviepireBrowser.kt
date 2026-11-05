@@ -16,9 +16,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayInputStream
@@ -132,14 +130,12 @@ class MoviepireBrowser(private val activity: Activity, messenger: BinaryMessenge
             }
         }
         val layout = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        layout.addView(TextView(activity).apply {
-            text = "Finding Moviepire sources. Complete provider verification if requested."
-            setPadding(24, 20, 24, 20)
+        layout.addView(flickMessage(activity, "Finding Moviepire sources. Complete provider verification if requested.").apply {
             accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
         })
         layout.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        layout.addView(Button(activity).apply { text = "Cancel"; setOnClickListener { end("cancelled") } })
-        dialog = Dialog(activity).also {
+        layout.addView(flickButton(activity, "Cancel").apply { setOnClickListener { end("cancelled") } }, flickButtonParams(activity))
+        dialog = flickDialog(activity).also {
             it.setContentView(layout)
             it.setOnCancelListener { end("cancelled") }
             it.show()

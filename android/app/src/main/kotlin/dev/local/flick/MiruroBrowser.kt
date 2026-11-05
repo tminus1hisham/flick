@@ -2,7 +2,6 @@ package dev.local.flick
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.Dialog
 import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
@@ -13,9 +12,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import io.flutter.plugin.common.BinaryMessenger
@@ -66,13 +63,10 @@ class MiruroBrowser(private val activity: Activity, messenger: BinaryMessenger) 
 
     @SuppressLint("SetJavaScriptEnabled")
     private inner class Session(val origin: String) {
-        val dialog = Dialog(activity)
+        val dialog = flickDialog(activity)
         val web = WebView(activity)
-        val instruction = TextView(activity).apply {
-            text = "Complete the browser check, then tap Continue."
-            setPadding(16, 16, 16, 16)
-        }
-        val proceed = Button(activity).apply { text = "Continue" }
+        val instruction = flickMessage(activity, "Complete the browser check, then tap Continue.")
+        val proceed = flickButton(activity, "Continue", primary = true)
         var ready = false
         var started = false
         var onReady: (() -> Unit)? = null
@@ -111,12 +105,11 @@ class MiruroBrowser(private val activity: Activity, messenger: BinaryMessenger) 
             }
             val layout = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             val buttons = LinearLayout(activity)
-            val dismiss = Button(activity).apply {
-                text = "Cancel"
+            val dismiss = flickButton(activity, "Cancel").apply {
                 setOnClickListener { cancel?.invoke() }
             }
-            buttons.addView(proceed, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            buttons.addView(dismiss, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            buttons.addView(proceed, flickButtonParams(activity, weighted = true))
+            buttons.addView(dismiss, flickButtonParams(activity, weighted = true))
             layout.addView(instruction)
             layout.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             layout.addView(buttons)

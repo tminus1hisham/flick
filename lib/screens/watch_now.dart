@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/route.dart';
 import '../playback.dart';
 import '../stall.dart';
 import '../state.dart';
 import '../theme.dart';
-import '../widgets.dart';
 import 'buffering.dart';
 import 'title.dart';
 
@@ -53,7 +53,8 @@ class _WatchNowScreenState extends State<WatchNowScreen> {
     _run();
   }
 
-  void _openTitle() => Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => TitleScreen(widget.preview)));
+  void _openTitle() => Navigator.pushReplacement(context,
+    EpisodeRoute<void>(next: true, crossfade: true, builder: (_) => TitleScreen(widget.preview)));
 
   Future<void> _run() async {
     final p = widget.preview;
@@ -91,47 +92,69 @@ class _WatchNowScreenState extends State<WatchNowScreen> {
   }
 
   void _retry() {
+    // Its button stays under the finger while it fades out.
+    if (_error == null) return;
     setState(() => _error = null);
     _run();
   }
 
   Widget _action(String label, VoidCallback action, {bool primary = false}) => context.tv
-    ? FocusFrame.button(semanticLabel: label, autofocus: primary, onActivate: action,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: primary ? FlickTokens.accent : FlickTokens.surface2,
-            borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-          ),
-          child: Padding(padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter, vertical: 12),
-            child: Text(label, style: FlickTv.body.copyWith(color: primary ? FlickTokens.onAccent : FlickTokens.textPrimary)))))
+    ? TvActionButton(label, onActivate: action, primary: primary, autofocus: primary)
     : primary
         ? FilledButton(onPressed: action, child: Text(label))
         : TextButton(onPressed: action, child: Text(label));
 
+  Widget _failure(Object error) {
+    final tv = context.tv;
+    final heading = (tv ? FlickTv.railHeading : FlickText.railHeading).copyWith(color: FlickTokens.textPrimary);
+    return Center(child: SingleChildScrollView(padding: const EdgeInsets.all(FlickTokens.pageGutter), child: InitialFocus(
+      child: StatusCard(child: Padding(padding: StatusCard.padding, child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(container: true, liveRegion: true, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // On the first line when a long title wraps.
+              SizedBox(height: MediaQuery.textScalerOf(context).scale(heading.fontSize! * heading.height!),
+                child: const Center(widthFactor: 1, child: ExcludeSemantics(child: SlashMarker()))),
+              const SizedBox(width: FlickTokens.grid * 2),
+              Expanded(child: Text("Couldn't open ${widget.preview.name}", style: heading)),
+            ]),
+            const SizedBox(height: FlickTokens.grid * 2),
+            Text(switch (error) {
+              AddonException(kind: AddonError.timeout) => 'Its details took too long to load. Try again.',
+              AddonException(kind: AddonError.server) => 'The server had a problem. Try again in a moment.',
+              _ => "Its details didn't load. Check your connection and try again.",
+            }, style: (tv ? FlickTv.body : FlickText.body).copyWith(color: FlickTokens.textSecondary)),
+          ])),
+          const SizedBox(height: FlickTokens.grid * 4),
+          Wrap(spacing: FlickTokens.railGap, runSpacing: FlickTokens.railGap, children: [
+            _action('Retry', _retry, primary: true),
+            _action('More Info', _openTitle),
+            _action('Back', () => Navigator.pop(context)),
+          ]),
+        ],
+      ))),
+    )));
+  }
+
   @override
   Widget build(BuildContext context) {
     final error = _error;
+    final still = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       backgroundColor: FlickTokens.background,
-      body: error != null
-        ? Center(child: SingleChildScrollView(padding: const EdgeInsets.all(FlickTokens.pageGutter), child: InitialFocus(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.report_outlined, size: 32, color: context.flick.danger),
-              const SizedBox(height: 12),
-              Semantics(liveRegion: true, child: Text(
-                error is AddonException ? friendlyError(error) : "Couldn't open this title. Check your connection and try again.",
-                textAlign: TextAlign.center, style: context.tv ? FlickTv.body : FlickText.body)),
-              const SizedBox(height: 16),
-              Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
-                _action('Retry', _retry, primary: true),
-                _action('More Info', _openTitle),
-                _action('Back', () => Navigator.pop(context)),
-              ]),
-            ]))))
-        : _covered
-            ? const SizedBox.expand()
-            : BufferingPanel(view: const (phase: BufferPhase.starting, progress: null),
-                title: widget.preview.name, logo: _logo, poster: _poster, waiting: true),
+      // Covered, this sits under the opaque player: nothing to fade.
+      body: _covered ? const SizedBox.expand() : AnimatedSwitcher(
+        duration: still ? Duration.zero : FlickTokens.artworkFadeDuration,
+        reverseDuration: still ? Duration.zero : FlickTokens.stateDuration,
+        switchInCurve: FlickTokens.curveIn,
+        switchOutCurve: FlickTokens.curveOut,
+        child: error != null
+          ? KeyedSubtree(key: const ValueKey('failed'), child: _failure(error))
+          : BufferingPanel(key: const ValueKey('loading'), view: const (phase: BufferPhase.starting, progress: null),
+              title: widget.preview.name, logo: _logo, poster: _poster, waiting: true),
+      ),
     );
   }
 }

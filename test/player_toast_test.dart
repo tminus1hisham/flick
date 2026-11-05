@@ -1,8 +1,10 @@
+import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/buffering.dart';
 import 'package:flick/screens/player_toast.dart';
 import 'package:flick/screens/settings.dart';
 import 'package:flick/screens/torrent.dart';
 import 'package:flick/screens/torrent_notice.dart';
+import 'package:flick/screens/tv_player.dart';
 import 'package:flick/stall.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -53,6 +55,19 @@ void main() {
       }
     });
 
+    testWidgets('Undo is a 32 dp pill in a 48 dp target, so it barely changes the card', (tester) async {
+      await _size(tester, phone);
+      double card() => tester.getSize(find.descendant(of: find.byType(PlayerToast), matching: find.byType(DecoratedBox)).first).height;
+      await tester.pumpWidget(_app(layer(), phone));
+      await tester.pumpAndSettle();
+      final plain = card();
+      await tester.pumpWidget(_app(layer(action: 'Undo', onAction: () {}), phone));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.descendant(of: find.widgetWithText(TextButton, 'Undo'), matching: find.byType(Material))).height, 32);
+      expect(card(), FlickTokens.minTouchTarget);
+      expect(card() - plain, lessThanOrEqualTo(FlickTokens.grid * 3));
+    });
+
     testWidgets('touches on the message reach the player controls', (tester) async {
       await _size(tester, phone);
       var under = 0;
@@ -92,6 +107,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Press Up to undo'), findsOneWidget);
       expect(find.bySemanticsLabel('Skipped intro. Press Up to undo'), findsOneWidget);
+      expect(find.bySemanticsLabel('Press Up to undo'), findsNothing, reason: 'said once, as part of the message');
       expect(find.byType(TextButton), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -104,10 +120,42 @@ void main() {
           const Positioned.fill(child: BufferingPanel(view: (phase: BufferPhase.stalled, progress: null), title: 'The Kid', waiting: true)),
         ]), landscape, text: text));
         await tester.pump(const Duration(seconds: 1));
-        final panel = tester.getRect(find.ancestor(of: find.text('Buffering'), matching: find.byType(AnimatedOpacity)).first);
+        final panel = tester.getRect(find.ancestor(of: find.byType(ArtworkProgress), matching: find.byType(AnimatedOpacity)).first);
         expect(tester.getBottomLeft(find.widgetWithText(TextButton, 'Undo')).dy, lessThanOrEqualTo(panel.top), reason: 'text $text');
         await tester.pumpWidget(const SizedBox.shrink());
       }
+    });
+
+    testWidgets('the marker grows with the text it marks', (tester) async {
+      await _size(tester, phone);
+      await tester.pumpWidget(_app(layer(), phone, text: 1.3));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(SlashMarker)).height, closeTo(FlickTv.slashHeight * 1.3, 0.01));
+    });
+
+    testWidgets('a new message replaces the old one at once; clearing fades it out', (tester) async {
+      await _size(tester, phone);
+      Widget toast(String? message) => _app(PlayerToastLayer(message: message), phone);
+      await tester.pumpWidget(toast('Skipped intro'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(toast('Switched to 720p'));
+      await tester.pump();
+      expect(find.text('Skipped intro'), findsNothing);
+      expect(find.text('Switched to 720p'), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(toast(null));
+      await tester.pump();
+      expect(find.text('Switched to 720p'), findsOneWidget, reason: 'fading out');
+      await tester.pumpAndSettle();
+      expect(find.text('Switched to 720p'), findsNothing);
+    });
+
+    test('the TV hint is only offered when Up would undo', () {
+      expect(tvUndoOpen(panel: false, modal: false, upNext: false, failed: false), isTrue);
+      expect(tvUndoOpen(panel: true, modal: false, upNext: false, failed: false), isFalse);
+      expect(tvUndoOpen(panel: false, modal: true, upNext: false, failed: false), isFalse);
+      expect(tvUndoOpen(panel: false, modal: false, upNext: true, failed: false), isFalse);
+      expect(tvUndoOpen(panel: false, modal: false, upNext: false, failed: true), isFalse);
     });
 
     testWidgets('a plain message has no action or hint', (tester) async {
@@ -216,6 +264,9 @@ void main() {
     testWidgets('on TV, Continue takes focus and Select accepts', (tester) async {
       device.tv = true;
       final answers = await open(tester, size: tv);
+      for (final button in tester.widgetList<TvActionButton>(find.byType(TvActionButton))) {
+        expect(tester.getSize(find.byWidget(button)).height, greaterThanOrEqualTo(FlickTokens.minTouchTarget));
+      }
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pumpAndSettle();
       expect(answers, [true]);

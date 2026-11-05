@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/sheet.dart';
 import 'package:flick/player_keys.dart';
+import 'package:flick/screens/buffering.dart';
+import 'package:flick/screens/player_toast.dart';
 import 'package:flick/screens/tv_player.dart';
 import 'package:flick/screens/volume.dart';
 import 'package:flick/screens/upnext.dart';
@@ -124,7 +126,7 @@ void main() {
   });
 
   Future<GlobalKey<_HarnessState>> pump(WidgetTester tester, {Duration duration = const Duration(minutes: 10),
-      Size size = const Size(960, 540), double scale = 1, bool waiting = false, bool live = false, LiveSeekRange? liveRange}) async {
+      Size size = const Size(960, 540), double scale = 1, bool waiting = false, bool live = false, LiveSeekRange? liveRange, Widget? overlay}) async {
     device.tv = true;
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
     tester.view.physicalSize = size;
@@ -134,7 +136,10 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final harness = GlobalKey<_HarnessState>();
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), shortcuts: tvShortcuts,
-      home: _Harness(key: harness, duration: duration, waiting: waiting, live: live, liveRange: liveRange)));
+      home: Stack(children: [
+        Positioned.fill(child: _Harness(key: harness, duration: duration, waiting: waiting, live: live, liveRange: liveRange)),
+        ?overlay == null ? null : Positioned.fill(child: overlay),
+      ])));
     await tester.pumpAndSettle();
     return harness;
   }
@@ -378,6 +383,32 @@ void main() {
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(h.currentState!.undos, 2, reason: 'the hint holds with the bar open too');
     expect(focused(), 'Pause');
+  });
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('the toast clears the bar title and subtitle at ${scale}x', (tester) async {
+      await pump(tester, scale: scale, overlay: const PlayerToast(message: 'Skipped intro', actionLabel: 'Undo'));
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      expect(focused(), 'Pause', reason: 'the bar is showing');
+      final toast = tester.getTopLeft(find.descendant(of: find.byType(PlayerToast), matching: find.byType(DecoratedBox)).first);
+      expect(toast.dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('S1 E2 · The Tunnel of Terror')).dy));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the panel is held while the notice is up', (tester) async {
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    device.tv = true;
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: Scaffold(body: TvPlayerControls(
+      title: 'Flash Gordon', position: Duration.zero, duration: Duration.zero, buffer: Duration.zero,
+      playing: false, panel: false, tracks: const SizedBox(), muted: false, onVolume: () async {},
+      buffering: (phase: BufferPhase.starting, progress: null), panelHeld: true,
+      onToggle: () {}, onSeek: (_) {}, onExit: () {}, onTracks: () {}, onCloseTracks: () {}, onRetry: () {}))));
+    await tester.pump();
+    expect(tester.widget<BufferingPanel>(find.byType(BufferingPanel)).held, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('fatal recovery focuses Retry and activates it by remote', (tester) async {

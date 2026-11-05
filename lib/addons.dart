@@ -430,6 +430,8 @@ final _seeders = RegExp(r'👤\s*(\d+)');
 final _sizeTagged = RegExp(r'💾\s*(\d+(?:\.\d+)?\s?[KMGT]i?B)', caseSensitive: false);
 final _sizeBare = RegExp(r'\b\d+(?:\.\d+)? ?(?:GB|MB)\b');
 final _origin = RegExp('⚙️?\\s*([^\\n]+)');
+final _telemetry = RegExp('👤|💾|⚙');
+final _hasText = RegExp(r'[\p{L}\p{N}]', unicode: true);
 final _emoji = RegExp(
     // ignore: valid_regexps, the lint parses without unicode: true; \p{...} is valid there (pinned by tests).
     r'[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u{FE0F}\u{200D}\u{20E3}]',
@@ -447,8 +449,9 @@ StreamInfo describe(AddonStream s) {
     size: _sizeTagged.firstMatch(text)?.group(1) ?? _sizeBare.firstMatch(text)?.group(0),
     origin: origin == null ? null : _noEmoji(origin),
     lines: [
+      // Not the telemetry line, which the fields above carry, nor what's left of a line of flags.
       for (final l in (s.title ?? '').split('\n'))
-        if (_noEmoji(l).isNotEmpty) _noEmoji(l),
+        if (!_telemetry.hasMatch(l) && _hasText.hasMatch(_noEmoji(l))) _noEmoji(l),
     ],
   );
 }

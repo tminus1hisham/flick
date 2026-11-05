@@ -71,6 +71,19 @@ void main() {
     expect(calls.where((c) => c.method == 'resolve'), isEmpty);
   });
 
+  test('backing out of the page reads as cancelled, unlike a real failure', () async {
+    Future<Object> outcome(String code) async {
+      messenger.setMockMethodCallHandler(Moviepire.channel, (call) async {
+        if (call.method == 'resolve') throw PlatformException(code: code);
+        return null;
+      });
+      final client = Moviepire(client: MockClient((r) async => json({'movie_results': [{'id': 155}]})));
+      return client.resolve('movie', 'tt1', owner: Object()).then<Object>((_) => 'resolved', onError: (Object e) => e);
+    }
+    expect(await outcome('cancelled'), isA<MoviepireException>().having((e) => e.cancelled, 'cancelled', isTrue));
+    expect(await outcome('timeout'), isA<MoviepireException>().having((e) => e.cancelled, 'cancelled', isFalse));
+  });
+
   test('Back during IMDb lookup cannot open late verification', () async {
     final response = Completer<http.Response>();
     final client = Moviepire(client: MockClient((r) => response.future));

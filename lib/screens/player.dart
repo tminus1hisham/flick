@@ -544,6 +544,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   SkipTracker? _skips;
   ({String message, VoidCallback? undo})? _toastOnStart;
   final _toast = ValueNotifier<({String message, VoidCallback? undo})?>(null);
+
+  /// The torrent notice is up, so the loading panel steps aside.
+  bool _noticeOpen = false;
   Timer? _toastTimer;
   final _openedScreenAt = DateTime.now();
   bool _firstFrameLogged = false;
@@ -552,6 +555,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   );
   late final _controller = VideoController(_player);
   final _pauseWait = PauseWait();
+  final _settle = StartSettle();
   final _earlyEnd = EarlyEndCheck();
   final _downloadOwner = Object();
   late final _downloadManager = downloads;
@@ -658,8 +662,13 @@ class _PlayerScreenState extends State<PlayerScreen>
         _watchStuck();
       });
     }
-    widget.starter?.confirmTorrents = () =>
-        mounted ? confirmTorrents(context) : Future.value(false);
+    widget.starter?.confirmTorrents = () async {
+      if (!mounted) return false;
+      setState(() => _noticeOpen = !settings.torrentNoticeSeen);
+      final accepted = await confirmTorrents(context);
+      if (mounted) setState(() => _noticeOpen = false);
+      return accepted;
+    };
     _loadSegments();
     // The loading panel shows from the first frame; the rest of _init is asynchronous.
     if (widget.starter != null) {
@@ -730,8 +739,13 @@ class _PlayerScreenState extends State<PlayerScreen>
             }
           }
           if (_opening && p != _openedAt) {
+            // A viewer who opened paused has nothing to wait for.
+            if (_player.state.playing) _settle.start(p);
             _endEpisode();
             if (_player.state.buffering) _beginEpisode(opening: false);
+          } else if (_settle.position(p, buffering: _player.state.buffering) &&
+              mounted) {
+            setState(() {});
           }
           _autoPick();
           _syncTiming();
@@ -803,6 +817,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       ..add(
         _player.stream.playing.listen((playing) {
           if (!playing) _saveProgress();
+          if (!playing && _settle.holding) {
+            _settle.cancel();
+            if (mounted) setState(() {});
+          }
           if (playing) _openedPaused = false;
           if (_androidPip) _pip.playing(playing);
           if (device.tv) _tvRefresh.value++;
@@ -1195,6 +1213,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// Starts a buffering episode: Starting when [opening], else a stall.
   void _beginEpisode({required bool opening}) {
     _endTimers();
+    if (opening) _settle.cancel();
     _opening = opening;
     _since = DateTime.now();
     _lastProgress = null;
@@ -1455,35 +1474,41 @@ class _PlayerScreenState extends State<PlayerScreen>
     undo?.call();
   }
 
-  Widget _toastLayer() => ValueListenableBuilder(
-    valueListenable: _toast,
-    builder: (context, toast, _) => AnimatedSwitcher(
-      // PlayerToast animates its own entry; this is the exit, faster than it came in.
-      duration: Duration.zero,
-      reverseDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : FlickTokens.stateDuration,
-      switchOutCurve: FlickTokens.curveOut,
-      child: toast == null
-          ? const SizedBox.shrink()
-          : PlayerToast(
-              key: ValueKey(toast.message),
-              message: toast.message,
-              actionLabel: toast.undo == null ? null : 'Undo',
-              onAction: toast.undo == null ? null : _undoToast,
-            ),
-    ),
+  /// What the remote's Up does right now, which is what the toast may offer.
+  bool get _tvUndoOpen {
+    final next = _next;
+    return tvUndoOpen(
+      panel: _panel,
+      modal: _queueShowing || _controlNotice.value != null,
+      upNext: next != null && _upNextView(next, _player.state.position).visible,
+      failed: _error != null,
+    );
+  }
+
+  Widget _toastLayer() => ListenableBuilder(
+    listenable: Listenable.merge([_toast, _tvRefresh, _controlNotice]),
+    builder: (context, _) {
+      final toast = _toast.value;
+      final undo = toast?.undo != null && (!device.tv || _tvUndoOpen);
+      return PlayerToastLayer(
+        message: toast?.message,
+        actionLabel: undo ? 'Undo' : null,
+        onAction: undo ? _undoToast : null,
+      );
+    },
   );
 
   BufferView get _bufferView {
     final since = _since;
     final now = DateTime.now();
-    final BufferView view = since == null
+    final settling = _settle.holding && _error == null && !_completed;
+    final BufferView view = since == null && !settling
         ? (phase: BufferPhase.hidden, progress: null)
         : bufferView(
             started: !_opening,
+            settling: settling,
             buffering: _player.state.buffering || _stuck.stuck,
-            waited: now.difference(since),
+            waited: since == null ? Duration.zero : now.difference(since),
             percent: _player.state.bufferingPercentage,
             lastProgress: _lastProgress,
             online: _online,
@@ -2028,6 +2053,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       // The torrent server holds a request open until its piece downloads, so outwait
       // media_kit's 5 s network-timeout, and reconnect at the current offset if it drops an idle one.
       ('network-timeout', _torrent != null ? '120' : '30'),
+      // A CDN that closes the connection after each segment turns ffmpeg's reuse of it into a reconnect wait per segment.
+      // Phone, same source and Wi-Fi: 20-50 KB/s with audio errors and corrupted frames, 500-750 KB/s without reuse.
+      ('demuxer-lavf-o', 'http_persistent=0'),
       (
         'stream-lavf-o',
         'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5',
@@ -2641,6 +2669,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       logo: widget.playback?.logo,
                       poster: widget.playback?.poster,
                       initiallyShown: widget.panelShown,
+                      held: _noticeOpen,
                     ),
                   ),
                 ),
@@ -2881,6 +2910,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 logo: widget.playback?.logo,
                 poster: widget.playback?.poster,
                 panelShown: widget.panelShown,
+                panelHeld: _noticeOpen,
                 error: _error,
                 retrying: _retrying,
                 subtitlesOn: _activeSubtitle != 'Off',

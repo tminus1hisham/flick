@@ -80,6 +80,18 @@ void main() {
     expect(i.lines.join(), isNot(contains('💾')));
   });
 
+  test('describe keeps release text only, not the telemetry or a flags-only line', () {
+    final i = describe(stream(
+      name: 'Torrentio\n1080p',
+      title: 'The Kid: Charles Chaplin\nThe.Kid.mkv\n👤 38 💾 1.11 GB ⚙️ MagnetDL\n🇬🇧 / 🇪🇸 / 🇫🇷 / 🇩🇪',
+    ));
+    expect(i.lines, ['The Kid: Charles Chaplin', 'The.Kid.mkv']);
+    expect(i.seeders, 38);
+    expect(i.size, '1.11 GB');
+    expect(i.origin, 'MagnetDL');
+    expect(describe(stream(name: '1080p', title: '💾 859.37 MB')).lines, isEmpty);
+  });
+
   test('describe: Public Domain Movies shape, 4K and unknown quality', () {
     final pdm = describe(stream(name: '1080p', title: '💾 859.37 MB'));
     expect(pdm.quality, '1080p');
