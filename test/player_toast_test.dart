@@ -251,18 +251,16 @@ void main() {
   });
 
   group('Settings', () {
-    testWidgets('the Skip intro button is on by default and saves, with attribution', (tester) async {
+    testWidgets('Skip intro button is on by default and saves, with attribution', (tester) async {
       await _size(tester, phone);
       await tester.pumpWidget(_app(const SettingsScreen(), phone, text: 1.3));
       await tester.pumpAndSettle();
       expect(settings.skipSegments, isTrue);
-      expect(find.textContaining('Skip intro button: On'), findsOneWidget);
       expect(find.textContaining('IntroDB'), findsOneWidget);
-      await tester.ensureVisible(find.textContaining('Skip intro button: On'));
-      await tester.tap(find.textContaining('Skip intro button: On'));
+      await tester.ensureVisible(find.text('Skip intro button'));
+      await tester.tap(find.text('Skip intro button'));
       await tester.pumpAndSettle();
       expect(settings.skipSegments, isFalse);
-      expect(find.textContaining('Skip intro button: Off'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -271,15 +269,14 @@ void main() {
       await tester.pumpWidget(_app(const SettingsScreen(), phone, text: 1.3));
       await tester.pumpAndSettle();
       expect(settings.autoSkip, isFalse);
-      final off = find.textContaining('Auto-skip intros and recaps: Off');
-      await tester.ensureVisible(off);
+      final row = find.text('Auto-skip intros and recaps');
+      await tester.ensureVisible(row);
       await tester.pumpAndSettle();
-      await tester.tap(off);
+      await tester.tap(row);
       await tester.pumpAndSettle();
       expect(settings.autoSkip, isTrue);
-      expect(find.textContaining('Auto-skip intros and recaps: On'), findsOneWidget);
 
-      final button = find.textContaining('Skip intro button: On');
+      final button = find.text('Skip intro button');
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
       await tester.tap(button);
@@ -293,11 +290,11 @@ void main() {
       await _size(tester, phone);
       await tester.pumpWidget(_app(const SettingsScreen(), phone));
       await tester.pumpAndSettle();
-      double below() => tester.getTopLeft(find.textContaining('Audio language')).dy;
+      double below() => tester.getTopLeft(find.text('Viewing history')).dy;
       final open = below();
       // Indented under the row it depends on.
-      expect(tester.getTopLeft(find.textContaining('Auto-skip')).dx, greaterThan(tester.getTopLeft(find.textContaining('Skip intro button')).dx));
-      await tester.tap(find.textContaining('Skip intro button: On'));
+      expect(tester.getTopLeft(find.textContaining('Auto-skip')).dx, greaterThan(tester.getTopLeft(find.text('Skip intro button')).dx));
+      await tester.tap(find.text('Skip intro button'));
       // The row fades as the space closes, together.
       await tester.pump();
       await tester.pump();
@@ -315,7 +312,7 @@ void main() {
       await _size(tester, phone);
       await tester.pumpWidget(_app(const SettingsScreen(), phone, reduce: true));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Skip intro button: On'));
+      await tester.tap(find.text('Skip intro button'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Auto-skip intros and recaps'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -327,7 +324,9 @@ void main() {
       await _size(tester, phone);
       await tester.pumpWidget(_app(const SettingsScreen(), phone));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Skip intro button: Off'), findsOneWidget);
+      final row = find.ancestor(of: find.text('Skip intro button'), matching: find.byType(InkWell));
+      expect(find.descendant(of: row, matching: find.text('Off')), findsOneWidget);
+      expect(find.text('Auto-skip intros and recaps'), findsNothing);
     });
   });
 

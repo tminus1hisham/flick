@@ -23,6 +23,11 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 - **Benefit:** Continue Watching appears on the TV home screen, one press from playback.
 - **Done when:** unfinished videos appear in the Android TV Watch Next row, selecting one resumes it, and finished or removed videos leave the row.
 
+### 22. High priority: Settings dial, open critic findings
+
+- **Open, with fixes in `design/critic/settings.md`:** rows passing behind the rim's curve, where lists now end on a straight cut (8). The language sheet: house rows, a slash for selection, a selected flag for TalkBack, the current language revealed (7). The App stop's loading skeleton and failure style (6). Animating the On/Off words, the add form and the dial hiding for the keyboard (4, 5). Instant Auto-skip under reduced motion (3). One right edge (13). The 12 dp Auto-skip indent (14). The version line, only if the update plugin exposes it (15). The export test's tail render (17).
+- **Then:** a second critic round. Round 1's FAIL stands until one passes.
+
 ### 17. High priority: smarter subtitles
 
 - **Gap:** No match for subtitles only on foreign audio, forced tracks on by default or cleaning SDH labels. WuPlay: v0.4.2, v0.5.1, v0.8.2.
@@ -160,6 +165,13 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Remaining on TV:** Watch Now, notice focus, Up to undo, toast placement, no focus theft.
 - **Watch:** the foreign-language heuristic is flag-based, so note any wrong-language picks. Check that one bad session doesn't keep quality low for long (`Settings.savedSpeed` blends 50/50). Note the emulator crashes recorded in `CLAUDE.md` if anything similar appears on hardware.
 - **Evidence:** `lib/stream_pick.dart`, `lib/stream_start.dart`, `lib/skip.dart`, `test/stream_start_test.dart`, `test/skip_test.dart`, `test/watch_now_test.dart`, `test/player_toast_test.dart`.
+
+### 14. Settings dial: device acceptance
+
+- **Implemented:** four stops turned by a rim above the nav bar, linked 1:1 to a row of panels; flat tabs on TV, with TalkBack, in landscape, under 360 dp and above 1.6× text.
+- **Remaining on a phone:** drag and snap feel on the wheel and on the panels, one-handed reach, whether people find the swipe (a first-use hint was cut; add it if they don't), how faint the rim looks (critic 16), the keyboard on Add a source, the subtitle sample against real captions, TalkBack tabs and adjustable text size, Switch Access on the dial's labels.
+- **Remaining on TV:** the D-pad map, Up to the selected tab on all four stops, the stepper, Back, focus ring clearance, the panel fade.
+- **Evidence:** `lib/kit/dial.dart`, `lib/screens/settings.dart`, `test/settings_dial_test.dart`, `test/settings_failure_test.dart`, renders from `test/settings_export_test.dart`.
 
 ## Scope notes
 

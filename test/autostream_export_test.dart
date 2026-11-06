@@ -124,7 +124,7 @@ void main() {
     }
     Future<void> showSettingsRow() async {
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.ensureVisible(find.textContaining('Skip intro button'));
+      await tester.ensureVisible(find.text('Skip intro button'));
       await tester.pump(const Duration(milliseconds: 400));
     }
     Widget switched(BuildContext _) => video(const PlayerToast(message: 'Switched to 720p'));

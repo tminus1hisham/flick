@@ -151,3 +151,15 @@ Spec: `design/skip.md`. User decisions: a visible Skip intro button; auto-skip i
 - Codex's review added the outro length limit: a junk outro starting past 50% could otherwise start an autoplay countdown early.
 - The first "two rows" reading of Settings holds: Skip intro button (the old `skipSegments`, no migration) and Auto-skip, hidden while the first is off.
 - Found on the phone: a toast raised on mpv's first position could expire before there was a picture. Toasts now wait for the loading title to let go, which matters for "Switched to 720p".
+
+## Settings: The Dial (2026-11-05)
+
+Spec: `design/settings.md`. The user asked Claude and Codex to decide on a spinning wheel over a scrollable row of on/off settings.
+- The literal wheel is rejected by both: 19 stops, hidden values, radial labels colliding at 1.3×, and nowhere for a text field or unlimited addons. Only 4 of the old controls were plain on/off.
+- Codex's first pick, a board of summary cards that open into sheets, was rejected by Claude: it is a settings template with index numbers, and it turns a one-tap toggle into four steps. Codex changed its vote after that pushback.
+- The wheel survives as four stops, and the user's row as a row of panels. Known cost: no single view of every value, accepted on a rarely visited screen.
+- Codex moved the dial to the bottom for thumb reach, kept neighbours in solid text, and gave TV flat tabs.
+- Claude overruled Codex's review on: 120 ms for a full-width panel slide (reads as a glitch, kept 280 ms); a `Saving…` state (writes take milliseconds); an explicit editing state with Done (the keyboard check covers it); a page-level "not saved · Review" notice; a TV size adjustment mode (two focus targets do it); the sample's poetic copy.
+- Found while building: added sources sit above the built-ins, or a new one would land off screen. TV Back goes straight to the rail, the same as every other tab, not the plan's tab first. No version row, because reading the version would need a package.
+- App updates moved from Sources to Settings > App, so the `/sources` route and the TV rail tab no longer show it.
+- Merged 2026-11-06 at the user's request with the critic's FAIL standing: `design/critic/settings.md`.

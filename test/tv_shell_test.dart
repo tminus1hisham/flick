@@ -253,16 +253,20 @@ void main() {
       expect(find.byType(DiscoverScreen), findsNothing);
       if (tv) {
         expect(FocusScope.of(tester.element(find.byType(SettingsScreen))).hasFocus, isTrue);
+        await key(tester, LogicalKeyboardKey.arrowDown);
         await key(tester, LogicalKeyboardKey.select);
       } else {
-        await tester.tap(find.byTooltip('Autoplay previews: Off'));
+        await tester.tap(find.text('Autoplay previews'));
         await tester.pumpAndSettle();
       }
       expect(settings.autoplayPreviews, isTrue);
       final restored = Settings();
       await restored.load();
       expect(restored.autoplayPreviews, isTrue);
-      await tester.tap(find.byTooltip('Viewing history')); await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Viewing history'), 200,
+        scrollable: find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Viewing history')); await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsOneWidget);
       await tester.tap(find.text('Back')); await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
