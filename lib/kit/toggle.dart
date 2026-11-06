@@ -72,7 +72,7 @@ class _ToggleActionState extends State<ToggleAction> {
           duration: reduceMotion ? Duration.zero : FlickTokens.stateDuration,
           curve: FlickTokens.curveIn,
           child: Material(
-            color: FlickTokens.surface1,
+            type: MaterialType.transparency,
             borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
             clipBehavior: Clip.antiAlias,
             child: InkWell(

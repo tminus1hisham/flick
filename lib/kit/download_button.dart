@@ -79,7 +79,7 @@ class _DownloadButtonState extends State<DownloadButton> {
           duration: duration,
           curve: FlickTokens.curveIn,
           child: Material(
-            color: FlickTokens.surface1,
+            type: MaterialType.transparency,
             borderRadius: BorderRadius.circular(
               FlickTokens.controlRadius,
             ),

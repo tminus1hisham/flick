@@ -111,7 +111,6 @@ class _TitleScreenState extends State<TitleScreen> {
             const Spacer(),
             IconButton(
               tooltip: 'Sources',
-              style: IconButton.styleFrom(backgroundColor: _glass),
               onPressed: () => _openSources(context),
               icon: const Icon(Icons.settings_outlined),
             ),
