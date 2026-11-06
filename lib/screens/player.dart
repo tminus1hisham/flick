@@ -21,6 +21,7 @@ import '../kit/sidebar.dart';
 import '../kit/sheet.dart';
 import 'player_feedback.dart';
 import 'player_toast.dart';
+import 'player_tools.dart';
 import 'torrent_notice.dart';
 import 'live_queue.dart';
 import 'live_player.dart';
@@ -2332,6 +2333,30 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  Future<void> _showTools(BuildContext context) => _sheet<void>(
+    context,
+    (_) => PlayerToolsPanel(
+      rows: [
+        ?_fitRow(),
+        ?_sleepRow(),
+        ?_syncRow(),
+        ?_chaptersRow(),
+        ?_lockRow(),
+      ],
+    ),
+  );
+
+  // One stub per item in morefeature.md: each branch replaces only its own.
+  Widget? _fitRow() => null;
+
+  Widget? _sleepRow() => null;
+
+  Widget? _syncRow() => null;
+
+  Widget? _chaptersRow() => null;
+
+  Widget? _lockRow() => null;
+
   void _cancelSeek() {
     _seekTimer?.cancel();
     _burst.cancel();
@@ -2514,6 +2539,14 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
       ),
     ];
+    final tools = Builder(
+      builder: (routeContext) => IconButton(
+        tooltip: 'Player tools',
+        onPressed: () => _showTools(routeContext),
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        icon: const Icon(Icons.tune),
+      ),
+    );
     final theme = MaterialVideoControlsThemeData(
       displaySeekBar: !widget.live,
       topButtonBar: bar,
@@ -2602,6 +2635,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: const Icon(Icons.closed_caption_outlined),
         ),
+        tools,
         if (widget.next != null)
           ListenableBuilder(
             listenable: _nextBar,
@@ -2662,6 +2696,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                     ),
                   ),
                 ),
+              ],
+              // No room inline; the tools appear once fullscreen.
+              bottomButtonBar: [
+                for (final item in theme.bottomButtonBar)
+                  if (!identical(item, tools)) item,
               ],
               bottomButtonBarMargin: EdgeInsets.zero,
             )
@@ -2930,6 +2969,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                     ? () => _showQueue(context)
                     : null,
                 onSpeed: widget.live ? null : () => _showSpeed(context),
+                onTools: () => _showTools(context),
                 live: widget.live,
                 liveRange: _liveRange.value,
                 onLive: _retry,
