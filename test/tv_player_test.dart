@@ -34,6 +34,9 @@ class _HarnessState extends State<_Harness> {
   bool speed = false;
   int speedCalls = 0;
   void enableSpeed() => setState(() => speed = true);
+  bool tools = false;
+  int toolCalls = 0;
+  void enableTools() => setState(() => tools = true);
   bool get muted => volume == 0;
   final volumeChanges = StreamController<double>.broadcast();
   void setVolume(double value) {
@@ -63,6 +66,7 @@ class _HarnessState extends State<_Harness> {
     live: widget.live,
     onLive: () { liveCalls++; },
     onSpeed: speed ? () async { speedCalls++; } : null,
+    onTools: tools ? () async { toolCalls++; } : null,
     liveRange: widget.liveRange,
     title: 'Flash Gordon', subtitle: 'S1 E2 · The Tunnel of Terror',
     position: const Duration(minutes: 2), duration: widget.duration, buffer: const Duration(minutes: 3),
@@ -358,6 +362,23 @@ void main() {
     expect(focused(), 'Speed');
     await key(tester, LogicalKeyboardKey.select);
     expect(h.currentState!.speedCalls, 1);
+    expect(h.currentState!.toggles, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('remote opens player tools without pausing, and a full bar fits with larger text', (tester) async {
+    final h = await pump(tester, size: const Size(900, 500), scale: 1.3);
+    h.currentState!.enableSpeed();
+    h.currentState!.enableTools();
+    h.currentState!.showNext(false);
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(focused(), 'Player tools');
+    await key(tester, LogicalKeyboardKey.select);
+    expect(h.currentState!.toolCalls, 1);
     expect(h.currentState!.toggles, 0);
     expect(tester.takeException(), isNull);
   });
