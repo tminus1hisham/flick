@@ -21,7 +21,7 @@ class TvPlayerControls extends StatefulWidget {
   const TvPlayerControls({required this.title, this.subtitle, required this.position, required this.duration,
     required this.buffer, required this.playing, required this.panel, required this.tracks,
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
-    required this.muted, required this.onVolume, this.onSpeed,
+    required this.muted, required this.onVolume, this.onSpeed, this.onTools,
     required this.onTracks, required this.onCloseTracks, required this.onRetry,
     this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.onSkip, this.skip, this.panelShown = false, this.panelHeld = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
@@ -38,7 +38,7 @@ class TvPlayerControls extends StatefulWidget {
   final BufferView buffering;
   final VoidCallback onToggle, onExit, onTracks, onCloseTracks, onRetry;
   final Future<void> Function() onVolume;
-  final Future<void> Function()? onSpeed;
+  final Future<void> Function()? onSpeed, onTools;
   final VoidCallback? onNext, onQueue, onChooseSource, onLive;
 
   /// Up takes the Skip button, while it shows.
@@ -254,6 +254,14 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
         _button(Icons.speed, 'Speed', () async {
           _timer?.cancel();
           await widget.onSpeed!();
+          if (mounted && !widget.modal) _arm();
+        }, disc: true),
+      ],
+      if (widget.onTools != null) ...[
+        const SizedBox(width: 16),
+        _button(Icons.tune, 'Player tools', () async {
+          _timer?.cancel();
+          await widget.onTools!();
           if (mounted && !widget.modal) _arm();
         }, disc: true),
       ],
