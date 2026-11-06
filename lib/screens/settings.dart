@@ -28,6 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   int _stop = 0;
   bool _typing = false;
   bool _saving = false;
+  final _failureKey = GlobalKey();
   ({String slot, String message, Future<void> Function() write, String Function() describe})? _failure;
 
   @override
@@ -81,7 +82,18 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       if (mounted) setState(() => _failure = null);
     } catch (_) {
       await settings.restoreSaved();
-      if (mounted) setState(() => _failure = (slot: slot, message: describe(), write: write, describe: describe));
+      if (mounted) {
+        setState(() => _failure = (slot: slot, message: describe(), write: write, describe: describe));
+        // A failure under the last row can sit behind the dial. Scroll it into view; focus stays where it was.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final failureContext = _failureKey.currentContext;
+          if (failureContext == null || !failureContext.mounted) return;
+          final still = MediaQuery.disableAnimationsOf(failureContext);
+          Scrollable.ensureVisible(failureContext,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            duration: still ? Duration.zero : FlickTokens.stateDuration, curve: FlickTokens.curveIn);
+        });
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -90,11 +102,22 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   Widget? _failureAt(String slot) {
     final failure = _failure;
     if (failure == null || failure.slot != slot) return null;
-    return InlineFailure(message: failure.message, action: TvControl(child: TextButton(
-      onPressed: () => _save(slot, failure.write, failure.describe),
+    return InlineFailure(key: _failureKey, message: failure.message, semanticLabel: '${failure.message} Retry available.',
+      action: TvControl(child: TextButton(
+      // Cleared first, so a repeated failure builds a new live region and is announced again.
+      onPressed: () {
+        setState(() => _failure = null);
+        _save(slot, failure.write, failure.describe);
+      },
       child: const Text('Retry'),
     )));
   }
+
+  /// One list slot for a control and its failure, so the failure appearing or clearing never shifts the rows below
+  /// (unkeyed siblings match by index and would be rebuilt, throwing TV focus).
+  Widget _slot(String slot, Widget control) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min,
+    children: [control, ?_failureAt(slot)]);
 
   Widget _toggle(String title, bool Function() read, Future<void> Function(bool) save) {
     final on = read();
@@ -217,10 +240,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     final smaller = look.size > 75 ? () => _setSize(look.size - 25) : null;
     final larger = look.size < 200 ? () => _setSize(look.size + 25) : null;
     return _Panel(children: [
-      _link('Audio language', value: _audioName(), onTap: () => _pickLanguage(audio: true)),
-      ?_failureAt('audio'),
-      _link('Subtitle language', value: _subtitleName(), onTap: () => _pickLanguage(audio: false)),
-      ?_failureAt('subtitles'),
+      _slot('audio', _link('Audio language', value: _audioName(), onTap: () => _pickLanguage(audio: true))),
+      _slot('subtitles', _link('Subtitle language', value: _subtitleName(), onTap: () => _pickLanguage(audio: false))),
       const SizedBox(height: FlickTokens.railGap),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
@@ -234,7 +255,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
         )),
       ),
       const SizedBox(height: FlickTokens.railGap),
-      Semantics(
+      _slot('size', Semantics(
         container: true, excludeSemantics: true,
         label: 'Subtitle text size', value: '${look.size} percent',
         increasedValue: larger == null ? null : '${look.size + 25} percent',
@@ -246,14 +267,12 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
             style: monoStyle.copyWith(color: FlickTokens.textPrimary))),
           _step(Icons.add, 'Larger', LogicalKeyboardKey.arrowRight, larger),
         ])),
-      ),
-      ?_failureAt('size'),
-      ToggleRow(title: 'Subtitle background', on: look.background, onTap: () {
+      )),
+      _slot('background', ToggleRow(title: 'Subtitle background', on: look.background, onTap: () {
         HapticFeedback.selectionClick();
         _save('background', () => settings.saveSubtitleAppearance((size: look.size, background: !look.background)),
           () => 'Could not save Subtitle background. Still ${settings.subtitleAppearance.background ? 'On' : 'Off'}.');
-      }),
-      ?_failureAt('background'),
+      })),
     ]);
   }
 

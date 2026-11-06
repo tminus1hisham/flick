@@ -140,7 +140,14 @@ void main() {
 
     testWidgets('the ends are hard', (tester) async {
       await _pump(tester);
-      await tester.drag(find.byType(PageView), const Offset(200, 0));
+      final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(PageView)));
+      await gesture.moveBy(const Offset(200, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(100, 0));
+      await tester.pump();
+      expect(pages.position.pixels, 0, reason: 'no overshoot while dragging past the start');
+      await gesture.up();
       await tester.pumpAndSettle();
       expect(_page(tester), 0);
     });
@@ -218,9 +225,16 @@ void main() {
         await tester.pumpAndSettle();
         final sample = tester.widget<Text>(find.text('Sample subtitle'));
         expect(sample.style!.fontSize, 18 * size / 100);
-        final painted = tester.renderObject<RenderParagraph>(find.text('Sample subtitle'));
-        expect(painted.didExceedMaxLines, isFalse);
-        expect(tester.getSize(find.text('Sample subtitle')).height, lessThanOrEqualTo(104));
+        // The Text's own height is clamped by its parent, so measure the natural height at the box's real width.
+        // ponytail: uses the test font; real Manrope is not loaded in this file.
+        final box = tester.getSize(find.ancestor(of: find.text('Sample subtitle'), matching: find.byType(Container)).first);
+        expect(box.height, 104);
+        final painter = TextPainter(
+          text: TextSpan(text: 'Sample subtitle', style: sample.style),
+          textAlign: TextAlign.center, textDirection: TextDirection.ltr, textScaler: TextScaler.noScaling,
+        )..layout(maxWidth: box.width);
+        expect(painter.height, lessThanOrEqualTo(104), reason: 'size $size must fit whole');
+        painter.dispose();
         expect(tester.takeException(), isNull);
       }
     });

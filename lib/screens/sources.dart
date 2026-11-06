@@ -168,14 +168,17 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
               ),
             const SizedBox(height: 12),
             const _Label('Built-in'),
-            for (final a in all.where((a) => a.bundled)) ...[
-              a.locked ? _LockedRow(a) : _switchRow(a),
-              if (_toggleError case (:final addon, :final on, :final error) when addon == a)
-                InlineFailure(
-                  message: friendlyError(error),
-                  action: TvControl(child: TextButton(onPressed: () => _toggle(a, on), child: const Text('Retry'))),
-                ),
-            ],
+            // One keyed slot per addon, so a failure clearing doesn't rebuild the rows below it.
+            for (final a in all.where((a) => a.bundled))
+              Column(key: ValueKey('built-in ${a.id}'), crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min, children: [
+                a.locked ? _LockedRow(a) : _switchRow(a),
+                if (_toggleError case (:final addon, :final on, :final error) when addon == a)
+                  InlineFailure(
+                    message: friendlyError(error),
+                    action: TvControl(child: TextButton(onPressed: () => _toggle(a, on), child: const Text('Retry'))),
+                  ),
+              ]),
           ],
         );
       },
@@ -354,20 +357,27 @@ class _UndoRow extends StatelessWidget {
 
 /// An inline error under a row, announced without moving focus.
 class InlineFailure extends StatelessWidget {
-  const InlineFailure({required this.message, required this.action, super.key});
+  const InlineFailure({required this.message, required this.action, this.semanticLabel, super.key});
   final String message;
+
+  /// Spoken instead of [message] when given, so it can also say that Retry is available.
+  final String? semanticLabel;
   final Widget action;
 
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
+    label: semanticLabel,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 4, FlickTokens.pageGutter, 4),
       child: Row(
         children: [
           const Icon(Icons.error_outline, size: 16, color: FlickTokens.danger),
           const SizedBox(width: 8),
-          Expanded(child: Text(message, style: FlickText.metadata.copyWith(color: FlickTokens.danger))),
+          Expanded(child: ExcludeSemantics(
+            excluding: semanticLabel != null,
+            child: Text(message, style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.danger)),
+          )),
           action,
         ],
       ),
