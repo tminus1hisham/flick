@@ -6,7 +6,7 @@ This file is the shared source for continuing the work in a new session. Read it
 
 ## Gates (run before calling anything done)
 - `flutter analyze lib test`: no issues after validation gate cleanup. Scope to app/test rather than the nested worktree in `.claude`.
-- `flutter test --concurrency=1`: latest complete run passes all 747 tests.
+- `flutter test --concurrency=1`: latest complete run passes all 791 tests.
 - Kotlin unit tests: `cd android; ./gradlew :app:testDebugUnitTest`: 57 tests pass with zero failures/errors/skips.
 - `flutter build apk --debug` passes with the merged source; APK at `build/app/outputs/flutter-apk/app-debug.apk`. Provider/device acceptance is recorded below separately from compilation.
 - Design rules: `python ~/.claude/skills/build-mobile/scripts/gates.py .`: zero stock-control/colour violations and zero suppressions after cleanup. `design/gates.json` identifies the actual token file, `lib/theme.dart`.
@@ -39,7 +39,8 @@ This file is the shared source for continuing the work in a new session. Read it
 | `lib/screens/home.dart`, `lib/screens/discover.dart` | Discover landing carousel, isolated previews and horizontal personal/catalog rows; BrowseScreen retains the phone/TV catalog/search/filter/pagination UI. Active-tab and route lifecycle suspend previews. See `design/home.md`. |
 | `lib/kit/focus.dart` | TV focus kit: `device`/`context.tv`, `tvShortcuts` (Select/Enter never repeat), `FocusRing` (3 dp, 3 dp gap, 0 ms), `FocusFrame` (single focus owner; ring computed from its node + highlight mode; `lift` 1.03/100 ms; `.button`), `SlashMarker` (selected), `FocusMemory`, `InitialFocus` + `enterScope` (never a text field), `RevealArea` + `tvReveal` (scroll the whole cell in, gridPad beside, 27 dp safe area above/below; jump on key repeat). Tokens: `FlickTv` in theme.dart. Tests: test/focus_test.dart. |
 | `lib/screens/title.dart` | D2 Title (movie: streams inline; series: season chips and episodes) and D3 Streams (one episode). Shared stream list: one group per source, each resolving on its own, per-source Retry, filter chips when there are 2 or more sources, WatchHub "Where to watch" rows. `describeStream` is a test seam. |
-| `lib/screens/sources.dart` | D4 Sources at route `/sources`: bundled switches, add by manifest URL with inline errors, remove with an inline Undo row. |
+| `lib/screens/settings.dart`, `lib/kit/dial.dart` | The Dial: Playback, Language, Sources and App, turned by a painted rim above the nav bar. `PageController.page` is the only position; flat `SettingsStops` replace the arc on TV, with TalkBack, in landscape, under 360 dp and above 1.6× text. Spec: `design/settings.md`. |
+| `lib/screens/sources.dart` | D4 Sources: `SourcesList` (kept alive inside Settings) and `SourcesScreen` around it for route `/sources` and the TV rail tab. Add by manifest URL behind a collapsed action, with inline errors; added sources above bundled switches; remove with an inline Undo row. Also the shared `LedgerRow`, `ToggleRow`, `LedgerSwitch`, `InlineFailure` and `UpdateRow`. |
 | `lib/screens/torrent.dart` | Torrent start screen (stage spine, peers and speed), now only for Stream-a-link magnets and downloads, where the user chooses a file. Addon playback starts inside `PlayerScreen`. Auto-opens `fileIdx` or a sure guess, otherwise the file list with "Suggested"; Retry / Choose another source; releases (not removes) the torrent on exit. |
 | `lib/saved.dart` | `Saved`: local My List, favourites and likes compare custom catalog ownership and shared canonical IDs; legacy custom records remain unscoped. Likes migrate on successful save to `likesV2` and serialize writes, committing state only after storage succeeds. |
 | `lib/history.dart` | `ViewingHistory`: on-device unfinished-video checkpoints, canonical content IDs, 95% completion removal, bounded retention and corruption-tolerant loading. `watchPosition` distinguishes a real seek to zero from mpv open/close resets. |
@@ -110,6 +111,18 @@ Final source review captures the retry position before awaiting fresh resolution
 ### Moviepire endpoint documentation (2026-11-04)
 
 `swagger.md` records the public `moviepire.sc` frontend bundle, its published TMDB query key, all discovered application endpoint templates, exact query variants, active versus legacy iframe helpers, observed redirects and compatibility with Flick's existing addon/playback models. The embedded OpenAPI 3.0.3 JSON covers 39 paths / 41 server-path pairs, including 28 TMDB metadata paths. All 28 representative metadata requests returned parseable HTTP 200 JSON; eight external probes returned HTML and four failed DNS. Direct origin access reset connections, so static source was retrieved through a public reader; no browser HAR, iframe media resolution or native playback was verified. OpenAPI JSON parsing, internal references, unique operation IDs, required path parameters and whitespace were checked. No app code, dependencies or device state changed; app/native tests and APK were not rerun for documentation. Backlog reviewed: no existing item was completed and no additional implementation item was justified by this documentation task.
+### Settings: The Dial (merged into `main` 2026-11-06, critic FAIL stands)
+
+From the user's idea of a spinning wheel over a scrollable row of on/off settings. Claude and Codex kept the wheel but made it turn between four groups, not 19 settings: Playback, Language, Sources, App. Spec: `design/settings.md`; decisions: `design/decisions.md`; reviews: `design/critic/settings.md`. Mockups are untracked in `../stremio-settings-dial/design/directions/settings/`.
+
+**Merged at the user's request with the QA critic's FAIL standing** (motion 5, states 5, a11y 5, craft 7; no second round has run). The code review's High and Medium findings are fixed. `improvements.md` item 22 holds the open critic findings, including rows passing behind the curve and the language sheet.
+
+Found while building: `SharedPreferences` updates its cache before writing, so a failed save used to read back as saved (`Settings.restoreSaved` now reloads), and the shell's `Scaffold` strips the keyboard from this screen's `MediaQuery`, so the dial reads the keyboard from `View`.
+
+Verification: all 791 Flutter tests pass, app/test analysis is clean and both design gates report zero violations. Native code is unchanged, so Kotlin tests were not rerun. 29 negative gates each failed with their fix set aside. One test (`the Sources draft`) first passed without its fix, because a focused field keeps its own page alive; it now dismisses the keyboard first. Logs: `build/dial-*.log` in the worktree. Renders: `build/settings-dial/`, from `test/settings_export_test.dart`.
+
+**Nothing has run on a device.** The user approved an install, but adb showed no device when it was tried. Drag feel, one-handed reach, the keyboard on Add a source, TalkBack, Switch Access and TV are all unverified. See `improvements.md` item 14.
+
 ### Skip button, auto-skip setting and Up Next timing (merged into `main` 2026-11-05)
 
 Spec: `design/skip.md`; decisions: `design/decisions.md`; critic: `design/critic/skip.md`. Replaces auto-skip as the default.
