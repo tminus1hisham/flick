@@ -163,3 +163,11 @@ Spec: `design/settings.md`. The user asked Claude and Codex to decide on a spinn
 - Found while building: added sources sit above the built-ins, or a new one would land off screen. TV Back goes straight to the rail, the same as every other tab, not the plan's tab first. No version row, because reading the version would need a package.
 - App updates moved from Sources to Settings > App, so the `/sources` route and the TV rail tab no longer show it.
 - Merged 2026-11-06 at the user's request with the critic's FAIL standing: `design/critic/settings.md`.
+
+## Player tools (2026-11-06)
+
+Spec and cuts: `design/player-tools.md`.
+- Codex hit its usage limit until 2026-11-08 23:08 before reviewing the spec or building the visual layer. The user chose for Claude to take the UI role for this batch. The QA critic still gates it, and Codex re-reviews `lib/screens/player_tools.dart` and the spec once it is back. No Codex verdict exists yet.
+- One tune button and a sheet rather than five more bar buttons: the phone bar is full.
+- Flick's own drag recognizer rather than media_kit's `volumeGesture`/`brightnessGesture`, whose stock indicator can't match Afterglow.
+- `FocusFrame` creates its own semantics node, so `Semantics(selected:)` around it leaves the state on an unlabelled parent. The new tools merge them. `SpeedPanel` has the same structure and was left alone.
