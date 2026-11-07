@@ -21,6 +21,7 @@ import '../upnext.dart';
 import '../widgets.dart';
 import 'torrent.dart';
 import 'discover.dart' show TvChoice;
+import 'watch_now.dart' show videoToWatch;
 
 /// Row text for a stream. Tests swap it, since describe() belongs to the addons contract.
 @visibleForTesting
@@ -225,6 +226,8 @@ class _TitleScreenState extends State<TitleScreen> {
     final seasons = {for (final v in m.videos) v.season ?? 0}.toList()..sort();
     // Specials (season 0) go last, as in Stremio.
     if (seasons.length > 1 && seasons.first == 0) { seasons.add(seasons.removeAt(0)); }
+    // Once: the viewer's own choice then stays, even if watching changes where they are.
+    _season ??= videoToWatch(m, history.entries, watched: history.watchedLatestFirst)?.season;
     final season = seasons.contains(_season) ? _season! : seasons.first;
     final eps = [for (final v in m.videos) if ((v.season ?? 0) == season) v]
       ..sort((a, b) => (a.episode ?? 0).compareTo(b.episode ?? 0));
@@ -339,6 +342,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
     if (meta.type != 'series') { return _streams(meta, null); }
     final seasons = {for (final v in meta.videos) v.season ?? 0}.toList()..sort();
     if (seasons.length > 1 && seasons.first == 0) { seasons.add(seasons.removeAt(0)); }
+    _season ??= videoToWatch(meta, history.entries, watched: history.watchedLatestFirst)?.season;
     final season = seasons.contains(_season) ? _season : seasons.firstOrNull;
     final episodes = [for (final v in meta.videos) if ((v.season ?? 0) == season) v]
       ..sort((a, b) => (a.episode ?? 0).compareTo(b.episode ?? 0));

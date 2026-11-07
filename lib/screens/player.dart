@@ -2251,28 +2251,29 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _saveProgress() {
     final p = widget.playback;
+    // The card or its countdown moved on, which the bar's Next button doesn't count as finishing.
+    final handedOff = _committed && !_forced;
     // open() emits temporary zeroes; a failed open must leave the previous checkpoint intact.
     if (widget.live ||
         p == null ||
         !_started ||
         _opening ||
-        _savedPosition == _pos) {
+        _savedPosition == _pos && !handedOff) {
       return;
     }
     _savedPosition = _pos;
+    final progress = WatchProgress(
+      type: p.type,
+      videoId: p.videoId,
+      scope: p.scope,
+      title: p.title,
+      subtitle: p.subtitle,
+      poster: p.poster,
+      position: checkpointPosition(_pos, _duration, handedOff: handedOff),
+      duration: _duration,
+    );
     history
-        .save(
-          WatchProgress(
-            type: p.type,
-            videoId: p.videoId,
-            scope: p.scope,
-            title: p.title,
-            subtitle: p.subtitle,
-            poster: p.poster,
-            position: _pos,
-            duration: _duration,
-          ),
-        )
+        .save(progress, next: progress.finished ? nextUpFor(p) : null)
         .catchError((Object e) {
           _savedPosition = null;
           debugPrint('viewing progress: $e');

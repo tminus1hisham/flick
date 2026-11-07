@@ -16,12 +16,31 @@ String episodeLabel(int? season, int? episode) => 'S${season ?? 0} E${episode ??
 /// The video after [id] in season/episode order (stremio-core next_video): null when [id] is unknown or last, and
 /// never a step from a regular season into specials (season 0).
 Video? nextVideo(List<Video> videos, String id) {
-  final sorted = [...videos]..sort((a, b) {
-      final s = (a.season ?? 0).compareTo(b.season ?? 0);
-      return s != 0 ? s : (a.episode ?? 0).compareTo(b.episode ?? 0);
-    });
+  final sorted = _inOrder(videos);
   final i = sorted.indexWhere((v) => v.id == id);
-  if (i < 0 || i + 1 >= sorted.length) return null;
+  return i < 0 ? null : _after(sorted, i);
+}
+
+/// The episode to offer after [id]: the first later one not [watched], or null if it hasn't aired. Sorted once,
+/// because a long-running show with everything watched walks every episode.
+Video? nextUnwatched(List<Video> videos, String id, bool Function(Video) watched, {DateTime? now}) {
+  final sorted = _inOrder(videos);
+  var i = sorted.indexWhere((v) => v.id == id);
+  if (i < 0) return null;
+  for (var next = _after(sorted, i); next != null; next = _after(sorted, i)) {
+    if (!watched(next)) return next.released?.isAfter(now ?? DateTime.now()) == true ? null : next;
+    i++;
+  }
+  return null;
+}
+
+List<Video> _inOrder(List<Video> videos) => [...videos]..sort((a, b) {
+    final s = (a.season ?? 0).compareTo(b.season ?? 0);
+    return s != 0 ? s : (a.episode ?? 0).compareTo(b.episode ?? 0);
+  });
+
+Video? _after(List<Video> sorted, int i) {
+  if (i + 1 >= sorted.length) return null;
   final next = sorted[i + 1];
   return (sorted[i].season ?? 0) >= 1 && (next.season ?? 0) == 0 ? null : next;
 }

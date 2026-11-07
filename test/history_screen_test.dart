@@ -50,6 +50,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a next episode shows no time and can be removed', (tester) async {
+    await history.save(const WatchProgress(type: 'series', videoId: 'tt123:1:1', title: 'Show', position: Duration(minutes: 20),
+      duration: Duration(minutes: 20)), next: const WatchProgress(type: 'series', videoId: 'tt123:1:2', title: 'Show',
+        subtitle: 'S1 E2', position: Duration.zero, duration: Duration.zero, isNext: true));
+    await pump(tester);
+    expect(find.text('Next episode'), findsOneWidget);
+    expect(find.textContaining('0:00:00'), findsNothing);
+    await tester.tap(find.text('Remove from history'));
+    await tester.pumpAndSettle();
+    expect(history.entries, isEmpty);
+    expect(history.isWatched('series', 'tt123:1:1'), isTrue, reason: 'removing one entry leaves the marks');
+  });
+
+  testWidgets('marks with no entries can still be cleared, and the confirmation names them', (tester) async {
+    await history.setWatched('series', 'tt123:1:1', true);
+    await pump(tester);
+    expect(find.text('No unfinished videos'), findsOneWidget);
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('watched marks'), findsOneWidget);
+    await tester.tap(find.text('Clear history'));
+    await tester.pumpAndSettle();
+    expect(history.isWatched('series', 'tt123:1:1'), isFalse);
+    expect(find.text('Clear all'), findsNothing);
+  });
+
   testWidgets('removes only the selected episode and persists the change', (tester) async {
     await seed(2);
     await pump(tester);

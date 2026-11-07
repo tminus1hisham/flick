@@ -66,6 +66,20 @@ Playback episodePlayback(Meta meta, Video video) {
   );
 }
 
+/// The history entry for the episode to offer after [videoId]: see `design/watched.md`.
+WatchProgress? nextUpAfter(Meta meta, String videoId) {
+  final video = nextUnwatched(meta.videos, videoId, (v) => history.isWatched(meta.type, v.id, scope: meta.scope));
+  if (video == null) return null;
+  final p = episodePlayback(meta, video);
+  return WatchProgress(type: p.type, videoId: p.videoId, scope: p.scope, title: p.title, subtitle: p.subtitle,
+    poster: p.poster, position: Duration.zero, duration: Duration.zero, isNext: true);
+}
+
+WatchProgress? nextUpFor(Playback p) {
+  final meta = p.meta;
+  return meta == null ? null : nextUpAfter(meta, p.videoId);
+}
+
 /// What an addon episode's player pops with when the user moves on to the next episode.
 sealed class AddonNext {}
 

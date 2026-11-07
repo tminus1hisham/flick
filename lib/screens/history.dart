@@ -63,7 +63,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(progress.title, style: context.tv ? FlickTv.railHeading : FlickText.railHeading),
       if (progress.subtitle != null) Text(progress.subtitle!, style: context.tv ? FlickTv.body : FlickText.body),
-      Text('${_time(progress.position)}${progress.duration > Duration.zero ? ' / ${_time(progress.duration)}' : ''}',
+      Text(progress.isNext ? 'Next episode'
+          : '${_time(progress.position)}${progress.duration > Duration.zero ? ' / ${_time(progress.duration)}' : ''}',
         style: context.tv ? FlickTv.meta : FlickText.metadata),
       _action('Remove from history', () => _change(() => widget.history.remove(progress.type, progress.videoId, scope: progress.scope))),
     ]),
@@ -88,7 +89,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           children: [
             Text('Viewing history', style: context.tv ? FlickTv.page : FlickText.pageTitle),
             const SizedBox(height: FlickTokens.railGap),
-            Text('Unfinished videos saved on this device. Removing a video clears its resume position.',
+            Text('Unfinished videos and next episodes saved on this device. Removing one clears its resume position.',
               style: context.tv ? FlickTv.body : FlickText.body),
             if (_retry != null) ...[
               const SizedBox(height: FlickTokens.railGap),
@@ -96,10 +97,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 style: context.tv ? FlickTv.body : FlickText.body),
               Align(alignment: Alignment.centerLeft, child: _action('Retry', () => _change(_retry!))),
             ],
-            if (entries.isNotEmpty) ...[
+            // Marks outlive the entries, and clearing has to stay reachable for them.
+            if (entries.isNotEmpty || widget.history.hasWatched) ...[
               const SizedBox(height: FlickTokens.railGap),
               if (_confirm) ...[
-                Text('Clear all viewing history? All saved resume positions will be removed.',
+                Text('Clear all viewing history? Saved resume positions, next episodes and watched marks will be removed.',
                   style: context.tv ? FlickTv.body : FlickText.body),
                 Wrap(spacing: FlickTokens.railGap, children: [
                   _action('Cancel', () => setState(() => _confirm = false)),
@@ -108,7 +110,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ] else Align(alignment: Alignment.centerLeft,
                 child: _action('Clear all', () => setState(() => _confirm = true))),
               for (final entry in entries) _entry(entry),
-            ] else ...[
+            ],
+            if (entries.isEmpty) ...[
               const SizedBox(height: FlickTokens.sectionGap),
               Text('No unfinished videos', style: context.tv ? FlickTv.railHeading : FlickText.railHeading),
             ],
