@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/painting.dart' show BoxFit;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'addons.dart';
@@ -51,6 +52,12 @@ class Settings {
   bool get autoSkip => _prefs.getBool('autoSkip') ?? false;
   Future<void> saveAutoSkip(bool on) async {
     if (!await _prefs.setBool('autoSkip', on)) throw StateError('Could not save auto-skip preference');
+  }
+
+  /// How the picture meets the screen: Fit, Fill or Stretch. Anything else saved reads as Fit.
+  BoxFit get videoFit => const {'cover': BoxFit.cover, 'fill': BoxFit.fill}[_prefs.get('videoFit')] ?? BoxFit.contain;
+  Future<void> saveVideoFit(BoxFit fit) async {
+    if (!await _prefs.setString('videoFit', fit.name)) throw StateError('Could not save picture fit');
   }
 
   /// SharedPreferences updates its cache before writing, so a failed save would otherwise read back as saved.
