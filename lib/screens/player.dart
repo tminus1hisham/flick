@@ -809,8 +809,9 @@ class _PlayerScreenState extends State<PlayerScreen>
           _completed = done;
           _endedEarly = done && _stoppedEarly;
           if (_endedEarly) _fatalError();
-          if (done && !_endedEarly && sleepTimer.videoEnded())
+          if (done && !_endedEarly && sleepTimer.videoEnded()) {
             _showToast(_sleepToast);
+          }
           _upNext();
           if (widget.playback?.type == 'movie' &&
               _queueProgress.completed(
