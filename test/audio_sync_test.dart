@@ -1,6 +1,12 @@
 import 'dart:async';
 
 import 'package:flick/audio_sync.dart';
+import 'package:flick/kit/focus.dart';
+import 'package:flick/screens/audio_sync_row.dart';
+import 'package:flick/state.dart';
+import 'package:flick/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Holds each write open until the test finishes it.
@@ -24,9 +30,219 @@ class _Mpv {
     _open.removeAt(0).completeError(StateError('mpv'));
     await pumpEventQueue();
   }
+
+  /// For widget tests, whose fake clock never runs [pumpEventQueue]'s timer.
+  void release() => _open.removeAt(0).complete();
+  void reject() => _open.removeAt(0).completeError(StateError('mpv'));
+}
+
+Future<void> _pumpRow(WidgetTester tester, AudioSync sync, {double scale = 1}) async {
+  tester.view.physicalSize = const Size(640, 360);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    shortcuts: tvShortcuts,
+    theme: flickTheme(tv: device.tv),
+    home: MediaQuery(
+      data: MediaQueryData(size: const Size(640, 360), textScaler: TextScaler.linear(scale)),
+      child: Scaffold(body: SingleChildScrollView(child: AudioSyncRow(sync: sync))),
+    ),
+  ));
+  await tester.pump();
+}
+
+Finder _frame(String label) => find.byWidgetPredicate((w) => w is FocusFrame && w.semanticLabel == label);
+
+Future<void> _focus(WidgetTester tester, String label) async {
+  tester.widget<Focus>(find.descendant(of: _frame(label), matching: find.byType(Focus)).first).focusNode!.requestFocus();
+  await tester.pump();
+}
+
+String? _focused() =>
+    FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FocusFrame>()?.semanticLabel;
+
+Future<void> _select(WidgetTester tester) async {
+  await tester.sendKeyEvent(LogicalKeyboardKey.select);
+  await tester.pump();
 }
 
 void main() {
+  tearDown(() => device.tv = false);
+
+  group('the row', () {
+    testWidgets('shows a change without its parent rebuilding', (tester) async {
+      final sync = AudioSync((_) async {});
+      addTearDown(sync.dispose);
+      await _pumpRow(tester, sync);
+      expect(find.text('In sync'), findsOneWidget);
+      await tester.tap(find.text('Later'));
+      await tester.pump();
+      expect(find.text('+0.10 s · later'), findsOneWidget);
+      await tester.tap(find.text('Reset'));
+      await tester.pump();
+      expect(find.text('In sync'), findsOneWidget);
+    });
+
+    testWidgets('a failure shows the old value and Retry, and Retry clears it', (tester) async {
+      final mpv = _Mpv();
+      final sync = AudioSync(mpv.call);
+      addTearDown(sync.dispose);
+      await _pumpRow(tester, sync);
+      expect(find.text('Retry'), findsNothing);
+      await tester.tap(find.text('Later'));
+      await tester.pump();
+      mpv.reject();
+      await tester.pump();
+      expect(find.text('Could not change audio sync.'), findsOneWidget);
+      expect(find.text('In sync'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      mpv.release();
+      await tester.pump();
+      expect(find.text('Could not change audio sync.'), findsNothing);
+      expect(find.text('Retry'), findsNothing);
+      expect(find.text('+0.10 s · later'), findsOneWidget);
+    });
+
+    testWidgets('on a phone the end stops are disabled', (tester) async {
+      final writes = <double>[];
+      final sync = AudioSync((s) async => writes.add(s));
+      addTearDown(sync.dispose);
+      for (var i = 0; i < 50; i++) {
+        await sync.later();
+      }
+      writes.clear();
+      await _pumpRow(tester, sync);
+      expect(tester.widget<FocusFrame>(_frame('Later')).onActivate, isNull);
+      expect(tester.widget<FocusFrame>(_frame('Earlier')).onActivate, isNotNull);
+      await tester.tap(find.text('Later'));
+      await tester.pump();
+      expect(writes, isEmpty);
+      expect(find.text('+5.00 s · later'), findsOneWidget);
+    });
+
+    testWidgets('has spoken labels for every control', (tester) async {
+      final handle = tester.ensureSemantics();
+      final sync = AudioSync((_) async {});
+      addTearDown(sync.dispose);
+      await _pumpRow(tester, sync);
+      for (final label in ['Audio sync', 'In sync', 'Earlier', 'Later', 'Reset']) {
+        expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+      }
+      handle.dispose();
+    });
+
+    for (final tv in [false, true]) {
+      testWidgets('fits a landscape screen at 1.3x with the failure showing, tv: $tv', (tester) async {
+        device.tv = tv;
+        final mpv = _Mpv();
+        final sync = AudioSync(mpv.call);
+        addTearDown(sync.dispose);
+        await _pumpRow(tester, sync, scale: 1.3);
+        await tester.tap(find.text('Later'));
+        await tester.pump();
+        mpv.reject();
+        await tester.pump();
+        expect(find.text('Could not change audio sync.'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  group('on TV', () {
+    testWidgets('Select keeps focus on Later across a slow write, and presses add up', (tester) async {
+      device.tv = true;
+      final mpv = _Mpv();
+      final sync = AudioSync(mpv.call);
+      addTearDown(sync.dispose);
+      await _pumpRow(tester, sync);
+      await _focus(tester, 'Earlier');
+      await _focus(tester, 'Later');
+
+      await _select(tester);
+      expect(mpv.writes, [0.1], reason: 'the write is still open');
+      expect(_focused(), 'Later');
+      await _select(tester);
+      await _select(tester);
+      expect(_focused(), 'Later');
+      expect(find.text('+0.30 s · later'), findsOneWidget);
+
+      mpv.release();
+      await tester.pump();
+      expect(mpv.writes, [0.1, 0.3]);
+      mpv.release();
+      await tester.pump();
+      expect(_focused(), 'Later');
+      expect(sync.milliseconds, 300);
+    });
+
+    testWidgets('the end stop keeps focus, so one press too many cannot hit Reset', (tester) async {
+      device.tv = true;
+      final sync = AudioSync((_) async {});
+      addTearDown(sync.dispose);
+      for (var i = 0; i < 49; i++) {
+        await sync.later();
+      }
+      await _pumpRow(tester, sync);
+      await _focus(tester, 'Reset');
+      await _focus(tester, 'Later');
+
+      await _select(tester);
+      await tester.pump();
+      expect(sync.milliseconds, audioSyncLimit);
+      expect(_focused(), 'Later');
+      await _select(tester);
+      await tester.pump();
+      expect(sync.milliseconds, audioSyncLimit);
+      expect(_focused(), 'Later');
+    });
+
+    testWidgets('Reset keeps focus', (tester) async {
+      device.tv = true;
+      final sync = AudioSync((_) async {});
+      addTearDown(sync.dispose);
+      await sync.later();
+      await _pumpRow(tester, sync);
+      await _focus(tester, 'Reset');
+      await _select(tester);
+      await tester.pump();
+      expect(sync.milliseconds, 0);
+      expect(_focused(), 'Reset');
+    });
+
+    testWidgets('Retry leaves focus inside the row when it succeeds or fails', (tester) async {
+      device.tv = true;
+      final mpv = _Mpv();
+      final sync = AudioSync(mpv.call);
+      addTearDown(sync.dispose);
+      await _pumpRow(tester, sync);
+      await _focus(tester, 'Later');
+      await _select(tester);
+      mpv.reject();
+      await tester.pump();
+      await tester.pump();
+      expect(_focused(), 'Later', reason: 'the failure appearing does not move focus');
+
+      await _focus(tester, 'Retry');
+      await _select(tester);
+      await tester.pump();
+      expect(_focused(), isNotNull, reason: 'Retry has gone while the write is open');
+      mpv.reject();
+      await tester.pump();
+      await tester.pump();
+      expect(_focused(), isNotNull, reason: 'failed again');
+
+      await _focus(tester, 'Retry');
+      await _select(tester);
+      await tester.pump();
+      mpv.release();
+      await tester.pump();
+      expect(sync.failed, isFalse);
+      expect(_focused(), isNotNull, reason: 'succeeded');
+    });
+  });
+
   group('label', () {
     test('reads In sync, later and earlier in two decimals', () {
       expect(audioSyncLabel(0), 'In sync');
@@ -146,6 +362,14 @@ void main() {
       sync.dispose();
       await mpv.finish();
       expect(mpv.writes, [0.1]);
+    });
+
+    test('a press after dispose is ignored', () async {
+      final writes = <double>[];
+      final sync = AudioSync((s) async => writes.add(s));
+      sync.dispose();
+      await sync.later();
+      expect(writes, isEmpty);
     });
 
     test('a failure after dispose does not notify', () async {

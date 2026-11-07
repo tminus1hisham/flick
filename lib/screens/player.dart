@@ -13,6 +13,8 @@ import '../kit/route.dart';
 import '../kit/focus.dart';
 import '../history.dart';
 import '../addons.dart' show Subtitle;
+import '../audio_sync.dart';
+import 'audio_sync_row.dart';
 import '../playback.dart';
 import '../pip.dart';
 import '../live.dart';
@@ -986,6 +988,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _added.clear();
       _selected = null;
       _timing.clear();
+      unawaited(_audioSync.newVideo());
       _lastPlaybackError = null;
       setState(() => _error = null);
       await _open(Duration.zero);
@@ -1402,6 +1405,8 @@ class _PlayerScreenState extends State<PlayerScreen>
           (_failedWhileSwitching || !_started || _player.state.playing);
       await _adopt(next);
       if (!mounted) return;
+      // Drift belongs to a release. Not in _adopt: Retry goes through there too.
+      unawaited(_audioSync.newVideo());
       _added.clear();
       _lastPlaybackError = null;
       setState(() {
@@ -2220,6 +2225,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _tvRefresh.dispose();
     _skipOffer.dispose();
     _controlNotice.dispose();
+    _audioSync.dispose();
     for (final s in _subs) {
       s.cancel();
     }
@@ -2351,7 +2357,14 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Widget? _sleepRow() => null;
 
-  Widget? _syncRow() => null;
+  late final _audioSync = AudioSync(
+    (seconds) => (_player.platform as NativePlayer).setProperty(
+      'audio-delay',
+      '$seconds',
+    ),
+  );
+
+  Widget? _syncRow() => AudioSyncRow(sync: _audioSync);
 
   Widget? _chaptersRow() => null;
 

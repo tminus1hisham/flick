@@ -37,6 +37,8 @@ class AudioSync extends ChangeNotifier {
 
   /// Never completes with an error: a failure is held here for the row to show.
   Future<void> _set(int requested) {
+    // The sheet can outlive the player by a frame.
+    if (_disposed) return _queue;
     final value = requested.clamp(-audioSyncLimit, audioSyncLimit);
     if (value == _wanted && _failed == null) return _queue;
     _wanted = value;
