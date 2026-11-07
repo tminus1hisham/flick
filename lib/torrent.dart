@@ -224,6 +224,15 @@ Future<bool> networkOnline() async {
   }
 }
 
+/// Whether the active network is metered, such as mobile data. False when it can't tell.
+Future<bool> networkMetered() async {
+  try {
+    return await TorrentEngine._ch.invokeMethod<bool>('metered') ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// state is downloading | waiting | playback | paused | done | error.
 typedef NativeTorrentProgress = ({int bytes, int total, int rate, int peers, String state, String? error, String? path});
 

@@ -175,6 +175,18 @@ void main() {
       expect(ends, 0);
     });
 
+    testWidgets('the last frame reporting just after end of file is not progress', (tester) async {
+      final check = EarlyEndCheck();
+      addTearDown(check.cancel);
+      var ends = 0;
+      const stopped = Duration(minutes: 1, seconds: 43, milliseconds: 288);
+      check.schedule(stopped, idle: () async => true, ended: () => ends++, recovered: () => fail('unexpected recovery'));
+      check.position(stopped + const Duration(milliseconds: 63)); // measured on an emulator when a stream died
+      expect(check.pending, isTrue);
+      await tester.pump(const Duration(seconds: 1));
+      expect(ends, 1);
+    });
+
     testWidgets('a transient EOF or unavailable idle query recovers', (tester) async {
       final check = EarlyEndCheck();
       addTearDown(check.cancel);
@@ -188,6 +200,42 @@ void main() {
     });
   });
 
+  group('StartSettle', () {
+    const start = Duration(minutes: 3);
+    test('holds until playback has moved far enough', () {
+      final settle = StartSettle()..start(start);
+      expect(settle.holding, isTrue);
+      expect(settle.position(start + const Duration(milliseconds: 400), buffering: false), isFalse);
+      expect(settle.holding, isTrue);
+      expect(settle.position(start + settleAdvance, buffering: false), isTrue);
+      expect(settle.holding, isFalse);
+      expect(settle.position(start + settleAdvance * 2, buffering: false), isFalse);
+    });
+
+    test('a pause to buffer straight after the first position does not end it', () {
+      final settle = StartSettle()..start(start);
+      expect(settle.position(start + settleAdvance, buffering: true), isFalse);
+      expect(settle.holding, isTrue);
+      expect(settle.position(start + settleAdvance, buffering: false), isTrue);
+    });
+
+    test('a seek either way ends it, and so does cancel', () {
+      expect((StartSettle()..start(start)).position(start - settleAdvance, buffering: false), isTrue);
+      expect((StartSettle()..start(start)).position(start + const Duration(minutes: 1), buffering: false), isTrue);
+      final settle = StartSettle()..start(start);
+      settle.cancel();
+      expect(settle.holding, isFalse);
+      expect(settle.position(start + settleAdvance, buffering: false), isFalse);
+    });
+  });
+
+  test('bufferView keeps Starting up while playback settles, with nothing buffering', () {
+    BufferView settling({bool online = true}) => bufferView(started: true, settling: true, buffering: false,
+      waited: Duration.zero, percent: 0, lastProgress: null, online: online);
+    expect(settling().phase, BufferPhase.starting);
+    expect(settling(online: false).phase, BufferPhase.offline);
+  });
+
   group('bufferView', () {
     const ms = Duration(milliseconds: 1);
     BufferView view({
@@ -197,8 +245,6 @@ void main() {
       double percent = 0,
       double? lastProgress,
       bool online = true,
-      bool repeatedStalls = false,
-      ({int peers, int rate, Duration age})? torrent,
     }) => bufferView(
           started: started,
           buffering: buffering,
@@ -206,8 +252,6 @@ void main() {
           percent: percent,
           lastProgress: lastProgress,
           online: online,
-          repeatedStalls: repeatedStalls,
-          torrent: torrent,
         );
 
     test('a mid-play stall stays hidden before 600 ms', () {
@@ -235,23 +279,117 @@ void main() {
       expect(view(online: false, percent: 0, lastProgress: .3).progress, .3);
       expect(view(online: false, percent: 80, lastProgress: .3).progress, .3);
     });
+  });
 
-    test('stats: null for direct sources and offline; stale rate dropped after 2 s', () {
-      expect(view().stats, isNull);
-      final fresh = (peers: 6, rate: 1 << 20, age: const Duration(seconds: 2));
-      final stale = (peers: 6, rate: 1 << 20, age: const Duration(milliseconds: 2001));
-      expect(view(torrent: fresh).stats, (peers: 6, rate: 1 << 20));
-      expect(view(torrent: stale).stats, (peers: 6, rate: null));
-      expect(view(torrent: fresh, online: false).stats, isNull);
+  group('StuckWatch', () {
+    final t0 = DateTime(2026);
+    DateTime at(int s) => t0.add(Duration(seconds: s));
+    const p = Duration(minutes: 43);
+
+    test('playing at a frozen position for 5 s is stuck, once', () {
+      final w = StuckWatch();
+      expect(w.tick(p, playing: true, now: at(0)), isFalse);
+      expect(w.tick(p, playing: true, now: at(4)), isFalse);
+      expect(w.tick(p, playing: true, now: at(5)), isTrue);
+      expect(w.stuck, isTrue);
+      expect(w.tick(p, playing: true, now: at(10)), isFalse);
     });
+    test('a moving position or a pause is never stuck', () {
+      final w = StuckWatch();
+      for (var i = 0; i < 20; i++) {
+        expect(w.tick(p + Duration(seconds: i), playing: true, now: at(i * 5)), isFalse);
+      }
+      final paused = StuckWatch();
+      for (var i = 0; i < 20; i++) {
+        expect(paused.tick(p, playing: false, now: at(i * 5)), isFalse);
+      }
+      expect(paused.stuck, isFalse);
+    });
+    test('a pause restarts the clock', () {
+      final w = StuckWatch();
+      w.tick(p, playing: true, now: at(0));
+      w.tick(p, playing: false, now: at(4));
+      expect(w.tick(p, playing: true, now: at(6)), isFalse);
+      expect(w.tick(p, playing: true, now: at(10)), isFalse);
+      expect(w.tick(p, playing: true, now: at(11)), isTrue);
+    });
+    test('the next position report ends it, and only then', () {
+      final w = StuckWatch();
+      w.tick(p, playing: true, now: at(0));
+      w.tick(p, playing: true, now: at(5));
+      expect(w.position(p), isFalse);
+      expect(w.stuck, isTrue);
+      expect(w.position(p + const Duration(seconds: 1)), isTrue);
+      expect(w.stuck, isFalse);
+      expect(w.position(p + const Duration(seconds: 2)), isFalse);
+    });
+    test('reset forgets everything', () {
+      final w = StuckWatch();
+      w.tick(p, playing: true, now: at(0));
+      w.tick(p, playing: true, now: at(5));
+      w.reset();
+      expect(w.stuck, isFalse);
+      expect(w.tick(p, playing: true, now: at(6)), isFalse);
+    });
+  });
 
-    test('offerSwitch at 15 s or after repeated stalls, never when hidden', () {
-      expect(view(waited: const Duration(seconds: 14)).offerSwitch, isFalse);
-      expect(view(waited: const Duration(seconds: 15)).offerSwitch, isTrue);
-      expect(view(started: false, waited: const Duration(seconds: 15)).offerSwitch, isTrue);
-      expect(view(repeatedStalls: true).offerSwitch, isTrue);
-      expect(view(repeatedStalls: true, waited: ms * 100).offerSwitch, isFalse);
-      expect(view(repeatedStalls: true, buffering: false, waited: const Duration(seconds: 20)).offerSwitch, isFalse);
+  group('onStreamFailure', () {
+    FailureStep step({bool starter = true, bool switching = false, bool starting = false, bool retrying = false,
+        bool none = false, int switches = 0}) => onStreamFailure(hasStarter: starter, switching: switching,
+        starting: starting, retrying: retrying, noMoreStreams: none, switches: switches);
+
+    test('Live, offline and magnets always show it, even during Retry', () {
+      expect(step(starter: false), FailureStep.show);
+      expect(step(starter: false, retrying: true), FailureStep.show);
+      expect(step(starter: false, switching: true), FailureStep.show);
+    });
+    test('with a starter: switch, note, ignore or show', () {
+      expect(step(), FailureStep.trySwitch);
+      expect(step(switching: true), FailureStep.note);
+      expect(step(starting: true), FailureStep.ignore);
+      expect(step(retrying: true), FailureStep.ignore);
+      expect(step(none: true), FailureStep.show);
+      expect(step(switches: maxSwitches), FailureStep.show);
+    });
+  });
+
+  group('stallGaveUp', () {
+    bool up({bool online = true, bool busy = false, bool paused = false, bool exhausted = true, Duration? waited = giveUpLimit}) =>
+        stallGaveUp(online: online, busy: busy, paused: paused, exhausted: exhausted, waited: waited);
+    test('only with nothing left, online, not busy or paused, after 90 s of waiting', () {
+      expect(up(), isTrue);
+      expect(up(paused: true), isFalse);
+      expect(up(online: false), isFalse);
+      expect(up(busy: true), isFalse);
+      expect(up(exhausted: false), isFalse);
+      expect(up(waited: const Duration(seconds: 89)), isFalse);
+      expect(up(waited: null), isFalse);
+    });
+  });
+
+  group('switchDue', () {
+    bool due({bool online = true, bool busy = false, bool paused = false, int switches = 0, bool repeated = false,
+        bool opening = false, bool seeking = false, Duration? waited}) => switchDue(online: online, busy: busy,
+        paused: paused, switches: switches, repeatedStalls: repeated, opening: opening, seeking: seeking, waited: waited);
+
+    test('a stall waits 15 s, a seek 30 s and opening 60 s', () {
+      expect(due(waited: const Duration(seconds: 14)), isFalse);
+      expect(due(waited: stallLimit), isTrue);
+      expect(due(seeking: true, waited: const Duration(seconds: 29)), isFalse);
+      expect(due(seeking: true, waited: seekLimit), isTrue);
+      expect(due(opening: true, waited: const Duration(seconds: 59)), isFalse);
+      expect(due(opening: true, waited: openLimit), isTrue);
+    });
+    test('repeated stalls switch at once, even when not buffering now', () {
+      expect(due(repeated: true), isTrue);
+      expect(due(), isFalse);
+    });
+    test('never offline, paused, busy or past the limit', () {
+      for (final blocked in [due(online: false, repeated: true), due(paused: true, repeated: true),
+          due(busy: true, repeated: true), due(switches: maxSwitches, repeated: true)]) {
+        expect(blocked, isFalse);
+      }
+      expect(due(switches: maxSwitches - 1, repeated: true), isTrue);
     });
   });
 }

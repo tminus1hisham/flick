@@ -1,5 +1,7 @@
 # Buffering overlay: brief + spec delta
 
+**Superseded in part (2026-11-04):** "Try another source" and the peers/speed line are gone; the player now changes stream by itself. See `design/autostream.md`, which wins where the two differ.
+
 ## Current artwork loader (2026-10-31)
 
 This section supersedes the historical rail and panel geometry specifications below.

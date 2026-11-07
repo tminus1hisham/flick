@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'focus.dart';
 
 /// Draggable content must use a primary vertical scroll view to resize before scrolling.
 Future<T?> showFlickSheet<T>(BuildContext context, WidgetBuilder builder, {bool draggable = false}) => showModalBottomSheet<T>(
       context: context,
       // Sized to the content: the default 9/16 cap clips a short sheet at 1.3× text on a 640dp phone.
       isScrollControlled: true,
-      showDragHandle: !draggable,
+      // A remote can't drag.
+      showDragHandle: !draggable && !context.tv,
       enableDrag: !draggable,
       useSafeArea: true,
       sheetAnimationStyle:

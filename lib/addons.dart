@@ -8,13 +8,16 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'history.dart';
+import 'skip.dart' show ImdbRef;
 import 'trailers.dart';
+import 'moviepire.dart';
 export 'trailers.dart' show Trailer, parseTrailers;
+export 'moviepire.dart' show MoviepireException;
 
 typedef MetaPreview = ({String id, String type, String name, String? poster, String? releaseInfo, ContentScope? scope});
 Object previewKey(MetaPreview p) => videoScope(p.id, p.scope) == null ? p.id : (p.type, p.id, p.scope);
 
-typedef Video = ({String id, String title, int? season, int? episode, DateTime? released, String? thumbnail});
+typedef Video = ({String id, String title, int? season, int? episode, DateTime? released, String? thumbnail, ImdbRef? imdb});
 typedef Meta = ({
   ContentScope? scope,
   String id,
@@ -133,6 +136,10 @@ class Addon {
   }
 }
 
+extension MoviepireAddon on Addon {
+  bool get isMoviepire => bundled && id == moviepireId;
+}
+
 bool _validManifest(Object? m) =>
     m is Map && m['id'] is String && m['name'] is String && m['resources'] is List;
 
@@ -148,8 +155,11 @@ String _seg(String s) => Uri.encodeComponent(s).replaceAll('%3A', ':');
 const _timeout = Duration(seconds: 15);
 
 class Addons extends ChangeNotifier {
-  Addons({http.Client? client}) : _http = client ?? http.Client();
+  Addons({http.Client? client}) : _http = client ?? http.Client() {
+    moviepire = Moviepire(client: _http);
+  }
   final http.Client _http;
+  late final Moviepire moviepire;
   late SharedPreferences _prefs;
 
   final List<Addon> _bundled = [
@@ -332,6 +342,9 @@ class Addons extends ChangeNotifier {
               episode: _int(v['episode']),
               released: DateTime.tryParse(_str(v['released']) ?? ''),
               thumbnail: _str(v['thumbnail']),
+              // Kitsu titles carry their IMDb episode, which skip timestamps are keyed by.
+              imdb: v['imdb_id'] is String
+                  ? (id: v['imdb_id'] as String, season: _int(v['imdbSeason']), episode: _int(v['imdbEpisode'])) : null,
             ),
       ],
     );
@@ -340,8 +353,13 @@ class Addons extends ChangeNotifier {
   List<Addon> streamSources(String type, String videoId) =>
       active.where((a) => a.serves('stream', type, videoId)).toList();
 
+  /// Sources Flick may ask with nobody watching: a Moviepire lookup can open a verification page, so it stays explicit.
+  List<Addon> autoSources(String type, String videoId) =>
+      streamSources(type, videoId).where((a) => !a.isMoviepire).toList();
+
   /// Streams Flick can open; `ytId`-only (and other unplayable) entries are dropped.
   Future<List<AddonStream>> streams(Addon a, String type, String videoId) async {
+    if (a.isMoviepire) return moviepireStreams(type, videoId, owner: Object());
     final body = await _get('${a.base}/stream/${_seg(type)}/${_seg(videoId)}.json');
     return [
       for (final s in (body['streams'] as List?) ?? const [])
@@ -371,6 +389,15 @@ class Addons extends ChangeNotifier {
             bingeGroup: _hints(s)['bingeGroup'] is String ? _hints(s)['bingeGroup'] as String : null,
           ),
     ];
+  }
+
+  Future<List<AddonStream>> moviepireStreams(String type, String videoId, {required Object owner}) async {
+    final source = await moviepire.resolve(type, videoId, owner: owner);
+    return source == null ? [] : [(
+      name: 'Moviepire', title: 'Screenfetch · HLS', url: source.url, headers: source.headers,
+      infoHash: null, fileIdx: null, externalUrl: null, trackers: const <String>[], filename: null,
+      subtitles: const <Subtitle>[], videoSize: null, videoHash: null, bingeGroup: null,
+    )];
   }
 
   static Map _hints(Map s) => s['behaviorHints'] is Map ? s['behaviorHints'] as Map : const {};
@@ -403,6 +430,8 @@ final _seeders = RegExp(r'👤\s*(\d+)');
 final _sizeTagged = RegExp(r'💾\s*(\d+(?:\.\d+)?\s?[KMGT]i?B)', caseSensitive: false);
 final _sizeBare = RegExp(r'\b\d+(?:\.\d+)? ?(?:GB|MB)\b');
 final _origin = RegExp('⚙️?\\s*([^\\n]+)');
+final _telemetry = RegExp('👤|💾|⚙');
+final _hasText = RegExp(r'[\p{L}\p{N}]', unicode: true);
 final _emoji = RegExp(
     // ignore: valid_regexps, the lint parses without unicode: true; \p{...} is valid there (pinned by tests).
     r'[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u{FE0F}\u{200D}\u{20E3}]',
@@ -420,8 +449,9 @@ StreamInfo describe(AddonStream s) {
     size: _sizeTagged.firstMatch(text)?.group(1) ?? _sizeBare.firstMatch(text)?.group(0),
     origin: origin == null ? null : _noEmoji(origin),
     lines: [
+      // Not the telemetry line, which the fields above carry, nor what's left of a line of flags.
       for (final l in (s.title ?? '').split('\n'))
-        if (_noEmoji(l).isNotEmpty) _noEmoji(l),
+        if (!_telemetry.hasMatch(l) && _hasText.hasMatch(_noEmoji(l))) _noEmoji(l),
     ],
   );
 }
@@ -558,6 +588,14 @@ const _bundledManifests = <({String base, bool locked, Map<String, dynamic> mani
         {'type': 'anime', 'id': 'kitsu-anime-list', 'name': 'Kitsu', 'extra': [{'name': 'search', 'isRequired': true}]},
         {'type': 'series', 'id': 'kitsu-anime-last-videos', 'name': 'Latest episodes', 'extra': [{'name': 'skip'}]},
       ],
+    },
+  ),
+  (
+    base: 'https://moviepire.sc', locked: false,
+    manifest: {
+      'id': moviepireId, 'name': 'Moviepire', 'version': '1.0.0',
+      'resources': [{'name': 'stream', 'types': ['movie', 'series'], 'idPrefixes': ['tt']}],
+      'types': ['movie', 'series'], 'catalogs': [],
     },
   ),
 ];

@@ -14,6 +14,7 @@ import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const Playback _playback = (title: 'A television download', subtitle: 'S1 E2 · Second episode',
   logo: null, poster: null, type: 'series', videoId: 'tt123:1:2', season: 1, episode: 2,
@@ -148,6 +149,8 @@ void main() {
         messenger.setMockMethodCallHandler(channel, null);
         messenger.setMockMethodCallHandler(paths, null);
       });
+      SharedPreferences.setMockInitialValues({'torrentNoticeSeen': true});
+      await settings.load();
       await _pump(tester, TorrentScreen('magnet', title: _playback.title, playback: _playback,
         fileIdx: automatic ? 2 : null));
       for (var i = 0; i < 50 && !added.isCompleted; i++) {

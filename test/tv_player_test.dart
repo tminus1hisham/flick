@@ -7,9 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/sheet.dart';
 import 'package:flick/player_keys.dart';
+import 'package:flick/screens/buffering.dart';
+import 'package:flick/screens/player_toast.dart';
+import 'package:flick/screens/skip_button.dart';
 import 'package:flick/screens/tv_player.dart';
 import 'package:flick/screens/volume.dart';
 import 'package:flick/screens/upnext.dart';
+import 'package:flick/skip.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flick/stall.dart';
@@ -46,6 +50,9 @@ class _HarnessState extends State<_Harness> {
   String? error;
   int toggles = 0, exits = 0, retry = 0, nextCalls = 0, closes = 0;
   int liveCalls = 0;
+  int skips = 0;
+  SkipKind? skipKind;
+  void offerSkip(SkipKind? kind) => setState(() => skipKind = kind);
   final seeks = <Duration>[];
   void showNext(bool value) => setState(() => next = value);
   void wait() => setState(() => waiting = true);
@@ -68,7 +75,9 @@ class _HarnessState extends State<_Harness> {
         },
       ));
     },
-    buffering: (phase: waiting ? BufferPhase.offline : BufferPhase.hidden, progress: null, stats: null, offerSwitch: waiting),
+    buffering: (phase: waiting ? BufferPhase.offline : BufferPhase.hidden, progress: null),
+    onSkip: skipKind == null ? null : () => skips++,
+    skip: SkipButton(kind: skipKind, onPressed: () => skips++),
     onToggle: () => setState(() { playing = !playing; toggles++; }),
     onSeek: seeks.add, onExit: () => exits++, onRetry: () => retry++,
     onTracks: () => setState(() => panel = true), onCloseTracks: () => setState(() { closes++; if (languages) { languages = false; } else { panel = false; } }),
@@ -97,6 +106,9 @@ void main() {
       tvPlayerKey(key, bar: bar, panel: panel, repeat: repeat);
     expect(command(LogicalKeyboardKey.select), TvPlayerCommand.toggle);
     expect(command(LogicalKeyboardKey.select, repeat: true), TvPlayerCommand.none);
+    expect(command(LogicalKeyboardKey.arrowUp), TvPlayerCommand.show);
+    expect(command(LogicalKeyboardKey.arrowUp, repeat: true), TvPlayerCommand.none);
+    expect(command(LogicalKeyboardKey.arrowDown, repeat: true), TvPlayerCommand.none);
     expect(command(LogicalKeyboardKey.arrowRight), TvPlayerCommand.forward);
     expect(command(LogicalKeyboardKey.arrowRight, bar: true), TvPlayerCommand.none);
     expect(command(LogicalKeyboardKey.arrowRight, panel: true), TvPlayerCommand.none);
@@ -118,7 +130,7 @@ void main() {
   });
 
   Future<GlobalKey<_HarnessState>> pump(WidgetTester tester, {Duration duration = const Duration(minutes: 10),
-      Size size = const Size(960, 540), double scale = 1, bool waiting = false, bool live = false, LiveSeekRange? liveRange}) async {
+      Size size = const Size(960, 540), double scale = 1, bool waiting = false, bool live = false, LiveSeekRange? liveRange, Widget? overlay}) async {
     device.tv = true;
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
     tester.view.physicalSize = size;
@@ -128,7 +140,10 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final harness = GlobalKey<_HarnessState>();
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), shortcuts: tvShortcuts,
-      home: _Harness(key: harness, duration: duration, waiting: waiting, live: live, liveRange: liveRange)));
+      home: Stack(children: [
+        Positioned.fill(child: _Harness(key: harness, duration: duration, waiting: waiting, live: live, liveRange: liveRange)),
+        ?overlay == null ? null : Positioned.fill(child: overlay),
+      ])));
     await tester.pumpAndSettle();
     return harness;
   }
@@ -347,26 +362,133 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('offered recovery on entry focuses and activates source action without toggling playback', (tester) async {
-    final h = await pump(tester, waiting: true);
-    expect(focused(), 'Try another source');
-    await key(tester, LogicalKeyboardKey.select);
-    expect(h.currentState!.exits, 1);
-    expect(h.currentState!.toggles, 0);
-  });
-
-  testWidgets('late offline state keeps valid focus; recovery is reachable from the bar', (tester) async {
+  testWidgets('offline state keeps valid focus and offers nothing to press', (tester) async {
     final h = await pump(tester);
     h.currentState!.wait(); await tester.pumpAndSettle();
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'Player keys');
+    expect(find.text('Try another source'), findsNothing);
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(focused(), 'Pause');
     await key(tester, LogicalKeyboardKey.arrowUp);
-    expect(focused(), 'Try another source');
-    await tester.pump(const Duration(seconds: 8));
-    expect(focused(), 'Try another source');
-    await key(tester, LogicalKeyboardKey.arrowDown);
     expect(focused(), 'Pause');
+  });
+
+  group('Skip button', () {
+    testWidgets('Up skips once, without moving focus or showing the bar', (tester) async {
+      final h = await pump(tester);
+      h.currentState!.offerSkip(SkipKind.intro); await tester.pumpAndSettle();
+      expect(find.text('Skip intro'), findsOneWidget);
+      expect(find.text('Press Up'), findsOneWidget);
+      final before = FocusManager.instance.primaryFocus;
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      expect(h.currentState!.skips, 1);
+      expect(FocusManager.instance.primaryFocus, before);
+      expect(find.text('Flash Gordon'), findsNothing, reason: 'the bar stays hidden');
+    });
+
+    testWidgets('appearing takes no focus, and Select still pauses', (tester) async {
+      final h = await pump(tester);
+      final before = FocusManager.instance.primaryFocus;
+      h.currentState!.offerSkip(SkipKind.recap); await tester.pumpAndSettle();
+      expect(find.text('Skip recap'), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus, before);
+      await key(tester, LogicalKeyboardKey.select);
+      expect(h.currentState!.toggles, 1);
+      expect(h.currentState!.skips, 0);
+    });
+
+    testWidgets('holding Up cannot run on into the next segment', (tester) async {
+      final h = await pump(tester);
+      h.currentState!.offerSkip(SkipKind.intro); await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(h.currentState!.skips, 1);
+      h.currentState!.offerSkip(SkipKind.recap);
+      await tester.pump();
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(h.currentState!.skips, 1);
+      expect(find.text('Flash Gordon'), findsNothing, reason: 'nor does it open the bar');
+    });
+
+    testWidgets('the bar and the seek hint appearing do not replay its entrance', (tester) async {
+      final h = await pump(tester);
+      h.currentState!.offerSkip(SkipKind.intro); await tester.pumpAndSettle();
+      double opacity() => tester.widget<Opacity>(find.descendant(of: find.byType(SkipButton), matching: find.byType(Opacity))).opacity;
+      expect(opacity(), 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(find.textContaining('Seeking'), findsOneWidget);
+      expect(opacity(), 1, reason: 'seek hint');
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(find.text('Flash Gordon'), findsOneWidget);
+      expect(opacity(), 1, reason: 'bar');
+    });
+
+    testWidgets('with nothing to skip, Up shows the bar', (tester) async {
+      final h = await pump(tester);
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      expect(h.currentState!.skips, 0);
+      expect(focused(), 'Pause');
+    });
+
+    testWidgets('anything over the video keeps Up for itself', (tester) async {
+      final h = await pump(tester);
+      h.currentState!..offerSkip(SkipKind.intro)..showNext(true);
+      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      expect(h.currentState!.skips, 0, reason: 'Up Next');
+      h.currentState!.showNext(false); await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.select);
+      await key(tester, LogicalKeyboardKey.arrowRight);
+      expect(focused(), 'Subtitles');
+      await key(tester, LogicalKeyboardKey.select);
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      expect(h.currentState!.skips, 0, reason: 'tracks panel');
+    });
+
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('clears the bar at ${scale}x', (tester) async {
+        final h = await pump(tester, scale: scale);
+        h.currentState!.offerSkip(SkipKind.intro); await tester.pumpAndSettle();
+        await key(tester, LogicalKeyboardKey.select);
+        expect(find.text('Subtitles'), findsOneWidget, reason: 'the bar is showing');
+        final bar = find.byWidgetPredicate((w) => w is SizedBox && w.height == 4 && w.child is LayoutBuilder);
+        final gap = tester.getTopLeft(bar).dy - tester.getBottomLeft(find.byType(SkipButton)).dy;
+        expect(gap, greaterThanOrEqualTo(0));
+        expect(gap, lessThanOrEqualTo(24), reason: 'just above it, with no band of air');
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('the toast clears the bar title and subtitle at ${scale}x', (tester) async {
+      await pump(tester, scale: scale, overlay: const PlayerToast(message: 'Switched to 720p'));
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      expect(focused(), 'Pause', reason: 'the bar is showing');
+      final toast = tester.getTopLeft(find.descendant(of: find.byType(PlayerToast), matching: find.byType(DecoratedBox)).first);
+      expect(toast.dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('S1 E2 · The Tunnel of Terror')).dy));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the panel is held while the notice is up', (tester) async {
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    device.tv = true;
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: Scaffold(body: TvPlayerControls(
+      title: 'Flash Gordon', position: Duration.zero, duration: Duration.zero, buffer: Duration.zero,
+      playing: false, panel: false, tracks: const SizedBox(), muted: false, onVolume: () async {},
+      buffering: (phase: BufferPhase.starting, progress: null), panelHeld: true,
+      onToggle: () {}, onSeek: (_) {}, onExit: () {}, onTracks: () {}, onCloseTracks: () {}, onRetry: () {}))));
+    await tester.pump();
+    expect(tester.widget<BufferingPanel>(find.byType(BufferingPanel)).held, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('fatal recovery focuses Retry and activates it by remote', (tester) async {

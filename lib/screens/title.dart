@@ -1,4 +1,6 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -26,6 +28,7 @@ StreamInfo Function(AddonStream) describeStream = describe;
 
 const _muted = TextStyle(color: FlickTokens.textSecondary);
 final _glass = FlickTokens.background.withValues(alpha: 0.45);
+const _titleBarHeight = 56.0;
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 String _day(DateTime d) => '${d.day} ${_months[d.month - 1]}';
@@ -45,7 +48,14 @@ class TitleScreen extends StatefulWidget {
 class _TitleScreenState extends State<TitleScreen> {
   late Future<Meta> _meta = _load();
   final _streams = GlobalKey<_StreamListState>();
+  final _scroll = ScrollController();
   int? _season;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   bool get _series => widget.preview.type == 'series';
   Future<Meta> _load() => addons.scopedMeta(widget.preview.type, widget.preview.id, widget.preview.scope);
@@ -64,12 +74,33 @@ class _TitleScreenState extends State<TitleScreen> {
       body: Stack(children: [
         FlickRefresh(onRefresh: _refresh, child: FutureBuilder<Meta>(
           future: _meta,
-          builder: (context, s) => CustomScrollView(slivers: [
+          builder: (context, s) => CustomScrollView(controller: _scroll, slivers: [
             SliverToBoxAdapter(child: _hero(s.data, loading: !s.hasData && !s.hasError)),
             ..._body(s),
             SliverPadding(padding: EdgeInsets.only(bottom: 28 + MediaQuery.paddingOf(context).bottom)),
           ]),
         )),
+        // Nothing behind the status bar and these buttons at rest, where the artwork belongs. Content scrolls under a solid bar.
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: top + _titleBarHeight,
+          child: ListenableBuilder(listenable: _scroll, builder: (context, _) {
+            final shown = _scroll.hasClients ? (_scroll.offset / _titleBarHeight).clamp(0.0, 1.0) : 0.0;
+            return IgnorePointer(
+              ignoring: shown == 0,
+              child: Opacity(
+                key: const ValueKey('title-bar'),
+                opacity: shown,
+                child: const DecoratedBox(decoration: BoxDecoration(
+                  color: FlickTokens.background,
+                  border: Border(bottom: BorderSide(color: FlickTokens.outline)),
+                )),
+              ),
+            );
+          }),
+        ),
         // Pinned so the way back stays reachable once the artwork scrolls away.
         Positioned(
           top: top + 4,
@@ -80,7 +111,6 @@ class _TitleScreenState extends State<TitleScreen> {
             const Spacer(),
             IconButton(
               tooltip: 'Sources',
-              style: IconButton.styleFrom(backgroundColor: _glass),
               onPressed: () => _openSources(context),
               icon: const Icon(Icons.settings_outlined),
             ),
@@ -544,7 +574,13 @@ class _StreamListState extends State<_StreamList> {
   }
 
   Future<void> refresh() async {
-    final requests = _sources.map(_ask).toList();
+    // Pull/automatic refresh must never open a provider verification page.
+    for (final a in _sources.where((a) => a.isMoviepire)) {
+      final owner = _asking.remove(a.id);
+      if (owner != null) unawaited(addons.moviepire.cancel(owner));
+      _results.remove(a.id);
+    }
+    final requests = _sources.where((a) => !a.isMoviepire).map(_ask).toList();
     setState(() {});
     await Future.wait(requests);
   }
@@ -559,6 +595,7 @@ class _StreamListState extends State<_StreamList> {
   @override
   void dispose() {
     addons.removeListener(_changed);
+    for (final owner in _asking.values) { unawaited(addons.moviepire.cancel(owner)); }
     super.dispose();
   }
 
@@ -568,11 +605,14 @@ class _StreamListState extends State<_StreamList> {
   void _sync() {
     final next = addons.streamSources(widget.playback.type, widget.playback.videoId);
     final ids = {for (final a in next) a.id};
+    for (final entry in _asking.entries.where((e) => !ids.contains(e.key))) {
+      unawaited(addons.moviepire.cancel(entry.value));
+    }
     _results.removeWhere((id, _) => !ids.contains(id));
     _asking.removeWhere((id, _) => !ids.contains(id));
     if (!ids.contains(_filter)) _filter = null;
     for (final a in next) {
-      if (!_sources.any((o) => o.id == a.id)) _ask(a);
+      if (!a.isMoviepire && !_sources.any((o) => o.id == a.id)) _ask(a);
     }
     _sources = next;
   }
@@ -583,11 +623,14 @@ class _StreamListState extends State<_StreamList> {
     _results.remove(a.id);
     Object r;
     try {
-      r = await addons.streams(a, widget.playback.type, widget.playback.videoId);
+      r = a.isMoviepire
+        ? await addons.moviepireStreams(widget.playback.type, widget.playback.videoId, owner: token)
+        : await addons.streams(a, widget.playback.type, widget.playback.videoId);
     } catch (e) {
       r = e;
     }
     if (!mounted || _asking[a.id] != token) return;
+    _asking.remove(a.id);
     setState(() => _results[a.id] = r);
   }
 
@@ -654,14 +697,14 @@ class _StreamListState extends State<_StreamList> {
           detail: 'Asked ${_sources.map((a) => a.name).join(', ')}',
           actions: [
             OutlinedButton(
-              onPressed: () => setState(() => _sources.forEach(_ask)),
+              onPressed: () { refresh(); },
               child: const Text('Refresh streams'),
             ),
             FilledButton(onPressed: () => _openSources(context), child: const Text('Add a source')),
           ],
-        )
-      else
-        for (final a in shown) ..._group(a, quality),
+        ),
+      for (final a in shown)
+        if (!noStreams || a.isMoviepire) ..._group(a, quality),
       if (services.isNotEmpty) ...[
         const _Heading('Where to watch'),
         Padding(
@@ -677,7 +720,13 @@ class _StreamListState extends State<_StreamList> {
   List<Widget> _group(Addon a, String? quality) {
     final r = _results[a.id];
     final List<Widget> children;
-    if (r is List<AddonStream>) {
+    final empty = r is List<AddonStream> && r.isEmpty;
+    if (a.isMoviepire && !_asking.containsKey(a.id) && (r == null || empty || r is MoviepireException && r.cancelled)) {
+      children = [_Heading(a.name), _Notice(Icons.play_circle_outline,
+        empty ? 'No Moviepire source found for this title' : 'Find a source with Moviepire',
+        detail: 'Provider verification may be required. Downloads are unavailable.',
+        actions: [TextButton(onPressed: () => setState(() { _ask(a); }), child: const Text('Find Moviepire sources'))])];
+    } else if (r is List<AddonStream>) {
       final rows = [
         for (final s in r)
           if (s.externalUrl == null && playable(s) && (quality == null || describeStream(s).quality == quality))
@@ -713,7 +762,7 @@ class _StreamListState extends State<_StreamList> {
           _Notice(
             Icons.warning_amber_rounded,
             "${a.name} didn't answer",
-            detail: r is AddonException ? friendlyError(r) : null,
+            detail: r is AddonException ? friendlyError(r) : r is MoviepireException ? r.message : null,
             live: true,
             actions: [TextButton(onPressed: () => setState(() { _ask(a); }), child: const Text('Retry'))],
           ),
@@ -795,7 +844,8 @@ class _StreamRowState extends State<_StreamRow> {
     final playback = widget.playback;
     final addon = widget.addon;
     final i = describeStream(stream);
-    final release = i.lines.firstOrNull ?? stream.filename ?? stream.name ?? '';
+    final release = i.lines.firstOrNull ?? stream.filename ??
+        (stream.name == i.quality ? null : stream.name) ?? playback.title;
     final seeders = i.seeders;
     final tint = switch (seeders) {
       null => FlickTokens.textSecondary,
@@ -818,7 +868,7 @@ class _StreamRowState extends State<_StreamRow> {
     ];
     final source = (stream.url != null || stream.infoHash != null) && stream.externalUrl == null;
     // Off Android a torrent streams but is never offered as a download.
-    final downloadable = source && (stream.infoHash == null || device.torrentDownloads);
+    final downloadable = source && !addon.isMoviepire && (stream.infoHash == null || device.torrentDownloads);
     final queueAction = playback.type == 'movie' && source
       ? ListenableBuilder(listenable: movieQueue, builder: (context, _) => QueueIconButton(
           tooltip: movieQueue.contains(playback.videoId, provider: addon.base, scope: playback.scope) ? 'Already in playback queue' : 'Add to playback queue',

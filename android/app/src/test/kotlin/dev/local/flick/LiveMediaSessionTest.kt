@@ -9,6 +9,43 @@ class LiveMediaSessionTest {
         override fun close() { closes++ }
     }
 
+    @Test fun slotsSwitchCancelAndStopIndependently() {
+        val sessions = LiveMediaSessions<Media>()
+        val first = sessions.get("one")
+        val second = sessions.get("two")
+        val a = Media(); val b = Media(); val pending = Media()
+        first.media.stage("a", a); first.media.commit("a")
+        second.media.stage("b", b); second.media.commit("b")
+        first.media.stage("pending", pending)
+        sessions.cancel("one")
+        assertEquals(1, pending.closes)
+        assertEquals(0, a.closes)
+        assertTrue(sessions.current("two", second, 0))
+        sessions.stop("one")
+        assertEquals(1, a.closes)
+        assertEquals(0, b.closes)
+        assertFalse(sessions.current("one", first, first.generation))
+        assertThrows(IllegalStateException::class.java) { sessions.existing("one") }
+        val replacement = sessions.get("one")
+        assertNotSame(first, replacement)
+        assertFalse(sessions.current("one", first, first.generation))
+        sessions.close()
+        assertEquals(1, b.closes)
+    }
+
+    @Test fun registryBoundsSessionsAndClosesAllResources() {
+        val sessions = LiveMediaSessions<Media>()
+        val media = (1..6).map { id ->
+            Media().also { candidate -> sessions.get("tile-$id").media.apply { stage("live", candidate); commit("live") } }
+        }
+        assertThrows(IllegalStateException::class.java) { sessions.get("seventh") }
+        assertThrows(IllegalArgumentException::class.java) { sessions.get("bad/id") }
+        sessions.stop("tile-1")
+        sessions.get("replacement")
+        sessions.close(); sessions.close()
+        assertTrue(media.all { it.closes == 1 })
+    }
+
     @Test fun stagingAndCancellationKeepTheCurrentBroadcastAlive() {
         val session = LiveMediaSession<Media>()
         val current = Media()

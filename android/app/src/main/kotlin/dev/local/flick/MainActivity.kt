@@ -11,6 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var miruroBrowser: MiruroBrowser? = null
+    private var moviepireBrowser: MoviepireBrowser? = null
     private var fctv: Fctv? = null
     private var trailers: TrailerViewFactory? = null
     private var intro: IntroSound? = null
@@ -47,6 +48,7 @@ class MainActivity : FlutterActivity() {
         }
         flutterEngine.plugins.add(Torrents())
         miruroBrowser = MiruroBrowser(this, flutterEngine.dartExecutor.binaryMessenger)
+        moviepireBrowser = MoviepireBrowser(this, flutterEngine.dartExecutor.binaryMessenger)
         fctv = Fctv(flutterEngine.dartExecutor.binaryMessenger)
         pip = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flick/pip").also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -100,6 +102,8 @@ class MainActivity : FlutterActivity() {
         pip = null
         miruroBrowser?.dispose()
         miruroBrowser = null
+        moviepireBrowser?.dispose()
+        moviepireBrowser = null
         fctv?.dispose()
         fctv = null
         super.onDestroy()

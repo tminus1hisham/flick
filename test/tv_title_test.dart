@@ -14,7 +14,7 @@ final _source = Addon({
   'id': 'test', 'name': 'Test source', 'types': ['movie', 'series'], 'resources': ['stream'], 'catalogs': [],
 }, 'https://example.test');
 const _video = (id: 'kitsu:1:1', title: 'First episode', season: 1, episode: 1,
-  released: null, thumbnail: null);
+  released: null, thumbnail: null, imdb: null);
 const _stream = (name: 'Test release', title: '1080p Blu-ray', infoHash: 'abc', fileIdx: 0,
   url: null, externalUrl: null, trackers: <String>[], filename: null, headers: <String, String>{},
   subtitles: <Subtitle>[], videoSize: null, videoHash: null, bingeGroup: null);

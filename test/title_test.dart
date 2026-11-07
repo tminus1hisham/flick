@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flick/addons.dart';
+import 'package:flick/moviepire.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/playback.dart';
 import 'package:flick/screens/title.dart';
@@ -35,6 +36,14 @@ class _Addon implements Addon {
   String get capability => 'Streams';
 }
 
+class _Moviepire extends _Addon {
+  _Moviepire() : super('Moviepire');
+  @override
+  String get id => moviepireId;
+  @override
+  bool get bundled => true;
+}
+
 /// Answers from [results] by addon name: a stream list, or an error to throw.
 class _Addons extends Addons {
   _Addons(this.m, {this.sources = const [], this.results = const {}});
@@ -53,6 +62,9 @@ class _Addons extends Addons {
     streamRequests.add(a.name);
     return switch (results[a.name]) { final List<AddonStream> l => l, final e => throw e! };
   }
+  @override
+  Future<List<AddonStream>> moviepireStreams(String type, String videoId, {required Object owner}) async =>
+      streams(sources.single, type, videoId);
 }
 
 class _Downloads extends Downloads {
@@ -159,6 +171,73 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  group('stream row text', () {
+    setUp(() => describeStream = describe);
+
+    testWidgets('telemetry and a flags-only line are not repeated as text', (tester) async {
+      await _open(tester, _Addons(_meta('movie'), sources: [_Addon('One')], results: {'One': [
+        _stream('The Kid 1921 1080p BluRay\n👤 38 💾 1.11 GB ⚙️ MagnetDL\n🇬🇧 / 🇪🇸 / 🇫🇷'),
+      ]}), 'movie');
+      expect(find.text('The Kid 1921 1080p BluRay'), findsOneWidget);
+      expect(find.text('38 1.11 GB MagnetDL'), findsNothing);
+      expect(find.text('/ / /'), findsNothing);
+      expect(find.textContaining('1.11 GB', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('a stream with no release text names the title, not its quality again', (tester) async {
+      await _open(tester, _Addons(_meta('movie'), sources: [_Addon('One')], results: {'One': [
+        _stream('💾 859.37 MB', name: '1080p'),
+      ]}), 'movie');
+      expect(find.text('1080p'), findsOneWidget);
+      expect(find.text('859.37 MB'), findsNothing);
+      // The page's own title, and the row's.
+      expect(find.text('Rick and Morty'), findsNWidgets(2));
+    });
+  });
+
+  group('Moviepire lookup outcome', () {
+    Addons fake(Object result) => _Addons(_meta('movie'), sources: [_Moviepire()], results: {'Moviepire': result});
+    final prompt = find.text('Find Moviepire sources');
+
+    testWidgets('cancelling returns to the prompt rather than reporting a failure', (tester) async {
+      await _open(tester, fake(const MoviepireException('Moviepire lookup was cancelled.', cancelled: true)), 'movie');
+      await tester.tap(prompt);
+      await tester.pumpAndSettle();
+      expect(find.text("Moviepire didn't answer"), findsNothing);
+      expect(find.text('Moviepire lookup was cancelled.'), findsNothing);
+      expect(prompt, findsOneWidget);
+    });
+
+    testWidgets('a real failure still says so and offers Retry', (tester) async {
+      await _open(tester, fake(const MoviepireException('Moviepire took too long. Try again.')), 'movie');
+      await tester.tap(prompt);
+      await tester.pumpAndSettle();
+      expect(find.text("Moviepire didn't answer"), findsOneWidget);
+      expect(find.text('Moviepire took too long. Try again.'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    });
+  });
+
+  testWidgets('scrolled content passes under a solid bar, and the artwork keeps the top at rest', (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 40);
+    await _open(tester, _Addons(_meta('movie'), sources: [_Addon('One')],
+      results: {'One': [for (var i = 0; i < 60; i++) _stream('Release $i')]}), 'movie');
+    final bar = find.byKey(const ValueKey('title-bar'));
+    final touch = find.ancestor(of: bar, matching: find.byType(IgnorePointer)).first;
+    expect(tester.widget<Opacity>(bar).opacity, 0);
+    expect(tester.widget<IgnorePointer>(touch).ignoring, isTrue);
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(bar).opacity, 1);
+    expect(tester.widget<IgnorePointer>(touch).ignoring, isFalse);
+    final rect = tester.getRect(bar);
+    expect(rect.top, 0);
+    expect(rect.bottom, greaterThanOrEqualTo(tester.getRect(find.byType(BackButton)).bottom));
+    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(bar).opacity, 0);
+  });
+
   test('stream filenames sanitize titles and keep the URL extension without its query', () {
     expect(streamDownloadFilename('  Rick: Morty / Pilot?  ', 'https://cdn.example/video.MKV?token=secret#part'),
         'Rick_ Morty _ Pilot_.MKV');
@@ -190,7 +269,7 @@ void main() {
   test('stream metadata round trips episode playback without online Up Next', () {
     final meta = _meta('series', [
       (id: 'tt1:4:2', title: 'The Old Man and the Seat', season: 4, episode: 2,
-          released: null, thumbnail: null),
+          released: null, thumbnail: null, imdb: null),
     ], true);
     final p = episodePlayback(meta, meta.videos.single);
     expect(p.logo, meta.logo);
@@ -495,7 +574,7 @@ void main() {
     downloads = fake;
     const Video video = (
       id: 'tt1:4:2', title: 'The Old Man and the Seat', season: 4, episode: 2,
-      released: null, thumbnail: null,
+      released: null, thumbnail: null, imdb: null,
     );
     final meta = _meta('series', [video]);
     addons = _Addons(meta, sources: [_Addon('Northstar')], results: {
@@ -517,7 +596,7 @@ void main() {
 
   testWidgets('a series shows season chips and episodes; a future episode is not tappable', (tester) async {
     Video ep(String id, int s, int e, String title, DateTime released) =>
-        (id: id, title: title, season: s, episode: e, released: released, thumbnail: null);
+        (id: id, title: title, season: s, episode: e, released: released, thumbnail: null, imdb: null);
     await _open(
         tester,
         _Addons(_meta('series', [

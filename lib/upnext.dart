@@ -30,10 +30,11 @@ Video? nextVideo(List<Video> videos, String id) {
 AddonStream? bingeMatch(List<AddonStream> streams, String? group) =>
     group == null ? null : streams.where((s) => s.bingeGroup == group).firstOrNull;
 
-/// When Up Next shows: 30 s before the end. Null for clips under 3 minutes.
-Duration? upNextAt(Duration duration) {
+/// When Up Next shows: 30 s before the end, or at the [outro] if that comes first. Null for clips under 3 minutes.
+Duration? upNextAt(Duration duration, {Duration? outro}) {
   if (duration < const Duration(minutes: 3)) return null;
-  return duration - const Duration(seconds: 30);
+  final last = duration - const Duration(seconds: 30);
+  return outro != null && outro < last ? outro : last;
 }
 
 const countdownLength = Duration(seconds: 10);
@@ -43,8 +44,8 @@ typedef UpNextView = ({bool visible, double? countdown, int secondsLeft, bool re
 
 UpNextView upNextView({required Duration position, required Duration duration,
     required bool dismissed, required bool forced, required bool autoplay, required Duration counted,
-    required bool resolving}) {
-  final at = upNextAt(duration);
+    required bool resolving, Duration? outro}) {
+  final at = upNextAt(duration, outro: outro);
   // A commit in flight stays on screen ("Finding next episode…") even after a seek back.
   final visible = forced || resolving || (!dismissed && at != null && position >= at);
   final left = countdownLength - counted;

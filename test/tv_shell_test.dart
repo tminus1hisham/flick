@@ -1,5 +1,6 @@
 import 'package:flick/addons.dart';
 import 'package:flick/downloads.dart';
+import 'package:flick/kit/dial.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/rail.dart';
 import 'package:flick/main.dart';
@@ -195,8 +196,9 @@ void main() {
     }
   });
 
-  testWidgets('l: on Windows Settings has no previews switch and Viewing history takes the initial focus', (tester) async {
+  testWidgets('l: on Windows Settings has no previews switch or App stop, and Viewing history opens', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final semantics = tester.ensureSemantics();
     try {
       await pumpApp(tester);
       await key(tester, LogicalKeyboardKey.escape);
@@ -205,10 +207,18 @@ void main() {
       }
       await key(tester, LogicalKeyboardKey.enter);
       expect(find.byType(SettingsScreen), findsOneWidget);
-      expect(find.byTooltip('Autoplay previews: Off'), findsNothing);
-      await key(tester, LogicalKeyboardKey.enter);
-      expect(find.byType(HistoryScreen), findsOneWidget, reason: 'Select lands on Viewing history');
+      expect(find.text('Autoplay previews', skipOffstage: false), findsNothing);
+      expect(find.byType(UpdateRow, skipOffstage: false), findsNothing, reason: 'the updater installs Android APKs');
+      expect(tester.widget<SettingsStops>(find.byType(SettingsStops)).labels, ['Playback', 'Language', 'Sources']);
+      expect(find.bySemanticsLabel('Playback, tab 1 of 3'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Viewing history'), 200,
+        scrollable: find.ancestor(of: find.text('Autoplay next episode'), matching: find.byType(Scrollable)).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Viewing history'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HistoryScreen), findsOneWidget);
     } finally {
+      semantics.dispose();
       debugDefaultTargetPlatformOverride = null;
     }
   });
@@ -339,16 +349,20 @@ void main() {
       expect(find.byType(DiscoverScreen), findsNothing);
       if (tv) {
         expect(FocusScope.of(tester.element(find.byType(SettingsScreen))).hasFocus, isTrue);
+        await key(tester, LogicalKeyboardKey.arrowDown);
         await key(tester, LogicalKeyboardKey.select);
       } else {
-        await tester.tap(find.byTooltip('Autoplay previews: Off'));
+        await tester.tap(find.text('Autoplay previews'));
         await tester.pumpAndSettle();
       }
       expect(settings.autoplayPreviews, isTrue);
       final restored = Settings();
       await restored.load();
       expect(restored.autoplayPreviews, isTrue);
-      await tester.tap(find.byTooltip('Viewing history')); await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Viewing history'), 200,
+        scrollable: find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Viewing history')); await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsOneWidget);
       await tester.tap(find.text('Back')); await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);

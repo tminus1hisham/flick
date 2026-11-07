@@ -1,4 +1,5 @@
 import 'package:flick/addons.dart';
+import 'package:flick/moviepire.dart' show moviepireId;
 import 'package:flick/playback.dart';
 import 'package:flick/state.dart';
 import 'package:flick/upnext.dart';
@@ -6,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Video _v(int season, int episode) =>
-    (id: 'tt1:$season:$episode', title: 'E$episode', season: season, episode: episode, released: null, thumbnail: null);
+    (id: 'tt1:$season:$episode', title: 'E$episode', season: season, episode: episode, released: null, thumbnail: null, imdb: null);
 
 AddonStream _s(String name, String? group) => (
       name: name,
@@ -33,8 +34,11 @@ UpNextView _view({Duration position = Duration.zero, bool dismissed = false, boo
 
 /// Answers streams() from [result]: a list, or anything else thrown.
 class _Addons extends Addons {
-  _Addons(this.result);
+  _Addons(this.result, {this.sources = const []});
   final Object result;
+  final List<Addon> sources;
+  @override
+  List<Addon> streamSources(String type, String videoId) => sources;
   @override
   Future<List<AddonStream>> streams(Addon a, String type, String videoId) async =>
       switch (result) { final List<AddonStream> l => l, final e => throw e };
@@ -136,10 +140,21 @@ void main() {
       expect(r.addon, same(_addon));
       expect(r.playback.videoId, 'tt1:1:2');
     });
-    test('no group, no match or a failed fetch: pick a stream', () async {
+    test('no group, no match or a failed fetch with no stream source: pick a stream', () async {
       expect(await resolve([_s('same', 'g')], group: null), isA<PickStream>());
       expect(await resolve([_s('other', 'h')]), isA<PickStream>());
       expect(await resolve(AddonException(AddonError.unreachable)), isA<PickStream>());
+    });
+    test('with a stream source and no binge match, the best stream is chosen again', () async {
+      addons = _Addons([_s('other', 'h')], sources: [_addon]);
+      final r = await resolveNext(_addon, _series, video, 'g');
+      expect(r, isA<BestStream>());
+      expect((r as BestStream).playback.videoId, 'tt1:1:2');
+    });
+    test('with only Moviepire left the user picks, so its verification page never opens by itself', () async {
+      final moviepire = Addon({'id': moviepireId, 'name': 'Moviepire', 'resources': const []}, 'https://moviepire.sc', bundled: true);
+      addons = _Addons([_s('other', 'h')], sources: [moviepire]);
+      expect(await resolveNext(_addon, _series, video, 'g'), isA<PickStream>());
     });
   });
   test('countdownEligible: every condition can hold the countdown', () {

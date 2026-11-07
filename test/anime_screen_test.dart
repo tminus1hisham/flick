@@ -202,7 +202,7 @@ void main() {
       await tester.tap(find.text(over ? 'Start over' : 'Resume · 2:03'));
       await tester.idle();
       expect(routes.player?.start, over ? Duration.zero : null);
-      expect(routes.player?.source, 'https://cdn.example/master.m3u8');
+      expect(routes.player?.starter?.first?.url, 'https://cdn.example/master.m3u8');
       routes.navigator!.pop();
       await tester.pumpAndSettle();
     }

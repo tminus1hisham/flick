@@ -80,6 +80,18 @@ void main() {
     expect(i.lines.join(), isNot(contains('💾')));
   });
 
+  test('describe keeps release text only, not the telemetry or a flags-only line', () {
+    final i = describe(stream(
+      name: 'Torrentio\n1080p',
+      title: 'The Kid: Charles Chaplin\nThe.Kid.mkv\n👤 38 💾 1.11 GB ⚙️ MagnetDL\n🇬🇧 / 🇪🇸 / 🇫🇷 / 🇩🇪',
+    ));
+    expect(i.lines, ['The Kid: Charles Chaplin', 'The.Kid.mkv']);
+    expect(i.seeders, 38);
+    expect(i.size, '1.11 GB');
+    expect(i.origin, 'MagnetDL');
+    expect(describe(stream(name: '1080p', title: '💾 859.37 MB')).lines, isEmpty);
+  });
+
   test('describe: Public Domain Movies shape, 4K and unknown quality', () {
     final pdm = describe(stream(name: '1080p', title: '💾 859.37 MB'));
     expect(pdm.quality, '1080p');
@@ -108,7 +120,7 @@ void main() {
         'https://three.example/manifest.json',
       ]);
       expect([x.base, y.base, z.base], ['https://one.example/cfg', 'https://two.example/cfg', 'https://three.example']);
-      expect(a.all.skip(6), [x, y, z]);
+      expect(a.all.where((b) => !b.bundled), [x, y, z]);
     });
 
     Future<AddonError?> kind(Future<http.Response> Function(http.Request) h, String input) async {
@@ -376,7 +388,7 @@ void main() {
     expect(seen.single, 'https://v3-cinemeta.strem.io/meta/series/tt0096697:1:1.json');
 
     final src = a.streamSources('series', 'tt0096697:1:1');
-    expect([for (final s in src) s.name], ['WatchHub', 'Torrentio']); // PDM is movie-only
+    expect([for (final s in src) s.name], ['WatchHub', 'Torrentio', 'Moviepire']); // PDM is movie-only
     final ss = await a.streams(src.first, 'series', 'tt0096697:1:1');
     expect(seen.last, 'https://watchhub.strem.io/stream/series/tt0096697:1:1.json');
     expect(ss.length, 3);
@@ -437,15 +449,15 @@ void main() {
 
     final again = Addons(client: MockClient((_) async => throw StateError('no network on load')));
     await again.load();
-    expect([for (final b in again.all) b.id].skip(6), ['x.example', 'y.example']);
-    expect(again.all.skip(6).first.base, 'https://x.example');
+    expect([for (final b in again.all.where((b) => !b.bundled)) b.id], ['x.example', 'y.example']);
+    expect(again.all.where((b) => !b.bundled).first.base, 'https://x.example');
     expect(again.isEnabled(again.all[1]), isFalse);
     expect(again.isEnabled(again.all.first), isTrue);
 
     await a.remove(x);
-    expect([for (final b in a.all.skip(6)) b.id], ['y.example']);
+    expect([for (final b in a.all.where((b) => !b.bundled)) b.id], ['y.example']);
     await a.restore(x);
-    expect([for (final b in a.all.skip(6)) b.id], ['x.example', 'y.example']);
+    expect([for (final b in a.all.where((b) => !b.bundled)) b.id], ['x.example', 'y.example']);
     expect(notified, 5);
   });
 
@@ -457,7 +469,7 @@ void main() {
       {'addons': jsonEncode([{'url': 'https://a', 'manifest': {'id': 'a'}}, 'junk'])},
     ]) {
       final a = await loaded((_) async => json({}), prefs);
-      expect(a.all.length, 6);
+      expect(a.all.every((b) => b.bundled), isTrue);
       expect(a.all.every((b) => b.bundled), isTrue);
     }
   });

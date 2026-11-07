@@ -9,21 +9,36 @@ import '../widgets.dart';
 import '../kit/focus.dart';
 import '../kit/refresh.dart';
 import '../kit/tv_surface.dart';
+import 'home.dart' show HomeAction;
 
-/// D4 Sources: installed addons (bundled with switches, user-added with remove + inline Undo)
-/// and an inline field to add one by its link.
-class SourcesScreen extends StatefulWidget {
-  const SourcesScreen({this.title = 'Sources', this.header, super.key});
-  final String title;
-  final Widget? header;
+/// D4 Sources as its own page: the route and the TV rail tab.
+class SourcesScreen extends StatelessWidget {
+  const SourcesScreen({super.key});
 
   @override
-  State<SourcesScreen> createState() => _SourcesScreenState();
+  Widget build(BuildContext context) => Scaffold(
+    appBar: context.tv ? null : AppBar(title: const Text('Sources'), toolbarHeight: 48),
+    body: TvSurface(title: 'Sources', back: Navigator.canPop(context), child: const SourcesList()),
+  );
 }
 
-class _SourcesScreenState extends State<SourcesScreen> {
+/// Installed addons (bundled with switches, user-added with remove + inline Undo) and a collapsed
+/// form to add one by its link. Stays alive inside Settings, so changing stop keeps scroll, draft and Undo.
+class SourcesList extends StatefulWidget {
+  const SourcesList({super.key});
+
+  @override
+  State<SourcesList> createState() => _SourcesListState();
+}
+
+class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   final _url = TextEditingController();
+  final _field = FocusNode();
   bool _busy = false;
+  bool _adding = false;
   String? _error;
 
   /// Switch values awaiting `setEnabled`, so the switch moves on tap.
@@ -39,6 +54,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
   @override
   void dispose() {
     _url.dispose();
+    _field.dispose();
     super.dispose();
   }
 
@@ -57,6 +73,12 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
+  void _toggleAdding() {
+    setState(() => _adding = !_adding);
+    // On TV the field waits for Down and OK: focus never lands on a text field unasked.
+    if (_adding && !context.tv) WidgetsBinding.instance.addPostFrameCallback((_) => _field.requestFocus());
+  }
+
   Future<void> _add() async {
     setState(() {
       _busy = true;
@@ -66,6 +88,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
       await addons.add(_url.text.trim());
       if (!mounted) return;
       _url.clear();
+      _adding = false;
     } on AddonException catch (e) {
       _error = switch (e.kind) {
         AddonError.invalid => "That isn't a Stremio addon link",
@@ -91,86 +114,80 @@ class _SourcesScreenState extends State<SourcesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final fade = MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.artworkFadeDuration;
-    return Scaffold(
-      appBar: context.tv ? null : AppBar(title: Text(widget.title), toolbarHeight: 48),
-      body: TvSurface(title: widget.title, back: Navigator.canPop(context), child: FlickRefresh(
-        onRefresh: () async { setState(() {}); }, child: ListenableBuilder(
-        listenable: addons,
-        builder: (context, _) {
-          final all = addons.all;
-          final user = all.where((a) => !a.bundled && !_removed.containsKey(a)).toList();
-          for (final e in _removed.entries.toList()..sort((a, b) => a.value.compareTo(b.value))) {
-            user.insert(e.value.clamp(0, user.length), e.key);
-          }
-          return ListView(
-            padding: EdgeInsets.fromLTRB(0, 8, 0, 4 + MediaQuery.paddingOf(context).bottom),
-            children: [
-              ?widget.header,
-              const _Label('Built-in'),
-              for (final a in all.where((a) => a.bundled)) ...[
+    return FlickRefresh(
+      onRefresh: () async { setState(() {}); }, child: ListenableBuilder(
+      listenable: addons,
+      builder: (context, _) {
+        final all = addons.all;
+        final user = all.where((a) => !a.bundled && !_removed.containsKey(a)).toList();
+        for (final e in _removed.entries.toList()..sort((a, b) => a.value.compareTo(b.value))) {
+          user.insert(e.value.clamp(0, user.length), e.key);
+        }
+        return ListView(
+          padding: panelPadding(context),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
+              child: Semantics(expanded: _adding, child: HomeAction('Add a source', _adding ? Icons.close : Icons.add, _toggleAdding)),
+            ),
+            if (_adding) ...[const SizedBox(height: 8), _form()],
+            const SizedBox(height: 12),
+            // Directly under the action, so a source just added is seen arriving.
+            const _Label('Added by you'),
+            if (user.isEmpty)
+              const LedgerRow(
+                leading: Icon(Icons.link, color: FlickTokens.textSecondary),
+                title: 'No user-added sources',
+              ),
+            for (final (i, a) in user.indexed)
+              if (context.tv)
+                RevealArea(child: TvControl(key: ValueKey(a.scopeId), child: TextButton(
+                  onPressed: () => _removed.containsKey(a) ? _undo(a) : _remove(a, i),
+                  child: LedgerRow(title: _removed.containsKey(a) ? '${a.name} removed' : a.name,
+                    subtitle: a.capability, trailing: Text(_removed.containsKey(a) ? 'Undo' : 'Remove')),
+                )))
+              else AnimatedSwitcher(
+                duration: fade,
+                child: _removed.containsKey(a)
+                    ? _UndoRow(a, key: ValueKey('undo ${a.id}'), onUndo: () => _undo(a))
+                    : _FadeIn(
+                        key: ValueKey(a.id),
+                        duration: _initial.contains(a.id) ? Duration.zero : fade,
+                        child: LedgerRow(
+                          title: a.name,
+                          subtitle: a.capability,
+                          trailing: TvControl(child: IconButton(
+                            tooltip: 'Remove ${a.name}',
+                            icon: const Icon(Icons.remove_circle_outline),
+                            onPressed: () => _remove(a, i),
+                          )),
+                        ),
+                      ),
+              ),
+            const SizedBox(height: 12),
+            const _Label('Built-in'),
+            // One keyed slot per addon, so a failure clearing doesn't rebuild the rows below it.
+            for (final a in all.where((a) => a.bundled))
+              Column(key: ValueKey('built-in ${a.id}'), crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min, children: [
                 a.locked ? _LockedRow(a) : _switchRow(a),
                 if (_toggleError case (:final addon, :final on, :final error) when addon == a)
-                  _Inline(
+                  InlineFailure(
                     message: friendlyError(error),
                     action: TvControl(child: TextButton(onPressed: () => _toggle(a, on), child: const Text('Retry'))),
                   ),
-              ],
-              const SizedBox(height: 8),
-              const _Label('Added by you'),
-              if (user.isEmpty)
-                const _Row(
-                  leading: Icon(Icons.link, color: FlickTokens.textSecondary),
-                  title: 'No user-added sources',
-                ),
-              for (final (i, a) in user.indexed)
-                if (context.tv)
-                  RevealArea(child: TvControl(key: ValueKey(a.scopeId), child: TextButton(
-                    onPressed: () => _removed.containsKey(a) ? _undo(a) : _remove(a, i),
-                    child: _Row(title: _removed.containsKey(a) ? '${a.name} removed' : a.name,
-                      subtitle: a.capability, trailing: Text(_removed.containsKey(a) ? 'Undo' : 'Remove')),
-                  )))
-                else AnimatedSwitcher(
-                  duration: fade,
-                  child: _removed.containsKey(a)
-                      ? _UndoRow(a, key: ValueKey('undo ${a.id}'), onUndo: () => _undo(a))
-                      : _FadeIn(
-                          key: ValueKey(a.id),
-                          duration: _initial.contains(a.id) ? Duration.zero : fade,
-                          child: _Row(
-                            title: a.name,
-                            subtitle: a.capability,
-                            trailing: TvControl(child: IconButton(
-                              tooltip: 'Remove ${a.name}',
-                              icon: const Icon(Icons.remove_circle_outline),
-                              onPressed: () => _remove(a, i),
-                            )),
-                          ),
-                        ),
-                ),
-              const SizedBox(height: 12),
-              _form(),
-              const SizedBox(height: 24),
-              // The updater installs Android APKs.
-              if (device.android) ...[
-                const _Label('App updates'),
-                const _UpdateRow(),
-              ],
-            ],
-          );
-        },
-      ))),
-    );
+              ]),
+          ],
+        );
+      },
+    ));
   }
 
   Widget _switchRow(Addon a) {
     final on = _pending[a.id] ?? addons.isEnabled(a);
-    return MergeSemantics(
-      child: TvControl(child: InkWell(
-        onTap: () => _toggle(a, !on),
-        child: _Row(title: a.name, subtitle: 'Built-in · ${a.capability}', trailing: _Toggle(on)),
-      )),
-    );
+    return ToggleRow(title: a.name, subtitle: a.capability, on: on, onTap: () => _toggle(a, !on));
   }
 
   Widget _form() => Padding(
@@ -178,12 +195,11 @@ class _SourcesScreenState extends State<SourcesScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ExcludeSemantics(child: Text('Add a source', style: FlickText.button.copyWith(color: FlickTokens.textPrimary))),
-        const SizedBox(height: 4),
         Semantics(
           label: 'Addon link',
           child: TvControl(child: TextField(
             controller: _url,
+            focusNode: _field,
             readOnly: _busy,
             keyboardType: TextInputType.url,
             autocorrect: false,
@@ -239,9 +255,36 @@ class _Label extends StatelessWidget {
   );
 }
 
+/// Room inside a scrolling panel. On TV the sides leave space for the focus ring, which a list would clip.
+EdgeInsets panelPadding(BuildContext context) => context.tv
+    ? const EdgeInsets.all(FlickTv.gridPad)
+    : EdgeInsets.fromLTRB(0, 8, 0, 8 + MediaQuery.paddingOf(context).bottom);
+
+/// A whole-row switch: one target, with the state in words as well as on the switch.
+class ToggleRow extends StatelessWidget {
+  const ToggleRow({required this.title, this.subtitle, required this.on, required this.onTap, super.key});
+  final String title;
+  final String? subtitle;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: TvControl(child: InkWell(
+      onTap: onTap,
+      child: LedgerRow(title: title, subtitle: subtitle, trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        // The switch already speaks its state.
+        ExcludeSemantics(child: Text(on ? 'On' : 'Off',
+          style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: on ? FlickTokens.textPrimary : FlickTokens.textSecondary))),
+        LedgerSwitch(on),
+      ])),
+    )),
+  );
+}
+
 /// A flat 64dp ledger row: name over supporting text, a 48dp control at the right.
-class _Row extends StatelessWidget {
-  const _Row({required this.title, this.subtitle, this.leading, this.trailing});
+class LedgerRow extends StatelessWidget {
+  const LedgerRow({required this.title, this.subtitle, this.leading, this.trailing, super.key});
   final String title;
   final String? subtitle;
   final Widget? leading, trailing;
@@ -280,13 +323,16 @@ class _LockedRow extends StatelessWidget {
     container: true,
     label: '${addon.name}. Built-in, always enabled. ${addon.capability}',
     excludeSemantics: true,
-    child: _Row(
+    child: LedgerRow(
       title: addon.name,
-      subtitle: 'Built-in · ${addon.capability}',
-      trailing: const SizedBox.square(
-        dimension: FlickTokens.minTouchTarget,
-        child: Icon(Icons.lock_outline, size: 20, color: FlickTokens.textSecondary),
-      ),
+      subtitle: addon.capability,
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text('Always on', style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
+        const SizedBox.square(
+          dimension: FlickTokens.minTouchTarget,
+          child: Icon(Icons.lock_outline, size: 20, color: FlickTokens.textSecondary),
+        ),
+      ]),
     ),
   );
 }
@@ -299,7 +345,7 @@ class _UndoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
-    child: _Row(
+    child: LedgerRow(
       title: '${addon.name} removed',
       trailing: TvControl(child: TextButton(
         onPressed: onUndo,
@@ -310,21 +356,28 @@ class _UndoRow extends StatelessWidget {
 }
 
 /// An inline error under a row, announced without moving focus.
-class _Inline extends StatelessWidget {
-  const _Inline({required this.message, required this.action});
+class InlineFailure extends StatelessWidget {
+  const InlineFailure({required this.message, required this.action, this.semanticLabel, super.key});
   final String message;
+
+  /// Spoken instead of [message] when given, so it can also say that Retry is available.
+  final String? semanticLabel;
   final Widget action;
 
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
+    label: semanticLabel,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 4, FlickTokens.pageGutter, 4),
       child: Row(
         children: [
           const Icon(Icons.error_outline, size: 16, color: FlickTokens.danger),
           const SizedBox(width: 8),
-          Expanded(child: Text(message, style: FlickText.metadata.copyWith(color: FlickTokens.danger))),
+          Expanded(child: ExcludeSemantics(
+            excluding: semanticLabel != null,
+            child: Text(message, style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.danger)),
+          )),
           action,
         ],
       ),
@@ -333,8 +386,8 @@ class _Inline extends StatelessWidget {
 }
 
 /// 40×24 stadium switch in a 48dp box. Visual only: the row owns the tap.
-class _Toggle extends StatelessWidget {
-  const _Toggle(this.on);
+class LedgerSwitch extends StatelessWidget {
+  const LedgerSwitch(this.on, {super.key});
   final bool on;
 
   @override
@@ -392,14 +445,14 @@ class _FadeIn extends StatelessWidget {
 }
 
 /// Checks GitHub Releases for a newer Flick, then downloads, verifies and opens the installer.
-class _UpdateRow extends StatefulWidget {
-  const _UpdateRow();
+class UpdateRow extends StatefulWidget {
+  const UpdateRow({super.key});
 
   @override
-  State<_UpdateRow> createState() => _UpdateRowState();
+  State<UpdateRow> createState() => _UpdateRowState();
 }
 
-class _UpdateRowState extends State<_UpdateRow> {
+class _UpdateRowState extends State<UpdateRow> {
   final _ota = FlutterOtaUpdate(owner: 'tminus1hisham', repo: 'flick');
   bool _busy = false;
   OtaRelease? _release;
@@ -467,7 +520,7 @@ class _UpdateRowState extends State<_UpdateRow> {
       liveRegion: true,
       child: Column(
         children: [
-          _Row(
+          LedgerRow(
             title: r == null ? 'Check for updates' : 'Update to ${r.version}',
             subtitle: subtitle,
             trailing: TvControl(child: TextButton(

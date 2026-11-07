@@ -20,7 +20,7 @@ void main() {
     const film = (id: 'tt123', type: 'movie', name: 'A film', poster: null, scope: null, releaseInfo: null);
     await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: Scaffold(body: SingleChildScrollView(
       child: FeaturedTitles(candidates: Future.value([film]), active: true, autoplay: false,
-        onOpen: (_) {}, onRetry: () {})))));
+        onOpen: (_) {}, onWatch: (_) {}, onRetry: () {})))));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byTooltip('My List')); await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('My List')); await tester.pumpAndSettle();

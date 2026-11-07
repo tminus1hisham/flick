@@ -42,6 +42,34 @@ class Settings {
     if (!await _prefs.setBool('autoplayPreviews', on)) throw StateError('Could not save preview preference');
   }
 
+  /// The Skip button and Up Next's outro timing, from IntroDB; off, no lookup is made.
+  bool get skipSegments => _prefs.getBool('skipSegments') ?? true;
+  Future<void> saveSkipSegments(bool on) async {
+    if (!await _prefs.setBool('skipSegments', on)) throw StateError('Could not save skip preference');
+  }
+
+  /// Leaves intros and recaps without waiting for the button. Needs [skipSegments], which supplies the timestamps.
+  bool get autoSkip => _prefs.getBool('autoSkip') ?? false;
+  Future<void> saveAutoSkip(bool on) async {
+    if (!await _prefs.setBool('autoSkip', on)) throw StateError('Could not save auto-skip preference');
+  }
+
+  /// SharedPreferences updates its cache before writing, so a failed save would otherwise read back as saved.
+  Future<void> restoreSaved() async {
+    try {
+      await _prefs.reload();
+    } catch (_) { /* The save's own failure is what gets reported. */ }
+  }
+
+  /// The one-time notice that torrents share the IP address has been accepted.
+  bool get torrentNoticeSeen => _prefs.getBool('torrentNoticeSeen') ?? false;
+  Future<bool> saveTorrentNoticeSeen() => _prefs.setBool('torrentNoticeSeen', true);
+
+  /// Measured playback speed in bytes per second, kept apart for Wi-Fi and metered networks.
+  int? savedSpeed({required bool metered}) => _prefs.getInt(metered ? 'speedMetered' : 'speedWifi');
+  Future<void> saveSpeed(int bytesPerSec, {required bool metered}) =>
+      _prefs.setInt(metered ? 'speedMetered' : 'speedWifi', bytesPerSec);
+
   String? get audioLanguage => _prefs.getString('audioLanguage');
   /// A language code, 'off', or null to use the device-language default.
   String? get subtitleLanguage => _prefs.getString('subtitleLanguage');

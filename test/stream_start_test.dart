@@ -1,0 +1,450 @@
+import 'dart:async';
+
+import 'package:flick/addons.dart';
+import 'package:flick/moviepire.dart';
+import 'package:flick/playback.dart' show Playback;
+import 'package:flick/state.dart';
+import 'package:flick/stream_pick.dart';
+import 'package:flick/stream_start.dart';
+import 'package:flick/torrent.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+AddonStream _torrent(String hash, {String quality = '1080p', int seeds = 90, int? fileIdx, String? group}) => (
+  name: 'Source\n$quality', title: 'Film\n👤 $seeds', infoHash: hash, fileIdx: fileIdx, url: null, externalUrl: null,
+  trackers: const [], filename: null, headers: const {}, subtitles: const [], videoSize: null, videoHash: null, bingeGroup: group,
+);
+
+AddonStream _direct(String url, {String quality = '720p'}) => (
+  name: 'Source\n$quality', title: 'Film', infoHash: null, fileIdx: null, url: url, externalUrl: null,
+  trackers: const [], filename: 'film.mp4', headers: const {'X-Test': '1'}, subtitles: const [], videoSize: 99, videoHash: 'h', bingeGroup: null,
+);
+
+final _addon = Addon({'id': 'org.test', 'name': 'Test', 'resources': const []}, 'https://example.invalid');
+
+class _Addons extends Addons {
+  _Addons(this.found);
+  final List<AddonStream> found;
+  int lookups = 0;
+  @override
+  List<Addon> streamSources(String type, String videoId) => found.isEmpty ? const [] : [_addon];
+  @override
+  Future<List<AddonStream>> streams(Addon a, String type, String videoId) async {
+    lookups++;
+    return found;
+  }
+}
+
+final _moviepire = Addon({'id': moviepireId, 'name': 'Moviepire', 'resources': const []}, 'https://moviepire.sc', bundled: true);
+
+class _MoviepireAddons extends _Addons {
+  _MoviepireAddons(super.found, {this.fresh = const []});
+  final List<AddonStream> fresh;
+  final asked = <Addon>[];
+  int resolved = 0;
+  bool enabled = true;
+  @override
+  bool isEnabled(Addon a) => enabled;
+  @override
+  List<Addon> streamSources(String type, String videoId) => [_moviepire, _addon];
+  @override
+  Future<List<AddonStream>> streams(Addon a, String type, String videoId) {
+    asked.add(a);
+    return super.streams(a, type, videoId);
+  }
+  @override
+  Future<List<AddonStream>> moviepireStreams(String type, String videoId, {required Object owner}) async {
+    resolved++;
+    return fresh;
+  }
+}
+
+/// A torrent engine scripted per info-hash: how it answers status and what files it has.
+class _Engine implements TorrentEngine {
+  final added = <String>[], removed = <String>[], released = <String>[], stopped = <String>[], streamed = <String>[];
+  final ids = <int, String>{};
+  final ready = <String>{}, failing = <String>{}, errors = <String>{}, empty = <String>{}, finished = <String>{};
+  var videoFiles = <TorrentFile>[(index: 0, name: 'film.mp4', size: 1000)];
+  int next = 1;
+  int maxLive = 0;
+  int get live => ids.length;
+
+  String _hash(String magnet) => RegExp(r'btih:([^&]+)').firstMatch(magnet)![1]!;
+
+  @override
+  Future<int> add(String magnet, String dir, {bool downloadOnly = false}) async {
+    final hash = _hash(magnet).toLowerCase();
+    added.add(hash);
+    if (failing.contains(hash)) throw StateError('add failed');
+    // Like the native engine: a live torrent comes back under the same id.
+    for (final e in ids.entries) {
+      if (e.value == hash) return e.key;
+    }
+    final id = next++;
+    ids[id] = hash;
+    if (live > maxLive) maxLive = live;
+    return id;
+  }
+
+  @override
+  Future<TorrentStatus?> status(int id) async {
+    final hash = ids[id];
+    if (hash == null) return null;
+    return (name: hash, peers: ready.contains(hash) ? 5 : 0, rate: 0, hasMetadata: ready.contains(hash) || finished.contains(hash),
+        error: errors.contains(hash) ? 'broken' : null);
+  }
+
+  @override
+  Future<List<TorrentFile>> files(int id) async => empty.contains(ids[id]) ? const [] : videoFiles;
+
+  @override
+  Future<String> stream(int id, int file) async {
+    streamed.add('${ids[id]}:$file');
+    return 'http://127.0.0.1/$id/$file';
+  }
+
+  @override
+  Future<void> remove(int id, {bool unlessKept = false}) async {
+    expect(unlessKept, isTrue, reason: 'a race must never delete a kept download');
+    removed.add(ids.remove(id)!);
+  }
+
+  @override
+  Future<TorrentProgress?> downloadStatus(int id) async =>
+      finished.contains(ids[id]) ? const TorrentProgress(downloaded: 1, total: 1, done: true, path: '/film.mp4') : null;
+
+  @override
+  Future<void> stopStream(int id) async => stopped.add(ids[id]!);
+
+  @override
+  Future<void> release(int id) async => released.add(ids.remove(id)!);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const Playback _movie = (title: 'Film', subtitle: null, logo: null, poster: null, type: 'movie', videoId: 'tt1',
+    season: null, episode: null, scope: null, meta: null);
+const Playback _episode = (title: 'Show', subtitle: 'S1 E2', logo: null, poster: null, type: 'series', videoId: 'tt1:1:2',
+    season: 1, episode: 2, scope: null, meta: null);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _Engine engine;
+
+  StreamStarter starter({Playback playback = _movie, AddonStream? first, Duration window = const Duration(milliseconds: 15)}) =>
+      StreamStarter(playback, first: first, addon: first == null ? null : _addon, engine: () async => engine,
+          dir: () async => (path: 'dir', delete: () async {}), window: window, poll: const Duration(milliseconds: 1));
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await settings.load();
+    device.tv = false;
+    engine = _Engine();
+  });
+  tearDown(() => addons = Addons());
+
+  test('a direct link starts at once, with its headers, and asks nothing about torrents', () async {
+    addons = _Addons([_direct('https://x.test/a'), _torrent('t1')]);
+    final s = starter()..confirmTorrents = () async => fail('direct links need no notice');
+    final started = await s.start();
+    expect(started!.url, 'https://x.test/a');
+    expect(started.headers, {'X-Test': '1'});
+    expect(started.filename, 'film.mp4');
+    expect(started.size, 99);
+    expect(started.torrent, isNull);
+    expect(engine.added, isEmpty);
+  });
+
+  test('the first torrent with details and a peer wins; the others are removed', () async {
+    addons = _Addons([_torrent('a', seeds: 300), _torrent('b', seeds: 200), _torrent('c', seeds: 100), _torrent('d', seeds: 50)]);
+    engine.ready.add('b');
+    // A real clock: on a loaded machine a tiny window can close before the first poll, starting a second round.
+    final s = starter(window: const Duration(seconds: 5));
+    final started = await s.start();
+    expect(engine.added, ['a', 'b', 'c'], reason: 'at most $raceSize race at once');
+    expect(engine.streamed, ['b:0']);
+    expect(engine.removed..sort(), ['a', 'c']);
+    expect(started!.url, startsWith('http://127.0.0.1/'));
+    expect(started.torrent!.id, 2);
+    expect(started.addon, _addon);
+    expect(s.current, same(started));
+    expect(engine.live, 1);
+  });
+
+  test('a slow round gives way to the next three torrents', () async {
+    addons = _Addons([for (final (i, h) in ['a', 'b', 'c', 'd', 'e'].indexed) _torrent(h, seeds: 500 - i)]);
+    engine.ready.add('e');
+    final started = await starter().start();
+    expect(engine.added, ['a', 'b', 'c', 'd', 'e']);
+    expect(engine.streamed, ['e:0']);
+    expect(started, isNotNull);
+    expect(engine.live, 1);
+  });
+
+  test('nothing works: null, with every torrent cleaned up', () async {
+    addons = _Addons([for (final h in ['a', 'b', 'c', 'd']) _torrent(h)]);
+    final s = starter();
+    expect(await s.start(), isNull);
+    expect(s.current, isNull);
+    expect(engine.live, 0);
+    expect(engine.added.length, 4);
+  });
+
+  test('a torrent that fails to add, reports an error or has no video drops out of the race', () async {
+    addons = _Addons([_torrent('add', seeds: 400), _torrent('err', seeds: 300), _torrent('none', seeds: 200), _torrent('ok', seeds: 100)]);
+    engine.failing.add('add');
+    engine.errors.add('err');
+    engine.ready.addAll(['err', 'none', 'ok']);
+    engine.empty.add('none');
+    final started = await starter().start();
+    expect(engine.streamed, ['ok:0']);
+    expect(started, isNotNull);
+    expect(engine.live, 1);
+  });
+
+  test('a tapped stream goes alone first, without any lookup', () async {
+    final fake = _Addons([_torrent('other')]);
+    addons = fake;
+    engine.ready.add('tapped');
+    final started = await starter(first: _torrent('tapped')).start();
+    expect(engine.added, ['tapped']);
+    expect(fake.lookups, 0);
+    expect(started!.stream.infoHash, 'tapped');
+  });
+
+  test('a tapped stream that fails falls back to the ranked list, without trying it twice', () async {
+    final tapped = _torrent('tapped');
+    addons = _Addons([tapped, _torrent('other')]);
+    engine.ready.add('other');
+    final started = await starter(first: tapped).start();
+    expect(engine.added, ['tapped', 'other']);
+    expect(started!.stream.infoHash, 'other');
+  });
+
+  test('declining the notice connects nothing and stops', () async {
+    addons = _Addons([_torrent('a')]);
+    engine.ready.add('a');
+    final s = starter()..confirmTorrents = () async => false;
+    expect(await s.start(), isNull);
+    expect(s.declined, isTrue);
+    expect(engine.added, isEmpty);
+  });
+
+  test('the notice is answered before the first add', () async {
+    addons = _Addons([_torrent('a')]);
+    engine.ready.add('a');
+    final s = starter()..confirmTorrents = () async {
+      expect(engine.added, isEmpty);
+      return true;
+    };
+    expect(await s.start(), isNotNull);
+  });
+
+  test('closing mid-race cancels it and removes every torrent', () async {
+    addons = _Addons([_torrent('a'), _torrent('b')]);
+    final s = starter(window: const Duration(seconds: 30));
+    final pending = s.start();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    expect(engine.live, 2);
+    await s.close();
+    expect(await pending.timeout(const Duration(seconds: 2)), isNull);
+    expect(engine.live, 0);
+    expect(s.current, isNull);
+  });
+
+  test('a late winner after closing never counts', () async {
+    addons = _Addons([_torrent('a')]);
+    final s = starter(window: const Duration(seconds: 30));
+    final pending = s.start();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await s.close();
+    engine.ready.add('a');
+    expect(await pending.timeout(const Duration(seconds: 2)), isNull);
+    expect(engine.streamed, isEmpty);
+  });
+
+  test('a switch keeps the old torrent until retired, and never steps up in quality', () async {
+    addons = _Addons([_torrent('hd', quality: '1080p'), _torrent('uhd', quality: '4k'), _torrent('sd', quality: '720p')]);
+    engine.ready.addAll(['hd', 'sd', 'uhd']);
+    final s = starter();
+    final first = await s.start();
+    expect(first!.stream.infoHash, 'hd');
+    final second = await s.start(maxQuality: qualityRank('1080p'));
+    expect(second!.stream.infoHash, 'sd', reason: '4K is above what was playing');
+    expect(engine.released, isEmpty, reason: 'the old stream plays until the player moves');
+    await s.retirePrevious();
+    expect(engine.released, ['hd']);
+    expect(engine.stopped, ['hd']);
+    await s.close();
+    expect(engine.released, ['hd', 'sd']);
+    await s.close();
+    expect(engine.released, ['hd', 'sd'], reason: 'closing twice is safe');
+  });
+
+  test('Retry winning with the torrent already playing must not stop its own stream', () async {
+    addons = _Addons([_torrent('a')]);
+    engine.ready.add('a');
+    final s = starter();
+    final first = await s.start();
+    s.reset();
+    final again = await s.start();
+    expect(again!.torrent!.id, first!.torrent!.id);
+    await s.retirePrevious();
+    expect(engine.stopped, isEmpty);
+    expect(engine.released, isEmpty);
+    expect(engine.removed, isEmpty);
+    await s.close();
+    expect(engine.released, ['a'], reason: 'released once, on the way out');
+  });
+
+  test('a race never deletes the torrent that is playing, whatever case its hash arrives in', () async {
+    addons = _Addons([_torrent('abc', seeds: 300), _torrent('ABC', seeds: 200), _torrent('new', seeds: 100)]);
+    engine.ready.addAll(['abc', 'new']);
+    final s = starter();
+    expect((await s.start())!.stream.infoHash, 'abc');
+    expect((await s.start())!.stream.infoHash, 'new');
+    expect(engine.removed, isNot(contains('abc')));
+  });
+
+  test('keepPrevious stays on the recovered stream and releases the replacement', () async {
+    addons = _Addons([_torrent('a', seeds: 300), _torrent('b', seeds: 200)]);
+    engine.ready.add('a');
+    final s = starter();
+    final first = await s.start();
+    engine.ready.add('b');
+    await s.start();
+    await s.keepPrevious();
+    expect(s.current, same(first));
+    expect(engine.released, ['b']);
+    await s.retirePrevious();
+    expect(engine.released, ['b'], reason: 'nothing left to retire');
+    expect((await s.start())!.stream.infoHash, 'b', reason: 'b just proved it works');
+  });
+
+  test('a finished download plays with no peers', () async {
+    addons = _Addons([_torrent('kept')]);
+    engine.finished.add('kept');
+    expect(await starter().start(), isNotNull);
+    expect(engine.streamed, ['kept:0']);
+  });
+
+  test('a winner that arrives after closing is released, never adopted', () async {
+    addons = _Addons([_torrent('a')]);
+    engine.ready.add('a');
+    final s = starter();
+    final pending = s.start();
+    await s.close();
+    expect(await pending, isNull);
+    expect(s.current, isNull);
+    expect(engine.live, 0);
+  });
+
+  test('race losers stay available: they were beaten, not broken', () async {
+    addons = _Addons([_torrent('a', seeds: 300), _torrent('b', seeds: 200), _torrent('broken', seeds: 100)]);
+    engine.ready.addAll(['a', 'b', 'broken']);
+    engine.empty.add('broken');
+    final s = starter();
+    expect((await s.start())!.stream.infoHash, 'a');
+    expect((await s.start())!.stream.infoHash, 'b');
+    expect(engine.added, ['a', 'b', 'broken', 'b', 'broken'],
+        reason: 'b and broken lost the first race, so both get another turn');
+  });
+
+  test('an already tried release is never picked again, and Retry starts over', () async {
+    addons = _Addons([_torrent('a')]);
+    engine.ready.add('a');
+    final s = starter();
+    expect(await s.start(), isNotNull);
+    expect(await s.start(), isNull);
+    s.reset();
+    expect(await s.start(), isNotNull);
+  });
+
+  test('a named file wins; a season pack with no fileIdx plays its episode', () async {
+    addons = _Addons([_torrent('named', fileIdx: 2)]);
+    engine.ready.add('named');
+    engine.videoFiles = [(index: 0, name: 'S01E01.mkv', size: 5), (index: 2, name: 'S01E02.mkv', size: 5), (index: 3, name: 'notes.txt', size: 5)];
+    await starter(playback: _episode).start();
+    expect(engine.streamed, ['named:2']);
+
+    engine = _Engine()..ready.add('pack')..videoFiles = [(index: 0, name: 'S01E01.mkv', size: 5), (index: 2, name: 'S01E02.mkv', size: 5)];
+    addons = _Addons([_torrent('pack')]);
+    final started = await starter(playback: _episode).start();
+    expect(engine.streamed, ['pack:2']);
+    expect(started!.filename, 'S01E02.mkv');
+    expect(started.size, 5);
+  });
+
+  test('the saved speed steers the choice', () async {
+    await settings.saveSpeed(100, metered: false);
+    expect(settings.savedSpeed(metered: false), 100);
+    expect(settings.savedSpeed(metered: true), isNull);
+  });
+
+  group('Moviepire', () {
+    StreamStarter tapped() => StreamStarter(_movie, first: _direct('https://old.test/a'), addon: _moviepire,
+        engine: () async => engine, dir: () async => (path: 'dir', delete: () async {}));
+
+    test('an automatic lookup never asks it, because that could open a verification page', () async {
+      final fake = _MoviepireAddons([_direct('https://x.test/a')]);
+      addons = fake;
+      expect((await starter().start())!.url, 'https://x.test/a');
+      expect(fake.asked, [_addon]);
+      expect(fake.resolved, 0);
+    });
+
+    test('a tapped stream opens as given; Retry resolves a new link', () async {
+      final fake = _MoviepireAddons(const [], fresh: [_direct('https://new.test/a')]);
+      addons = fake;
+      final s = tapped();
+      expect((await s.start())!.url, 'https://old.test/a');
+      expect(fake.resolved, 0);
+      s.reset();
+      final retried = await s.start();
+      expect(retried!.url, 'https://new.test/a');
+      expect(retried.addon, _moviepire);
+      expect(fake.resolved, 1);
+    });
+
+    test('a failed Retry reports it instead of moving to another stream', () async {
+      final fake = _MoviepireAddons([_direct('https://x.test/a')]);
+      addons = fake;
+      final s = tapped();
+      await s.start();
+      s.reset();
+      await expectLater(s.start(), throwsA(predicate((e) => '$e'.contains('No Moviepire source found'))));
+      fake.enabled = false;
+      s.reset();
+      await expectLater(s.start(), throwsA(predicate((e) => '$e'.contains('Moviepire is disabled'))));
+      expect(fake.asked, isEmpty);
+    });
+
+    test('leaving cancels an open lookup', () async {
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(Moviepire.channel, null));
+      final native = Completer<Map<String, dynamic>>();
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(Moviepire.channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'resolve') return native.future;
+        if (!native.isCompleted) native.completeError(PlatformException(code: 'cancelled'));
+        return null;
+      });
+      addons = Addons(client: MockClient((r) async => http.Response('{"movie_results":[{"id":155}]}', 200)));
+      final s = tapped();
+      await s.start();
+      s.reset();
+      final retried = expectLater(s.start(), throwsA(isA<MoviepireException>()));
+      while (!calls.contains('resolve')) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await s.close();
+      await retried;
+      expect(calls, contains('cancel'));
+    });
+  });
+}

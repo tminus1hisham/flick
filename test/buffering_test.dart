@@ -1,16 +1,19 @@
+import 'dart:ui' as ui;
+
+import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/live_loading.dart';
 import 'package:flick/screens/buffering.dart';
 import 'package:flick/stall.dart';
 import 'package:flick/theme.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-BufferView view(BufferPhase phase,
-        {double? progress, ({int peers, int? rate})? stats, bool offer = false}) =>
-    (phase: phase, progress: progress, stats: stats, offerSwitch: offer);
+BufferView view(BufferPhase phase, {double? progress}) => (phase: phase, progress: progress);
 
 Future<void> pump(WidgetTester tester, BufferView v,
-    {VoidCallback? onSwitch, double textScale = 1, bool reduce = false,
-      bool settle = true, String? logo, String? poster, bool waiting = false}) async {
+    {double textScale = 1, bool reduce = false,
+      bool settle = true, String? logo, String? poster, bool waiting = false, bool held = false}) async {
   await tester.binding.setSurfaceSize(const Size(640, 360)); // the player is landscape-only
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(MaterialApp(
@@ -21,14 +24,25 @@ Future<void> pump(WidgetTester tester, BufferView v,
           textScaler: TextScaler.linear(textScale),
           disableAnimations: reduce),
       child: Scaffold(body: BufferingPanel(view: v, title: 'The Movie',
-        logo: logo, poster: poster, waiting: waiting, onSwitch: onSwitch ?? () {})),
+        logo: logo, poster: poster, waiting: waiting, held: held)),
     ),
   ));
-  if (settle) await tester.pumpAndSettle();
+  // Not pumpAndSettle: unknown progress sweeps for as long as it lasts.
+  if (settle) await tester.pump(const Duration(seconds: 1));
 }
 
 Finder get revealClip => find.descendant(of: find.byType(ArtworkProgress),
   matching: find.byWidgetPredicate((widget) => widget is ClipRect && widget.clipper != null));
+
+Finder get sweepMask => find.descendant(of: find.byType(ArtworkProgress), matching: find.byType(ShaderMask));
+
+Finder get cardSurface => find.byWidgetPredicate((widget) => widget is DecoratedBox
+  && widget.decoration is BoxDecoration && (widget.decoration as BoxDecoration).color == FlickTokens.surface1);
+
+/// An image the test delivers when it chooses, as a slow network would.
+class _Slow extends ImageStreamCompleter {
+  void deliver(ui.Image image) => setImage(ImageInfo(image: image));
+}
 
 Rect reveal(WidgetTester tester) => tester.widget<ClipRect>(revealClip).clipper!
   .getClip(tester.getSize(revealClip));
@@ -36,17 +50,15 @@ Rect reveal(WidgetTester tester) => tester.widget<ClipRect>(revealClip).clipper!
 double revealFraction(WidgetTester tester) => reveal(tester).width / tester.getSize(revealClip).width;
 
 void main() {
-  testWidgets('artwork reveals exact widths, clamps progress and keeps a translucent base', (tester) async {
+  testWidgets('artwork reveals exact widths and clamps progress', (tester) async {
     for (final (progress, fraction) in [
       (null, 0.0), (-1.0, 0.0), (0.0, 0.0), (0.5, 0.5), (1.0, 1.0), (2.0, 1.0),
       (double.nan, 0.0),
     ]) {
-      await pump(tester, view(BufferPhase.starting, progress: progress), reduce: true);
+      await pump(tester, view(BufferPhase.offline, progress: progress), reduce: true);
       final size = tester.getSize(revealClip);
-      expect(tester.getSize(find.byType(ArtworkProgress)), const Size(272, 72));
+      expect(tester.getSize(find.byType(ArtworkProgress)).width, 272);
       expect(reveal(tester), Rect.fromLTWH(0, 0, size.width * fraction, size.height));
-      expect(tester.widget<Opacity>(find.descendant(of: find.byType(ArtworkProgress),
-        matching: find.byType(Opacity))).opacity, 0.25);
       expect(find.text('The Movie'), findsNWidgets(2));
     }
   });
@@ -61,9 +73,101 @@ void main() {
     final cover = image.errorBuilder!(context, Exception('logo unavailable'), null) as Image;
     expect((cover.image as NetworkImage).url, 'https://images.example/cover.jpg');
     final fallback = cover.errorBuilder!(context, Exception('cover unavailable'), null) as Stack;
-    expect(((fallback.children.first as Opacity).child as Text).data, 'The Movie');
+    expect((fallback.children.first as Text).data, 'The Movie');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('the poster holds while the logo loads, with no title flash, then crossfades to the logo', (tester) async {
+    const posterUrl = 'https://images.example/held-poster.jpg', logoUrl = 'https://images.example/slow-logo.png';
+    final images = await tester.runAsync(() async => [await createTestImage(width: 20, height: 30), await createTestImage(width: 40, height: 10)]);
+    final posterImage = images![0], logoImage = images[1];
+    addTearDown(() {
+      imageCache.clear();
+      posterImage.dispose();
+      logoImage.dispose();
+    });
+    final slow = _Slow();
+    imageCache.putIfAbsent(const NetworkImage(posterUrl), () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: posterImage.clone()))));
+    imageCache.putIfAbsent(const NetworkImage(logoUrl), () => slow);
+    Iterable<ui.Image> painted() => tester.widgetList<RawImage>(find.byType(RawImage)).map((r) => r.image!);
+    bool showing(ui.Image image) => painted().any(image.isCloneOf);
+
+    await pump(tester, view(BufferPhase.starting), settle: false, poster: posterUrl);
+    await tester.pump();
+    expect(showing(posterImage), isTrue);
+
+    // The title's details arrive with a logo that hasn't loaded yet.
+    await pump(tester, view(BufferPhase.starting), settle: false, poster: posterUrl, logo: logoUrl);
+    expect(showing(posterImage), isTrue, reason: 'poster, not title text, under a loading logo');
+    expect(find.text('The Movie'), findsNothing);
+
+    slow.deliver(logoImage.clone());
+    await tester.pump();
+    await tester.pump(FlickTokens.artworkFadeDuration ~/ 2);
+    expect(showing(posterImage) && showing(logoImage), isTrue, reason: 'crossfading, not a cut');
+
+    await tester.pump(FlickTokens.artworkFadeDuration);
+    expect(showing(logoImage), isTrue);
+    expect(showing(posterImage), isFalse, reason: 'a transparent logo must not show the poster through it');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a bare title takes only its own lines; artwork gets its fixed height', (tester) async {
+    await pump(tester, view(BufferPhase.starting));
+    expect(tester.getSize(find.byType(ArtworkProgress)).height, FlickText.railHeading.fontSize! * FlickText.railHeading.height!);
+    await pump(tester, view(BufferPhase.starting), settle: false, poster: 'https://images.example/cover.jpg');
+    expect(tester.getSize(find.byType(ArtworkProgress)).height, 72);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a title loads alone and centred: no card behind it, no status words', (tester) async {
+    for (final phase in [BufferPhase.starting, BufferPhase.stalled]) {
+      await pump(tester, view(phase));
+      expect(cardSurface, findsNothing);
+      expect(find.text('Starting playback'), findsNothing);
+      expect(find.text('Buffering'), findsNothing);
+      expect(find.byType(SlashMarker), findsNothing);
+      expect(tester.getCenter(find.text('The Movie').first), const Offset(320, 180));
+    }
+  });
+
+  testWidgets('Live keeps its card, its status and its sport scene', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: MediaQuery(
+      data: const MediaQueryData(size: Size(640, 360), disableAnimations: true),
+      child: Scaffold(body: BufferingPanel(view: view(BufferPhase.stalled), title: 'Game', liveSport: 1)))));
+    await tester.pump(const Duration(seconds: 1));
+    expect(cardSurface, findsOneWidget);
+    expect(find.text('Buffering'), findsOneWidget);
+    expect(find.byType(SlashMarker), findsOneWidget);
+    expect(find.byType(LiveLoading), findsOneWidget);
+  });
+
+  test('the sweep band feathers out at both edges and leaves the artwork clear at each end', () {
+    final middle = artworkSweep(0.5);
+    expect(middle.colors.first.a, 0);
+    expect(middle.colors[1].a, 1);
+    expect(middle.colors.last.a, 0);
+    expect((artworkSweep(0).end as Alignment).x, -1, reason: 'starts wholly off the left edge');
+    expect((artworkSweep(1).begin as Alignment).x, closeTo(1, 1e-9), reason: 'ends wholly off the right edge');
+    expect((artworkSweep(0.25).begin as Alignment).x, lessThan((middle.begin as Alignment).x));
+  });
+
+  testWidgets('held for a sheet: fades out, stops moving, leaves semantics, and comes back', (tester) async {
+    final semantics = tester.ensureSemantics();
+    double opacity() => tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity;
+    await pump(tester, view(BufferPhase.starting));
+    expect(opacity(), 1);
+    await pump(tester, view(BufferPhase.starting), held: true);
+    expect(opacity(), 0);
+    expect(tester.binding.hasScheduledFrame, isFalse, reason: 'no sweep behind the sheet');
+    expect(find.bySemanticsLabel('Starting playback'), findsNothing);
+    await pump(tester, view(BufferPhase.starting));
+    expect(opacity(), 1);
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    expect(find.bySemanticsLabel('Starting playback'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('a narrow decoded cover reveals across its own width without stretching', (tester) async {
@@ -84,20 +188,15 @@ void main() {
     await pump(tester, view(BufferPhase.stalled, progress: 0.5));
     await pump(tester, bufferView(started: true, buffering: true,
       waited: const Duration(seconds: 2), percent: 90, lastProgress: 0.5,
-      online: false, repeatedStalls: false));
+      online: false));
     expect(revealFraction(tester), 0.5);
   });
 
-  testWidgets('successful resume reveals fully before fading and disables its action immediately', (tester) async {
+  testWidgets('successful resume reveals fully before fading', (tester) async {
     final semantics = tester.ensureSemantics();
-    var taps = 0;
-    await pump(tester, view(BufferPhase.stalled, progress: 0.5, offer: true), onSwitch: () => taps++);
+    await pump(tester, view(BufferPhase.stalled, progress: 0.5));
     await pump(tester, view(BufferPhase.hidden), settle: false);
     expect(find.byType(ArtworkProgress), findsOneWidget);
-    expect(tester.getSemantics(find.byType(Scaffold)).toStringDeep(),
-      isNot(contains('Try another source')));
-    await tester.tap(find.text('Try another source'), warnIfMissed: false);
-    expect(taps, 0);
     await tester.pump();
     await tester.pump(FlickTokens.artworkFadeDuration);
     expect(revealFraction(tester), 1);
@@ -113,7 +212,7 @@ void main() {
       await tester.pump(elapsed);
       await pump(tester, view(BufferPhase.stalled, progress: 0.2));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Buffering'), findsOneWidget);
+      expect(find.byType(ArtworkProgress), findsOneWidget);
       expect(revealFraction(tester), closeTo(0.2, 0.001));
     }
     await pump(tester, view(BufferPhase.hidden), settle: false);
@@ -144,68 +243,90 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque,
         onTap: () => taps++)),
-      BufferingPanel(view: view(BufferPhase.stalled), title: 'The Movie', onSwitch: () {}),
+      BufferingPanel(view: view(BufferPhase.offline), title: 'The Movie'),
     ]))));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
     await tester.tapAt(tester.getCenter(find.byType(ArtworkProgress)));
-    await tester.tapAt(tester.getCenter(find.text('Buffering')));
+    await tester.tapAt(tester.getCenter(find.text('Waiting for connection')));
     expect(taps, 2);
   });
 
-  testWidgets('each phase names itself', (tester) async {
+  testWidgets('a screen reader hears each phase; only offline also says it on screen', (tester) async {
+    final semantics = tester.ensureSemantics();
     await pump(tester, view(BufferPhase.starting));
-    expect(find.text('Starting playback'), findsOneWidget);
+    await tester.pump(FlickTokens.artworkFadeDuration); // fully faded in
+    expect(find.bySemanticsLabel('Starting playback'), findsOneWidget);
     await pump(tester, view(BufferPhase.stalled));
-    expect(find.text('Buffering'), findsOneWidget);
+    expect(find.bySemanticsLabel('Buffering'), findsOneWidget);
     await pump(tester, view(BufferPhase.offline));
+    expect(find.bySemanticsLabel('Waiting for connection. Playback will resume automatically.'), findsOneWidget);
     expect(find.text('Waiting for connection'), findsOneWidget);
     expect(find.text('Playback will resume automatically.'), findsOneWidget);
+    expect(tester.getCenter(find.text('Waiting for connection')).dx, 320);
+    semantics.dispose();
   });
 
-  testWidgets('stats: peers and fresh rate; rate dropped when stale; one peer', (tester) async {
-    await pump(tester, view(BufferPhase.stalled, stats: (peers: 6, rate: 3 << 19)));
-    expect(find.textContaining('6 peers · 1.5 MB/s', findRichText: true), findsOneWidget);
-    await pump(tester, view(BufferPhase.stalled, stats: (peers: 1, rate: null)));
-    expect(find.textContaining('1 peer', findRichText: true), findsOneWidget);
-    expect(find.textContaining('1 peers', findRichText: true), findsNothing);
-    expect(find.textContaining('MB/s', findRichText: true), findsNothing);
+  testWidgets('unknown progress keeps moving, and stops for reduced motion, offline and real progress', (tester) async {
+    await pump(tester, view(BufferPhase.starting));
+    expect(revealClip, findsNothing, reason: 'a hard clip would slice letters');
+    final before = tester.widget<ShaderMask>(sweepMask).shaderCallback;
+    await tester.pump(FlickTokens.liveLoadingDuration * 0.25);
+    expect(tester.widget<ShaderMask>(sweepMask).shaderCallback, isNot(same(before)));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await pump(tester, view(BufferPhase.stalled, progress: 0.5));
+    expect(sweepMask, findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await pump(tester, view(BufferPhase.offline));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pump(tester, view(BufferPhase.starting), reduce: true);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(revealFraction(tester), 1, reason: 'with no sweep the artwork shows whole');
   });
 
-  testWidgets('offline hides stats', (tester) async {
-    await pump(tester, view(BufferPhase.offline, stats: (peers: 6, rate: 1 << 20)));
-    expect(find.textContaining('peers', findRichText: true), findsNothing);
+  testWidgets('with no artwork the title stays readable at every moment', (tester) async {
+    await pump(tester, view(BufferPhase.starting));
+    final base = tester.widget<Text>(find.text('The Movie').first);
+    expect(base.style!.color, FlickTokens.textSecondary);
+    expect(find.descendant(of: find.byType(ArtworkProgress), matching: find.byType(Opacity)), findsNothing);
   });
 
-  testWidgets('switch action: 48 dp, taps through, absent from semantics when not offered',
-      (tester) async {
-    var taps = 0;
-    await pump(tester, view(BufferPhase.stalled, offer: true), onSwitch: () => taps++);
-    final button = find.widgetWithText(OutlinedButton, 'Try another source');
-    expect(tester.getSize(button).height, greaterThanOrEqualTo(FlickTokens.minTouchTarget));
-    await tester.tap(button);
-    expect(taps, 1);
+  testWidgets('a panel taking over from an identical one does not fade in again', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: Scaffold(body: BufferingPanel(
+      view: view(BufferPhase.starting), title: 'The Movie', initiallyShown: true))));
+    expect(tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
-    await pump(tester, view(BufferPhase.stalled));
-    expect(find.text('Try another source'), findsNothing);
-    expect(find.bySemanticsLabel('Try another source'), findsNothing);
+  testWidgets('the panel only shows status: no source action, no peer counts', (tester) async {
+    final semantics = tester.ensureSemantics();
+    for (final phase in [BufferPhase.starting, BufferPhase.stalled, BufferPhase.offline]) {
+      await pump(tester, view(phase));
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(find.text('Try another source'), findsNothing);
+      expect(find.bySemanticsLabel('Try another source'), findsNothing);
+      expect(find.textContaining('peer', findRichText: true), findsNothing);
+    }
+    semantics.dispose();
   });
 
   testWidgets('hidden panel leaves the tree after its fade', (tester) async {
     await pump(tester, view(BufferPhase.stalled));
     await pump(tester, view(BufferPhase.hidden));
-    expect(find.text('Buffering'), findsNothing);
+    expect(find.byType(ArtworkProgress), findsNothing);
   });
 
   testWidgets('fits 640x360 at 1.3x text, also with reduced motion', (tester) async {
     for (final reduce in [false, true]) {
-      await pump(tester, view(BufferPhase.offline, offer: true), textScale: 1.3, reduce: reduce);
+      await pump(tester, view(BufferPhase.offline), textScale: 1.3, reduce: reduce);
       expect(tester.takeException(), isNull);
-      // The card itself, not BufferingPanel (which fills the screen to place the card).
-      final card = tester.getRect(find.descendant(
-          of: find.byType(BufferingPanel), matching: find.byType(DecoratedBox)).first);
-      expect(card.top, greaterThanOrEqualTo(0));
-      expect(card.bottom, lessThanOrEqualTo(360));
-      expect(card.width, 320);
+      // Its own box, not BufferingPanel (which fills the screen to place it).
+      final box = tester.getRect(find.byType(StatusCard));
+      expect(box.top, greaterThanOrEqualTo(0));
+      expect(box.bottom, lessThanOrEqualTo(360));
+      expect(box.width, 320);
     }
   });
 }

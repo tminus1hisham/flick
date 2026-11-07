@@ -1,5 +1,7 @@
 # Improvements
 
+Moviepire acceptance reviewed against implementation and device evidence on 2026-11-04; see item 4.
+
 Audited against the current source and recorded verification on 2026-11-03. Implementation work and source-backed suggestions are listed below in priority order. Implemented features with outstanding physical-device checks are listed separately; they are not new feature work. Source inspection does not establish device acceptance. Item numbers remain stable for existing references in `CLAUDE.md` and design documents.
 
 ## How agents maintain this list
@@ -13,7 +15,55 @@ Audited against the current source and recorded verification on 2026-11-03. Impl
 
 ## Implementation work
 
-No implementation items are open. Add new ones here as they are found.
+Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (closed source; README, full changelog to v0.9.5 and issue list read on 2026-11-04). "No match" means a code search of `lib/` and the Android sources found nothing. Version numbers are WuPlay's. Automatic stream choice, fallback and IntroDB skipping from the same review are implemented (`design/autostream.md`).
+
+### 16. High priority: Android TV Watch Next row and deep links
+
+- **Gap:** No match for a Watch Next integration; the manifest shows only a launcher intent filter (`android/app/src/main/AndroidManifest.xml:34`). WuPlay: v0.8.1, v0.8.3; preview channel still requested in its issue #97.
+- **Benefit:** Continue Watching appears on the TV home screen, one press from playback.
+- **Done when:** unfinished videos appear in the Android TV Watch Next row, selecting one resumes it, and finished or removed videos leave the row.
+
+### 22. High priority: Settings dial, open critic findings
+
+- **Open, with fixes in `design/critic/settings.md`:** rows passing behind the rim's curve, where lists now end on a straight cut (8). The language sheet: house rows, a slash for selection, a selected flag for TalkBack, the current language revealed (7). The App stop's loading skeleton and failure style (6). Animating the On/Off words, the add form and the dial hiding for the keyboard (4, 5). Instant Auto-skip under reduced motion (3). One right edge (13). The 12 dp Auto-skip indent (14). The version line, only if the update plugin exposes it (15). The export test's tail render (17).
+- **Then:** a second critic round. Round 1's FAIL stands until one passes.
+
+### 17. High priority: smarter subtitles
+
+- **Gap:** No match for subtitles only on foreign audio, forced tracks on by default or cleaning SDH labels. WuPlay: v0.4.2, v0.5.1, v0.8.2.
+- **Benefit:** The right captions appear without opening a panel, without speaker labels or sound descriptions.
+- **Done when:** the three behaviours work from Settings on phone and TV, an explicit choice still wins, and the existing track tests stay green.
+
+### 18. High priority: audio preference and output
+
+- **Gap:** No "original language" audio preference or stereo output option. WuPlay: v0.6.2, v0.9.5. Boxes without surround support can play video with no sound; mpv's `audio-channels` isn't set anywhere in `lib/`.
+- **Benefit:** Anime and foreign films open in their original audio, and low-end TV boxes have a fix for silent video.
+- **Done when:** both settings persist and apply on the next video, with Up Next and Retry keeping them.
+
+### 19. Medium priority: playback and catalog controls
+
+- **Max bitrate setting** (WuPlay v0.4.1). Feeds the limit in `lib/stream_pick.dart`, and helps users on slow connections.
+- **Show, hide and reorder catalogs; rename addons; catalog cache** (v0.5.0, v0.6.4). Catalog rows currently always refetch.
+- **Are You Still Watching** (v0.6.5), **"Ends at" time** (v0.3.1) and a **player status line** with resolution and bitrate (v0.9.4).
+- **Upcoming schedule** (v0.5.2), using the `calendar-videos` catalog already in Cinemeta's bundled manifest (`lib/addons.dart`).
+- **Done when:** each is removed from this list as it ships, with phone and TV coverage.
+
+### 20. Medium priority, optional: Trakt or Simkl sync
+
+- **Gap:** No match. WuPlay: v0.3.0, v0.8.2. Free for the user through that service's own sign-in; Flick needs no account or backend.
+- **Done when:** a user can connect and disconnect, watched state and progress sync both ways, and nothing is sent unless they connect.
+
+### 21. Low priority
+
+- Frame-rate matching on TV (v0.2.2) and dimmed subtitles on HDR (v0.5.0).
+- Hide a title everywhere (v0.6.5) and play a random episode (v0.5.4).
+- Cast, Similar and Collections (v0.4.0). These need a TMDB key, and `Meta` has no cast field.
+
+### Reviewed and excluded
+
+- **Debrid services and scraper addons:** the user chose free options only. Free HTTP scrapers also break often: WebStreamr is deprecated, and the Stremify and Nuvio URLs tried on 2026-11-04 returned HTML rather than manifests.
+- **Multi-device sync, web configurator, community sharing, CDN preview thumbnails:** these need a backend Flick doesn't have.
+- **Profiles and PINs:** conflict with the no-accounts decision.
 
 ## Device verification only — features already implemented
 
@@ -41,6 +91,10 @@ For every relevant scenario, check phone/TV accessibility: TalkBack, larger text
 - **Evidence:** `lib/subtitles.dart`, `lib/screens/subtitle_adjustments.dart`, `design/subtitle-adjustments.md` and `test/subtitle_adjustments_test.dart`.
 
 ### 4. Playback, queues and transitions: device acceptance
+
+- **Live multiview acceptance:** Check two simultaneous phone streams, four tablet streams and six TV streams with visible decoded video and only the activated tile audible. Verify add/remove, failed-server Retry/manual switching/return to live, Back during resolution, rotation without source reopen, capacity reduction retaining selected audio, background/resume preserving manual pauses, and repeated sessions without leaked decoders/proxies or download-priority ownership. Server selection now covers only its owning tile; verify the other videos stay visible/interactive, Close/Back restore server-button focus, and removing an open panel's tile leaves no stale Back handler. Record peak memory, buffering, bandwidth and device/app versions; screen size alone does not establish hardware capacity. Check TalkBack, 1.3× text, physical remote navigation, horizontally revealed controls and focus after server selection/removal. Automated fake-player and native session tests are documented in `design/live-multiview.md`; physical acceptance remains outstanding.
+
+- **Moviepire acceptance:** Captured movie and episode streams decoded in Flick's native player on the authorized Redmi over Wi-Fi, with substantial buffering. Complete the corrected `/generate.php` token flow through the actual in-app movie/episode action before release; earlier unsigned candidates returned HTTP 401. The final test APK installed, then the phone disconnected before the corrected flow and original-APK restoration could be checked. After reconnection, restore `build/moviepire/phone-original.apk` without clearing data; mobile data and automatic rotation were both off at the last check. Remaining checks: forced verification/Cancel, real URL expiry and fresh Retry at the retained position, disabled-source/Back races, TV remote/TalkBack/larger text and intermittent-network recovery. Automated mapping/cancellation/explicit-action tests do not establish these device results. Evidence: `lib/moviepire.dart`, native `MoviepireBrowser.kt`, `test/moviepire_test.dart`, `test/moviepire_ui_test.dart`, `design/moviepire.md` and `swagger.md`.
 
 - **Already implemented:** Live playback/cached seeking/recovery, automatic first-available server startup, portrait phone Live pages with embedded Queue/Server below the video, landscape fullscreen, accessible Live reconnect action, movie queues, the mobile movie queue sheet, translucent fullscreen/TV Live sidebar, live game/server switching and Up Next. Remaining native download checks belong to item 6.
 - **Remaining:** Actual live picture/audio, cache-boundary seeks/no seekable range, Wi-Fi interruption/recovery and dead sources. Verify Live returns to the current broadcast after pause/rewind and without cached ranges, including failed reconnect/Retry and a pending ±10s seek. Verify streaming while downloading and Up Next handoff. Check queued movie completion/manual next through direct, torrent, fullscreen and offline routes; real-source failure/Retry and restart persistence. Check live switches/cancellation/repeated switching without leaked proxies. Verify movie-sheet dragging/dismissal and TalkBack resize actions. Check portrait Queue/Server below video, keyboard and details/recovery scrolling, plus fullscreen/TV sidebar translucency/readability, pinned tabs/Close, rotation, TalkBack and focus restoration.
@@ -103,6 +157,22 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Remaining:** Physical phone checks for badge visibility over artwork/lists during pulling and refresh, short/empty/error lists, refresh after network recovery, selected search/sport/genre preservation and pulling after scrolling back to the top. Verify TalkBack's Refresh action, announcements, larger text and reduced motion; check native download/storage refresh and confirm Live channel refresh does not start playback. No physical device was controlled during implementation.
 - **Evidence:** `lib/kit/refresh.dart`, screen refresh handlers, `test/refresh_test.dart` and Discover/Live/home/title regressions.
 
+### 13. Automatic streaming and skipping: device acceptance
+
+- **Implemented:** Watch Now to loading with no list, stream ranking and racing, automatic switching, one-time IP notice and IntroDB skipping (`design/autostream.md`). Emulator evidence is in `CLAUDE.md`.
+- **Phone check 2026-11-05:** results and fixes are in `CLAUDE.md` ("Automatic streaming: phone check and fixes"). Cold first frame 23.9-36.9 s against the recorded 29 s (two runs). Offline, the error card, and Wi-Fi to LTE handoff pass.
+- **Remaining on a phone:** the switch toast on screen. A healthy stream never switching during a normal start or seek; tune `openLimit`/`seekLimit` if it does (a commercial 1080p torrent hit the 60 s open limit once; whether it was healthy is unknown). Up Next after a switch. Undo on the toast, real IntroDB timestamps, outro to Up Next with Autoplay on and off, and how long a torrent seek past a later intro takes. The Skip setting off makes no lookups. Whether `http_persistent=0` costs anything on FCTV and Miruro HLS. The restyled Miruro verification page. TalkBack announcements, 1.3× text, fullscreen.
+- **Remaining on TV:** Watch Now, notice focus, Up to undo, toast placement, no focus theft.
+- **Watch:** the foreign-language heuristic is flag-based, so note any wrong-language picks. Check that one bad session doesn't keep quality low for long (`Settings.savedSpeed` blends 50/50). Note the emulator crashes recorded in `CLAUDE.md` if anything similar appears on hardware.
+- **Evidence:** `lib/stream_pick.dart`, `lib/stream_start.dart`, `lib/skip.dart`, `test/stream_start_test.dart`, `test/skip_test.dart`, `test/watch_now_test.dart`, `test/player_toast_test.dart`.
+
+### 14. Settings dial: device acceptance
+
+- **Implemented:** four stops turned by a rim above the nav bar, linked 1:1 to a row of panels; flat tabs on TV, with TalkBack, in landscape, under 360 dp and above 1.6× text.
+- **Remaining on a phone:** drag and snap feel on the wheel and on the panels, one-handed reach, whether people find the swipe (a first-use hint was cut; add it if they don't), how faint the rim looks (critic 16), the keyboard on Add a source, the subtitle sample against real captions, TalkBack tabs and adjustable text size, Switch Access on the dial's labels.
+- **Remaining on TV:** the D-pad map, Up to the selected tab on all four stops, the stepper, Back, focus ring clearance, the panel fade.
+- **Evidence:** `lib/kit/dial.dart`, `lib/screens/settings.dart`, `test/settings_dial_test.dart`, `test/settings_failure_test.dart`, renders from `test/settings_export_test.dart`.
+
 ## Scope notes
 
-Movie playback queues and the live Queue/Server sidebar, favourites/watchlist, movie/series filtering, basic subtitle/audio selection, Up Next/autoplay, buffering feedback/source-switch guidance, download pause/resume/retry and picture-in-picture already exist and are intentionally absent as new-feature suggestions. The items above describe specific remaining gaps. Do not reintroduce removed accounts or Jellyfin based on obsolete handoff entries.
+Live multiview, movie playback queues and the live Queue/Server sidebar, favourites/watchlist, movie/series filtering, basic subtitle/audio selection, Up Next/autoplay, buffering feedback/source-switch guidance, download pause/resume/retry and picture-in-picture already exist and are intentionally absent as new-feature suggestions. The items above describe specific remaining gaps. Do not reintroduce removed accounts or Jellyfin based on obsolete handoff entries.

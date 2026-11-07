@@ -6,9 +6,12 @@ import '../theme.dart';
 /// moving on) it fades in over the background instead, so the stream list behind never shows. [popForNext] makes it
 /// leave without its exit animation for the same reason.
 class EpisodeRoute<T> extends MaterialPageRoute<T> {
-  EpisodeRoute({required super.builder, this.next = false});
+  EpisodeRoute({required super.builder, this.next = false, this.crossfade = false});
 
   final bool next;
+
+  /// With [next]: fade straight over the page below, whose identical loading panel then never appears to blink.
+  final bool crossfade;
 
   bool _leaving = false;
 
@@ -25,6 +28,7 @@ class EpisodeRoute<T> extends MaterialPageRoute<T> {
   Widget buildTransitions(
       BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
     if (!next) return super.buildTransitions(context, animation, secondaryAnimation, child);
+    if (crossfade) return FadeTransition(opacity: CurvedAnimation(parent: animation, curve: FlickTokens.curveIn), child: child);
     return AnimatedBuilder(
       animation: animation,
       // Opaque while entering; a plain fade back to the stream list on Back.
