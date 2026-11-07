@@ -6,6 +6,7 @@ import 'kit/focus.dart';
 import 'kit/rail.dart';
 import 'screens/discover.dart';
 import 'screens/home.dart' show homeRouteObserver;
+import 'screens/incoming.dart';
 import 'screens/anime.dart';
 import 'screens/downloads.dart';
 import 'screens/live.dart';
@@ -31,18 +32,22 @@ Future<void> main() async {
   runApp(const FlickApp());
 }
 
+final _navigatorKey = GlobalKey<NavigatorState>();
+
 class FlickApp extends StatelessWidget {
   const FlickApp({super.key});
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Flick',
+        navigatorKey: _navigatorKey,
         navigatorObservers: [homeRouteObserver],
         routes: {'/sources': (_) => const SourcesScreen()},
         debugShowCheckedModeBanner: false,
         theme: flickTheme(tv: device.tv),
         shortcuts: device.tv ? tvShortcuts : null,
-        builder: (_, child) => SplashHandoff(child: child!),
+        builder: (_, child) =>
+            SplashHandoff(child: IncomingListener(navigatorKey: _navigatorKey, child: child!)),
         home: const Shell(),
       );
 }
