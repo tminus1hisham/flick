@@ -9,10 +9,10 @@ bool lockShown({required bool locked, required bool pip}) => locked && !pip;
 /// The player's touch lock. Spec: design/player-tools.md.
 ///
 /// `play` shares one across the videos it moves through, so the lock survives an
-/// automatic next-episode handoff, and unlocks it when the viewer leaves playback.
-/// It notifies rather than relying on the screen's setState, which never reaches
-/// media_kit's fullscreen route. Never disposed: a route's exit animation outlives
-/// its owner, and with [unlock] called there is no timer or listener left to free.
+/// automatic next-episode handoff and ends with that call, when the viewer leaves
+/// playback. It notifies rather than relying on the screen's setState, which never
+/// reaches media_kit's fullscreen route. Never disposed: a route's exit animation
+/// outlives its owner, and nothing holds it afterwards but a chip timer of at most 3 s.
 class TouchLock extends ChangeNotifier {
   /// How long a touch shows the chip.
   static const chipTime = Duration(seconds: 3);

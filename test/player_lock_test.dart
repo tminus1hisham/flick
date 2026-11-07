@@ -8,6 +8,15 @@ import 'package:flick/theme.dart';
 import 'package:flick/touch_lock.dart';
 
 void main() {
+  late TouchLock lock;
+
+  /// Ends the chip's timer before the test binding checks for pending ones.
+  void lockTest(String name, Future<void> Function(WidgetTester) body) => testWidgets(name, (tester) async {
+    await body(tester);
+    lock.unlock();
+    await tester.pump();
+  });
+
   group('lockShown', () {
     test('only while locked and outside picture-in-picture', () {
       expect(lockShown(locked: true, pip: false), isTrue);
@@ -18,11 +27,9 @@ void main() {
   });
 
   group('TouchLock', () {
-    late TouchLock lock;
     setUp(() => lock = TouchLock());
-    tearDown(() => lock.unlock());
 
-    testWidgets('locking shows the chip for three seconds, then hides it', (tester) async {
+    lockTest('locking shows the chip for three seconds, then hides it', (tester) async {
       lock.lock();
       expect(lock.locked, isTrue);
       expect(lock.chipVisible, isTrue);
@@ -33,7 +40,7 @@ void main() {
       expect(lock.locked, isTrue, reason: 'the chip hides, the lock stays');
     });
 
-    testWidgets('a touch brings the chip back and restarts its time', (tester) async {
+    lockTest('a touch brings the chip back and restarts its time', (tester) async {
       lock.lock();
       await tester.pump(TouchLock.chipTime);
       lock.touch();
@@ -46,7 +53,7 @@ void main() {
       expect(lock.chipVisible, isFalse);
     });
 
-    testWidgets('unlocking ends the chip and its timer', (tester) async {
+    lockTest('unlocking ends the chip and its timer', (tester) async {
       lock.lock();
       lock.unlock();
       expect(lock.locked, isFalse);
@@ -57,7 +64,7 @@ void main() {
       expect(notified, 0);
     });
 
-    testWidgets('a touch while unlocked does nothing', (tester) async {
+    lockTest('a touch while unlocked does nothing', (tester) async {
       lock.touch();
       expect(lock.chipVisible, isFalse);
       await tester.pump(TouchLock.chipTime);
@@ -98,7 +105,6 @@ void main() {
 
   group('TouchLockLayer', () {
     const size = Size(640, 360);
-    late TouchLock lock;
     late int presses;
     final chip = find.text('Hold to unlock');
 
@@ -106,7 +112,6 @@ void main() {
       lock = TouchLock();
       presses = 0;
     });
-    tearDown(() => lock.unlock());
 
     /// A button with the layer over it, last in its Stack, as in the player.
     Widget page({bool pip = false}) => Scaffold(
@@ -138,7 +143,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    testWidgets('unlocked, it lets every touch through and Back works', (tester) async {
+    lockTest('unlocked, it lets every touch through and Back works', (tester) async {
       final navigator = await pump(tester);
       await tester.tap(find.text('Under'));
       expect(presses, 1);
@@ -148,7 +153,7 @@ void main() {
       expect(find.text('Below'), findsOneWidget);
     });
 
-    testWidgets("locked, touches can't reach the button and bring the chip back", (tester) async {
+    lockTest("locked, touches can't reach the button and bring the chip back", (tester) async {
       await pump(tester);
       lock.lock();
       await tester.pump();
@@ -160,11 +165,12 @@ void main() {
       expect(lock.chipVisible, isTrue);
     });
 
-    testWidgets('holding the chip for 800 ms unlocks and frees the page', (tester) async {
+    lockTest('holding the chip for 800 ms unlocks and frees the page', (tester) async {
       await pump(tester);
       lock.lock();
       await tester.pump();
       final gesture = await tester.startGesture(tester.getCenter(chip));
+      await tester.pump(); // The hold's clock starts on its first frame.
       await tester.pump(unlockHold - const Duration(milliseconds: 50));
       expect(lock.locked, isTrue);
       await tester.pump(const Duration(milliseconds: 100));
@@ -178,7 +184,7 @@ void main() {
       expect(presses, 1);
     });
 
-    testWidgets('an early release stays locked', (tester) async {
+    lockTest('an early release stays locked', (tester) async {
       await pump(tester);
       lock.lock();
       await tester.pump();
@@ -190,7 +196,7 @@ void main() {
       expect(presses, 0);
     });
 
-    testWidgets('a screen reader unlocks with one activation', (tester) async {
+    lockTest('a screen reader unlocks with one activation', (tester) async {
       final handle = tester.ensureSemantics();
       await pump(tester);
       lock.lock();
@@ -202,23 +208,24 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('a screen reader finds only the unlock action while locked', (tester) async {
+    lockTest('a screen reader finds only the unlock action while locked', (tester) async {
       final handle = tester.ensureSemantics();
       await pump(tester);
-      expect(find.bySemanticsLabel('Under'), findsOneWidget);
+      expect(find.semantics.byLabel('Under'), findsOne);
       lock.lock();
       await tester.pump();
-      expect(find.bySemanticsLabel('Under'), findsNothing);
-      expect(find.bySemanticsLabel('Unlock screen'), findsOneWidget);
+      expect(find.semantics.byLabel('Under'), findsNothing);
+      expect(find.semantics.byLabel('Unlock screen'), findsOne);
       handle.dispose();
     });
 
-    testWidgets('reduced motion has no fill growth and still unlocks', (tester) async {
+    lockTest('reduced motion has no fill growth and still unlocks', (tester) async {
       await pump(tester, still: true);
       lock.lock();
       await tester.pump();
       Finder fill() => find.byWidgetPredicate((w) => w is ColoredBox && w.color == FlickTokens.accent);
       final gesture = await tester.startGesture(tester.getCenter(chip));
+      await tester.pump(); // The hold's clock starts on its first frame.
       await tester.pump(const Duration(milliseconds: 100));
       expect(fill(), findsNothing);
       expect(find.text('Keep holding'), findsOneWidget);
@@ -227,7 +234,7 @@ void main() {
       await gesture.up();
     });
 
-    testWidgets('Back stays on the page and shows the chip', (tester) async {
+    lockTest('Back stays on the page and shows the chip', (tester) async {
       final navigator = await pump(tester);
       lock.lock();
       await tester.pump();
@@ -242,7 +249,7 @@ void main() {
       expect(find.text('Below'), findsOneWidget);
     });
 
-    testWidgets('unlock and exit in the same tick is not refused', (tester) async {
+    lockTest('unlock and exit in the same tick is not refused', (tester) async {
       final navigator = await pump(tester);
       lock.lock();
       await tester.pump();
@@ -269,7 +276,7 @@ void main() {
         return held;
       }
 
-      testWidgets('Back is refused in the route too, and says nothing is leaving', (tester) async {
+      lockTest('Back is refused in the route too, and says nothing is leaving', (tester) async {
         final navigator = await pump(tester);
         final held = await enter(tester, navigator);
         lock.lock();
@@ -282,7 +289,7 @@ void main() {
         expect(held, [true], reason: 'the player must not restore page presentation here');
       });
 
-      testWidgets("the app's own exit leaves the route, still locked, the page's layer taking over", (tester) async {
+      lockTest("the app's own exit leaves the route, still locked, the page's layer taking over", (tester) async {
         final navigator = await pump(tester);
         final held = await enter(tester, navigator);
         lock.lock();
@@ -298,7 +305,7 @@ void main() {
       });
     });
 
-    testWidgets('hidden in picture-in-picture, touches pass; the lock itself stays', (tester) async {
+    lockTest('hidden in picture-in-picture, touches pass; the lock itself stays', (tester) async {
       await pump(tester, pip: true);
       lock.lock();
       await tester.pump();
@@ -308,7 +315,7 @@ void main() {
       expect(lock.locked, isTrue);
     });
 
-    testWidgets('moving to a new screen keeps the lock on the new layer', (tester) async {
+    lockTest('moving to a new screen keeps the lock on the new layer', (tester) async {
       final navigator = await pump(tester);
       lock.lock();
       await tester.pump();
