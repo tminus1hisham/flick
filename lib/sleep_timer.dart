@@ -79,6 +79,10 @@ class SleepTimer {
   /// or a viewer already asleep gets the rest of the season.
   void handOff() => _handingOff = true;
 
+  /// Between [handOff] and the next player. The outgoing player stays alive for a moment and must not act on the
+  /// timer: firing there would turn it off and leave the next video playing.
+  bool get handingOff => _handingOff;
+
   /// A player opened. A deadline that ran out while nothing was playing no longer means anything.
   void opened({required bool live}) {
     final handedOff = _handingOff;

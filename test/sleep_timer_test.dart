@@ -1,5 +1,12 @@
+import 'package:flick/kit/focus.dart';
+import 'package:flick/screens/player_tools.dart';
+import 'package:flick/screens/sleep_row.dart';
 import 'package:flick/sleep_timer.dart';
+import 'package:flick/state.dart';
+import 'package:flick/theme.dart';
 import 'package:flick/upnext.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -175,7 +182,9 @@ void main() {
     test('a handoff only counts for the player it hands to', () {
       runTo(Duration.zero);
       timer.handOff();
+      expect(timer.handingOff, isTrue);
       timer.opened(live: false);
+      expect(timer.handingOff, isFalse);
       timer.opened(live: false);
       expect(timer.expired, isFalse);
       expect(timer.choice, SleepChoice.off);
@@ -291,6 +300,108 @@ void main() {
       timer.videoEnded();
       timer.choose(SleepChoice.endOfVideo);
       expect(timer.videoEnded(), isTrue);
+    });
+  });
+
+  group('the row', () {
+    tearDown(() => device.tv = false);
+
+    Future<void> pumpRow(WidgetTester tester, {bool live = false, Size size = const Size(360, 640), double scale = 1}) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: flickTheme(tv: device.tv),
+        shortcuts: {...WidgetsApp.defaultShortcuts, ...tvShortcuts},
+        home: MediaQuery(
+          data: MediaQueryData(size: size, textScaler: TextScaler.linear(scale)),
+          child: Scaffold(body: PlayerToolsPanel(rows: [
+            SleepRow(timer: timer, live: live, onChanged: timer.choose),
+          ])),
+        ),
+      ));
+    }
+
+    testWidgets('opens on Off, and a choice starts the time left, which keeps counting', (tester) async {
+      await pumpRow(tester);
+      expect(find.text('Off'), findsNWidgets(2), reason: 'the value and the choice');
+      await tester.tap(find.text('15 min'));
+      await tester.pump();
+      expect(timer.choice, SleepChoice.min15);
+      expect(find.text('15:00'), findsOneWidget);
+      pass(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('14:59'), findsOneWidget);
+    });
+
+    testWidgets('shows the timer turning off by itself, as the player does at expiry', (tester) async {
+      timer.choose(SleepChoice.min15);
+      await pumpRow(tester);
+      timer.choose(SleepChoice.off);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('15:00'), findsNothing);
+      expect(find.text('Off'), findsNWidgets(2));
+    });
+
+    testWidgets('end of this video reads as such, and live does not offer it', (tester) async {
+      timer.choose(SleepChoice.endOfVideo);
+      await pumpRow(tester);
+      expect(find.text('End of video'), findsOneWidget);
+      expect(find.text('End of this video'), findsOneWidget);
+      await pumpRow(tester, live: true);
+      expect(find.text('End of this video'), findsNothing);
+    });
+
+    testWidgets('the selected choice is announced, and targets stay 48 dp', (tester) async {
+      final handle = tester.ensureSemantics();
+      timer.choose(SleepChoice.min30);
+      await pumpRow(tester);
+      expect(tester.getSemantics(find.text('30 min')),
+          isSemantics(label: '30 min', isButton: true, isSelected: true, isEnabled: true, hasTapAction: true));
+      expect(tester.getSemantics(find.text('60 min')),
+          isSemantics(label: '60 min', isButton: true, isSelected: false, isEnabled: true, hasTapAction: true));
+      for (final choice in SleepChoice.values) {
+        final target = find.ancestor(of: find.text(choice.label).last, matching: find.byType(FocusFrame)).first;
+        expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
+      }
+      handle.dispose();
+    });
+
+    for (final (name, tv, size) in [
+      ('a phone', false, const Size(360, 640)),
+      ('a landscape phone', false, const Size(640, 360)),
+      ('a TV', true, const Size(960, 540)),
+    ]) {
+      testWidgets('nothing clips on $name at 1.3x, with the longest values', (tester) async {
+        device.tv = tv;
+        timer.choose(SleepChoice.min90);
+        await pumpRow(tester, size: size, scale: 1.3);
+        expect(find.text('1:30:00'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        timer.choose(SleepChoice.endOfVideo);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('End of video'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the remote moves along the choices and Select picks one, keeping focus', (tester) async {
+      device.tv = true;
+      await pumpRow(tester, size: const Size(960, 540));
+      // The frame's node: the InkWell inside it has a Focus of its own that can't take focus.
+      FocusNode node(String text) => tester
+          .widget<FocusableActionDetector>(find.ancestor(of: find.text(text), matching: find.byType(FocusableActionDetector)).first)
+          .focusNode!;
+      node('15 min').requestFocus();
+      await tester.pump();
+      expect(node('15 min').hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(node('30 min').hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(timer.choice, SleepChoice.min30);
+      expect(node('30 min').hasPrimaryFocus, isTrue, reason: 'the slash appearing must not rebuild the button away');
     });
   });
 }

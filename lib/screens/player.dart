@@ -37,6 +37,8 @@ import '../offline_subtitles.dart';
 import '../theme.dart';
 import '../torrent.dart';
 import '../upnext.dart';
+import '../sleep_timer.dart';
+import 'sleep_row.dart';
 import '../widgets.dart';
 import 'buffering.dart';
 import '../kit/live_loading.dart';
@@ -681,6 +683,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _opening = true;
       _since = DateTime.now();
     }
+    _openSleep();
     _live++;
     _pagePresentation();
     _pip.addListener(_pipChanged);
@@ -806,6 +809,8 @@ class _PlayerScreenState extends State<PlayerScreen>
           _completed = done;
           _endedEarly = done && _stoppedEarly;
           if (_endedEarly) _fatalError();
+          if (done && !_endedEarly && sleepTimer.videoEnded())
+            _showToast(_sleepToast);
           _upNext();
           if (widget.playback?.type == 'movie' &&
               _queueProgress.completed(
@@ -816,7 +821,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                     _opening ||
                     _error != null ||
                     _lastPlaybackError != null,
-                hasNext: movieQueue.items.isNotEmpty,
+                hasNext:
+                    movieQueue.items.isNotEmpty &&
+                    sleepTimer.allowsAutoplay(true),
                 panelOpen: _queueShowing || _panel,
               )) {
             if (mounted && !_queueShowing) _showQueue(context, automatic: true);
@@ -950,6 +957,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         await _video.currentState?.exitFullscreen();
       }
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        sleepTimer.handOff();
         popForNext(context, MovieNext(choice));
       }
     } catch (e) {
@@ -1032,7 +1040,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     duration: _player.state.duration,
     dismissed: _dismissed,
     forced: _forced,
-    autoplay: settings.autoplayNext,
+    autoplay: _autoplay,
     counted: _counted,
     resolving: _resolving,
     outro: outroStart(_segments, _player.state.duration),
@@ -1068,7 +1076,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       // The card's controls are gone: hand focus back to the player.
       if (!device.tv) _entryFocus.requestFocus();
     }
-    if (view.visible && settings.autoplayNext && !_committed) {
+    if (view.visible && _autoplay && !_committed) {
       _countdown ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     } else {
       _countdown?.cancel();
@@ -1079,7 +1087,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         onCompletion(
               stoppedEarly: _endedEarly,
               visible: view.visible,
-              autoplay: settings.autoplayNext,
+              autoplay: _autoplay,
               dismissed: _dismissed,
               panel: _panel,
             ) ==
@@ -1096,7 +1104,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (next == null || !mounted) return;
     final eligible = countdownEligible(
       visible: _upNextView(next, _player.state.position).visible,
-      autoplay: settings.autoplayNext,
+      autoplay: _autoplay,
       committed: _committed,
       playing: _player.state.playing,
       buffering: _player.state.buffering,
@@ -1147,6 +1155,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     if (!mounted || token != _token) return;
     if (ok && ModalRoute.of(context)?.isCurrent == true) {
+      if (result is! PickStream) sleepTimer.handOff();
       popForNext(context, result);
       return;
     }
@@ -2214,6 +2223,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _countdown?.cancel();
     _seekTimer?.cancel();
     _seek.dispose();
+    _sleepTicker?.cancel();
     _liveRange.dispose();
     _token++;
     _nextBar.dispose();
@@ -2285,10 +2295,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _setVolume(double volume) async {
     if (volume == 0 && _player.state.volume > 0) {
-      _unmutedVolume = _player.state.volume;
+      _unmutedVolume = _sleepFade.base ?? _player.state.volume;
     }
     try {
-      await _player.setVolume(volume);
+      await _player.setVolume(_sleepFade.adjust(volume, sleepTimer.level));
     } catch (e) {
       debugPrint('volume: $e');
     }
@@ -2349,7 +2359,65 @@ class _PlayerScreenState extends State<PlayerScreen>
   // One stub per item in morefeature.md: each branch replaces only its own.
   Widget? _fitRow() => null;
 
-  Widget? _sleepRow() => null;
+  Widget? _sleepRow() => SleepRow(
+    timer: sleepTimer,
+    live: widget.live,
+    onChanged: (choice) {
+      sleepTimer.choose(choice);
+      _syncSleep();
+      _upNext();
+    },
+  );
+
+  static const _sleepToast = 'Paused by sleep timer';
+  final _sleepFade = SleepFade();
+  Timer? _sleepTicker;
+
+  bool get _autoplay => sleepTimer.allowsAutoplay(settings.autoplayNext);
+
+  void _openSleep() {
+    sleepTimer.opened(live: widget.live);
+    _syncSleep();
+  }
+
+  /// Runs the fade and the expiry while a countdown is on. The fade writes the
+  /// volume directly: through _setVolume each step would become the new base.
+  void _syncSleep() {
+    // Leaving for the next video: the next player takes over.
+    if (_committed || _movieAdvancing || sleepTimer.handingOff) return;
+    if (sleepTimer.left == null) {
+      _sleepTicker?.cancel();
+      _sleepTicker = null;
+    } else {
+      _sleepTicker ??= Timer.periodic(
+        const Duration(milliseconds: 250),
+        (_) => _syncSleep(),
+      );
+    }
+    final volume = _sleepFade.step(sleepTimer.level, _player.state.volume);
+    if (volume != null) {
+      _player
+          .setVolume(volume)
+          .catchError((Object e) => debugPrint('sleep fade: $e'));
+    }
+    // A video still opening would start playing after the pause.
+    if (sleepTimer.expired && _started && !_opening) _sleepExpired();
+  }
+
+  Future<void> _sleepExpired() async {
+    sleepTimer.choose(SleepChoice.off);
+    _sleepTicker?.cancel();
+    _sleepTicker = null;
+    try {
+      await _player.pause();
+      // Only once paused, or the volume comes back over a playing video.
+      final volume = _sleepFade.end();
+      if (volume != null) await _player.setVolume(volume);
+    } catch (e) {
+      debugPrint('sleep timer: $e');
+    }
+    if (mounted) _showToast(_sleepToast);
+  }
 
   Widget? _syncRow() => null;
 
