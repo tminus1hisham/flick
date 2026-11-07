@@ -1,5 +1,8 @@
+import 'package:flick/kit/focus.dart';
+import 'package:flick/screens/picture_fit.dart';
 import 'package:flick/state.dart';
-import 'package:flutter/painting.dart';
+import 'package:flick/theme.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -60,6 +63,95 @@ void main() {
       await expectLater(settings.saveVideoFit(BoxFit.fill), throwsStateError);
       await settings.restoreSaved();
       expect(settings.videoFit, BoxFit.cover);
+    });
+  });
+
+  group('choosing a picture fit', () {
+    late ValueNotifier<BoxFit> picture;
+    late List<bool> saves;
+
+    Future<void> pumpRow(WidgetTester tester) async {
+      await _load();
+      picture = ValueNotifier(settings.videoFit);
+      addTearDown(picture.dispose);
+      saves = [];
+      await tester.pumpWidget(MaterialApp(
+        theme: flickTheme(tv: device.tv),
+        shortcuts: device.tv ? tvShortcuts : null,
+        home: Scaffold(body: PictureFitRow(picture: picture, onChanged: (fit) async => saves.add(await choosePictureFit(picture, fit)))),
+      ));
+    }
+
+    testWidgets('a choice changes the picture, marks the row and saves', (tester) async {
+      final handle = tester.ensureSemantics();
+      final store = _Store(tester);
+      await pumpRow(tester);
+      expect(tester.getSemantics(find.text('Fit')), isSemantics(label: 'Fit', isButton: true, isSelected: true, isEnabled: true, hasTapAction: true));
+      await tester.tap(find.text('Stretch'));
+      await tester.pumpAndSettle();
+      expect(picture.value, BoxFit.fill);
+      expect(tester.getSemantics(find.text('Stretch')), isSemantics(label: 'Stretch', isButton: true, isSelected: true, isEnabled: true, hasTapAction: true));
+      expect(saves, [true]);
+      expect(store.values['flutter.videoFit'], 'fill');
+      handle.dispose();
+    });
+
+    testWidgets('a failed save keeps the picture, reports it and leaves the saved choice alone', (tester) async {
+      final store = _Store(tester, 'cover')..fail = true;
+      await pumpRow(tester);
+      expect(picture.value, BoxFit.cover);
+      await tester.tap(find.text('Stretch'));
+      await tester.pumpAndSettle();
+      expect(picture.value, BoxFit.fill);
+      expect(saves, [false]);
+      expect(settings.videoFit, BoxFit.cover);
+      expect(store.values['flutter.videoFit'], 'cover');
+    });
+
+    testWidgets('the current choice saves nothing', (tester) async {
+      _Store(tester, 'cover');
+      await pumpRow(tester);
+      await tester.tap(find.text('Fill'));
+      await tester.pumpAndSettle();
+      expect(saves, isEmpty);
+    });
+
+    // Focus.of finds a node inside the frame, so the choice is read from where the primary focus sits.
+    bool focused(WidgetTester tester, String choice) =>
+        FocusManager.instance.primaryFocus!.rect.contains(tester.getCenter(find.text(choice)));
+
+    testWidgets('on TV the remote starts on the current choice', (tester) async {
+      device.tv = true;
+      addTearDown(() => device.tv = false);
+      _Store(tester, 'cover');
+      await pumpRow(tester);
+      await tester.pump();
+      expect(focused(tester, 'Fill'), isTrue);
+    });
+
+    testWidgets('the D-pad moves along the choices and Select chooses, keeping focus', (tester) async {
+      device.tv = true;
+      addTearDown(() => device.tv = false);
+      _Store(tester);
+      await pumpRow(tester);
+      await tester.pump();
+      expect(focused(tester, 'Fit'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(focused(tester, 'Fill'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(picture.value, BoxFit.cover);
+      expect(saves, [true]);
+      expect(focused(tester, 'Fill'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(focused(tester, 'Stretch'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(focused(tester, 'Fit'), isTrue);
     });
   });
 }
