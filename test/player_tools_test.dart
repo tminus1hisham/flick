@@ -117,8 +117,11 @@ void main() {
     });
 
     // Focus.of finds a node inside the frame, so the choice is read from where the primary focus sits.
-    bool focused(WidgetTester tester, String choice) =>
-        FocusManager.instance.primaryFocus!.rect.contains(tester.getCenter(find.text(choice)));
+    // With nothing focused the primary focus is the route's scope, whose rect holds every choice.
+    bool focused(WidgetTester tester, String choice) {
+      final node = FocusManager.instance.primaryFocus!;
+      return node is! FocusScopeNode && node.rect.contains(tester.getCenter(find.text(choice)));
+    }
 
     testWidgets('on TV the remote starts on the current choice', (tester) async {
       device.tv = true;
