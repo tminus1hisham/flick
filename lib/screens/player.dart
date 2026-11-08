@@ -26,6 +26,7 @@ import '../kit/sheet.dart';
 import 'picture_fit.dart';
 import 'player_feedback.dart';
 import 'player_toast.dart';
+import 'lock_layer.dart';
 import 'player_tools.dart';
 import 'torrent_notice.dart';
 import 'live_queue.dart';
@@ -42,6 +43,7 @@ import '../swipe_controls.dart';
 import '../offline_subtitles.dart';
 import '../theme.dart';
 import '../torrent.dart';
+import '../touch_lock.dart';
 import '../upnext.dart';
 import '../sleep_timer.dart';
 import 'sleep_row.dart';
@@ -470,6 +472,7 @@ class PlayerScreen extends StatefulWidget {
     this.hash,
     this.torrent,
     this.next,
+    this.touchLock,
     this.live = false,
     this.resolveLive,
     this.liveEvent,
@@ -503,6 +506,9 @@ class PlayerScreen extends StatefulWidget {
 
   /// The next episode, for Up Next; the route pops with its `resolve()` answer. Null for movies.
   final Future<NextUp?>? next;
+
+  /// Shared by the videos `play` moves through; otherwise this screen's own.
+  final TouchLock? touchLock;
 
   /// An addon stream URL, the local torrent stream server or a downloaded file. Empty with a [starter].
   final String source;
@@ -962,7 +968,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     try {
       await _player.pause();
       if (_video.currentState?.isFullscreen() == true) {
-        await _video.currentState?.exitFullscreen();
+        await _lock.leave(() => _video.currentState?.exitFullscreen());
       }
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         sleepTimer.handOff();
@@ -1079,7 +1085,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       // media_kit's fullscreen is a route above this one: leave it so the
       // card (and its stop controls) can be seen while it counts.
       if (_video.currentState?.isFullscreen() == true) {
-        _video.currentState?.exitFullscreen();
+        _lock.leave(() => _video.currentState?.exitFullscreen());
       }
     } else if (!view.visible && _shown?.visible == true) {
       // The card's controls are gone: hand focus back to the player.
@@ -1160,7 +1166,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     // media_kit's fullscreen is a route of its own above this one.
     if (ok && mounted && _video.currentState?.isFullscreen() == true) {
-      await _video.currentState?.exitFullscreen();
+      await _lock.leave(() => _video.currentState?.exitFullscreen());
     }
     if (!mounted || token != _token) return;
     if (ok && ModalRoute.of(context)?.isCurrent == true) {
@@ -1233,6 +1239,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         _error = 'playback';
         _panel = false;
       });
+      _lock.unlock();
       _syncSkip();
       _endEpisode();
       if (_portraitLive && _video.currentState?.isFullscreen() == true) {
@@ -2522,7 +2529,26 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
-  Widget? _lockRow() => null;
+  late final _lock = widget.touchLock ?? TouchLock();
+
+  Widget? _lockRow() => device.tv
+      ? null
+      : Builder(
+          builder: (sheet) => ToolRow(
+            icon: Icons.lock_outline,
+            label: 'Lock screen',
+            onTap: () {
+              Navigator.pop(sheet);
+              HapticFeedback.mediumImpact();
+              _lock.lock();
+            },
+          ),
+        );
+
+  /// A refused Back still calls this: media_kit's PopScope ignores didPop.
+  Future<void> _exitedFullscreen() async {
+    if (!_lock.holdsBack) await _pagePresentation();
+  }
 
   void _cancelSeek() {
     _seekTimer?.cancel();
@@ -2707,6 +2733,14 @@ class _PlayerScreenState extends State<PlayerScreen>
       Positioned.fill(child: _skipLayer()),
       Positioned.fill(child: _toastLayer()),
       Positioned.fill(child: _controlFeedback()),
+      // Last, above every other layer. The page has its own, and this route covers it.
+      Positioned.fill(
+        child: Builder(
+          builder: (context) => isFullscreen(context)
+              ? TouchLockLayer(lock: _lock)
+              : const SizedBox.shrink(),
+        ),
+      ),
     ],
   );
 
@@ -2935,7 +2969,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 controls: _controls,
                 // media_kit's default shows the bars and unlocks rotation.
                 onEnterFullscreen: setPlayerPresentation,
-                onExitFullscreen: _pagePresentation,
+                onExitFullscreen: _exitedFullscreen,
               ),
             ),
           ),
@@ -3094,6 +3128,10 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ),
                 ),
               ),
+            Positioned.fill(
+              key: const ValueKey('touch-lock'),
+              child: TouchLockLayer(lock: _lock, pip: _pip.active),
+            ),
           ],
         ),
       ),

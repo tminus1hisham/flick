@@ -40,6 +40,9 @@ The Lock screen row closes the sheet and locks.
 - TalkBack: a single activation unlocks. The screen reader's activation is already deliberate, and a hold has no accessible equivalent.
 - Back while locked shows the chip and stays. Home is not blockable and is not treated as a failure.
 - Unlocks by itself when an error or recovery screen appears, so recovery stays reachable. Hidden in PiP. Survives an automatic next-episode handoff; cleared when the viewer leaves playback.
+- The chip also shows for 3 s on locking, or locking looks as if nothing happened.
+- **Back guard:** a `PopEntry`, not a `PopScope`. media_kit's `exitFullscreen` goes through `maybePop`, and the player leaves fullscreen in the same tick it unlocks or commits to the next video, before any rebuild. `TouchLock.leave` opens the guard for those exits. media_kit's own `PopScope` calls `onExitFullscreen` on a refused pop too, so the player skips the page presentation while `holdsBack` is true; otherwise Back on a locked Live stream would rotate it.
+- **Handoff:** `play` shares one `TouchLock` across its loop, so nothing global can go stale. A movie queue started from Downloads or a magnet opens a new `play`, so that handoff unlocks. There is no layer in the moment between one player popping and the next pushing.
 
 ### 4. Audio sync (phone, TV)
 Earlier / Later in 100 ms steps, bounded to ±5 s, plus Reset, through mpv `audio-delay`. The label reads "In sync" or "+0.20 s · later". Same behaviour as subtitle timing: kept on Retry, reset for a new video. A failed write keeps the old value and shows Retry inline, as `SubtitleAdjustments` does. Writes are serialized; a stale queued value is dropped.
