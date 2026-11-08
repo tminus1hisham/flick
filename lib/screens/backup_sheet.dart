@@ -27,11 +27,10 @@ class BackupSheet extends StatelessWidget {
             ('Continue Watching', s.history), ('Queue', s.queue)])
           if (count > 0) _Fact(label, count: count),
         if (s.sources.isNotEmpty) _Fact('Sources you added', count: s.sources.length, detail: s.sources.join(', ')),
-        const _Fact('Settings'),
       ],
       note: s.sourcesLeftOut
-          ? "Replaces what's here. Downloads and your added sources stay as they are."
-          : "Replaces what's here. Downloads stay as they are.",
+          ? "Replaces what's here, including your settings. Downloads and your added sources stay as they are."
+          : "Replaces what's here, including your settings. Downloads stay as they are.",
       actions: [('Cancel', () => Navigator.pop(context), false), ('Restore', onRestore, true)],
       focusLast: true,
     );
@@ -69,29 +68,31 @@ class _Sheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final tv = context.tv;
     final secondary = (tv ? FlickTv.body : FlickText.body).copyWith(color: FlickTokens.textSecondary);
-    return InitialFocus(child: SingleChildScrollView(child: Padding(
-      padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 0, FlickTokens.pageGutter, FlickTokens.pageGutter),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          // The house slash leads the heading, as on every Flick decision surface.
-          const ExcludeSemantics(child: SlashMarker()),
-          const SizedBox(width: FlickTokens.railGap),
-          Expanded(child: Semantics(header: true,
-            child: Text(heading, style: tv ? FlickTv.railHeading : FlickText.railHeading))),
-        ]),
-        if (lead != null) ...[
-          const SizedBox(height: FlickTokens.grid * 2),
-          Text(lead!, style: secondary),
-        ],
-        const SizedBox(height: FlickTokens.railGap),
-        const Divider(height: 1, thickness: 1, color: FlickTokens.outline),
-        ...body,
-        if (note != null) ...[
+    const gutter = FlickTokens.pageGutter;
+    return InitialFocus(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // The facts scroll; the actions stay pinned, so the way out and the way on are always on screen.
+      Flexible(child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(gutter, tv ? gutter : 0, gutter, 0),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // The house slash leads the heading, inline so it stays on the first line when the heading wraps.
+          Semantics(header: true, label: heading, excludeSemantics: true, child: Text.rich(TextSpan(children: [
+            const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(
+              padding: EdgeInsets.only(right: FlickTokens.railGap), child: SlashMarker())),
+            TextSpan(text: heading),
+          ]), style: tv ? FlickTv.railHeading : FlickText.railHeading)),
+          // The consequence comes before the counts: on TV the counts can run past the fold, where a remote can't scroll.
+          for (final line in [?lead, ?note]) ...[
+            const SizedBox(height: FlickTokens.grid * 2),
+            Text(line, style: secondary),
+          ],
           const SizedBox(height: FlickTokens.railGap),
-          Text(note!, style: secondary),
-        ],
-        const SizedBox(height: FlickTokens.sectionGap),
-        Row(children: [
+          const Divider(height: 1, thickness: 1, color: FlickTokens.outline),
+          ...body,
+        ]),
+      )),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(gutter, FlickTokens.railGap * 2, gutter, gutter),
+        child: Row(children: [
           for (final (i, (label, onPressed, primary)) in actions.indexed) ...[
             if (i > 0) const SizedBox(width: FlickTokens.railGap),
             Expanded(child: tv
@@ -101,8 +102,8 @@ class _Sheet extends StatelessWidget {
                   : OutlinedButton(onPressed: onPressed, style: _phoneButton, child: Text(label))),
           ],
         ]),
-      ]),
-    )));
+      ),
+    ]));
   }
 }
 
@@ -124,7 +125,7 @@ class _Fact extends StatelessWidget {
       excludeSemantics: true,
       label: [label, ?count?.toString(), ?detail].join(', '),
       child: Container(
-        constraints: BoxConstraints(minHeight: tv ? 56 : FlickTokens.minTouchTarget),
+        constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
         padding: const EdgeInsets.symmetric(vertical: FlickTokens.grid * 2),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: FlickTokens.outline))),
         child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

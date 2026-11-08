@@ -101,7 +101,7 @@ A typed table, never "every key": a restored file is untrusted, and `Settings`' 
 No permissions: the picker grants access to the one document. No `<queries>` entry: `startActivityForResult` isn't affected by package visibility, and `ActivityNotFoundException` is the check.
 
 ### Sheet (visual by Codex)
-Through `showFlickSheet`. Heading `Restore this backup?`; `Made 6 Nov 2026`. One line per non-zero list with its count in tabular figures: My List, Favourites, Likes, Continue Watching, Queue, Sources you added (with names, truncated to two lines). Then `Settings`. Then `Replaces what's here. Downloads stay as they are.`, or `Replaces what's here. Downloads and your added sources stay as they are.` for a file that left sources out. Actions: Cancel, Restore. Must fit 360×640 at 1.3× text without clipping, by scrolling if it has to.
+Through `showFlickSheet`. Heading `Restore this backup?`; `Made 6 Nov 2026`. One line per non-zero list with its count in tabular figures: My List, Favourites, Likes, Continue Watching, Queue, Sources you added (with names, truncated to two lines). Under the date and above the counts, so it's read first and never falls below a TV's fold: `Replaces what's here, including your settings. Downloads stay as they are.`, or `… Downloads and your added sources stay as they are.` for a file that left sources out. The counts scroll; Cancel and Restore stay pinned below them. Actions: Cancel, Restore. Must fit 360×640 at 1.3× text without clipping, by scrolling if it has to.
 
 The source-links sheet (`BackupSourcesSheet`) shares its language: heading, one line of reason, the names of the added sources, `Leave out` and `Include`. The two actions carry equal weight: neither is the wrong answer.
 

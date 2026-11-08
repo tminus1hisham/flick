@@ -91,7 +91,7 @@ void main() {
     await _pump(tester, {'addons': jsonEncode([_source()])});
     await tester.tap(_button('Back up'));
     await tester.pumpAndSettle();
-    expect(find.text('Include your added sources?'), findsOneWidget);
+    expect(find.textContaining('Include your added sources?', findRichText: true), findsOneWidget);
     expect(find.bySemanticsLabel('Source you added, 1, My Torrentio'), findsOneWidget);
     expect(picker.calls, isEmpty);
     await _press(tester, find.text('Leave out'));
@@ -107,7 +107,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    expect(find.text('Include your added sources?'), findsNothing);
+    expect(find.textContaining('Include your added sources?', findRichText: true), findsNothing);
     expect(picker.calls, isEmpty);
     await tester.tap(_button('Back up'));
     await tester.pumpAndSettle();
@@ -122,7 +122,7 @@ void main() {
     });
     await _pump(tester, {'myList': jsonEncode([{'id': 'tt2', 'type': 'movie', 'name': 'Here before'}])});
     await _press(tester, _button('Restore'));
-    expect(find.text('Restore this backup?'), findsOneWidget);
+    expect(find.textContaining('Restore this backup?', findRichText: true), findsOneWidget);
     expect(find.text('Made 6 Nov 2026'), findsOneWidget);
     expect(find.bySemanticsLabel('My List, 1'), findsOneWidget);
     expect(saved.myList.single.name, 'Here before');
@@ -179,8 +179,12 @@ void main() {
       summary: BackupSummary(created: DateTime(2026, 11, 6), myList: 120, favourites: 14, likes: 33, history: 100, queue: 6,
         sources: const ['A source with a long name', 'Another long-named source', 'Third'])))));
     expect(tester.takeException(), isNull);
-    await tester.dragUntilVisible(find.widgetWithText(FilledButton, 'Restore'), find.byType(SingleChildScrollView), const Offset(0, -200));
-    expect(tester.getSize(find.widgetWithText(FilledButton, 'Restore')).height, greaterThanOrEqualTo(48));
+    // Pinned: both actions are on screen without scrolling, however long the facts run.
+    for (final action in [find.widgetWithText(FilledButton, 'Restore'), find.widgetWithText(OutlinedButton, 'Cancel')]) {
+      final box = tester.getRect(action);
+      expect(box.bottom, lessThanOrEqualTo(640), reason: '$action');
+      expect(box.height, greaterThanOrEqualTo(48));
+    }
   });
 
   testWidgets('on TV the restore sheet starts on Restore and the sources question on Leave out', (tester) async {
