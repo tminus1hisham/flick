@@ -41,6 +41,12 @@ class Settings {
     if (!await _prefs.setBool('autoplayPreviews', on)) throw StateError('Could not save preview preference');
   }
 
+  /// Vertical swipes on the player set brightness (left) and volume (right). Phone only.
+  bool get swipeControls => _prefs.getBool('swipeControls') ?? true;
+  Future<void> saveSwipeControls(bool on) async {
+    if (!await _prefs.setBool('swipeControls', on)) throw StateError('Could not save swipe preference');
+  }
+
   /// The Skip button and Up Next's outro timing, from IntroDB; off, no lookup is made.
   bool get skipSegments => _prefs.getBool('skipSegments') ?? true;
   Future<void> saveSkipSegments(bool on) async {

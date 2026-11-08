@@ -204,6 +204,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     _toggle('Skip intro button', () => settings.skipSegments, settings.saveSkipSegments),
     // One slot either way, so the rows below keep their state when this one goes.
     _autoSkipRow(),
+    if (!context.tv) _toggle('Swipe for brightness and volume', () => settings.swipeControls, settings.saveSwipeControls),
     _link('Viewing history', icon: Icons.history,
       onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
     Padding(

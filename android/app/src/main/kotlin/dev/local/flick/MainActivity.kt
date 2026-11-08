@@ -4,12 +4,24 @@ import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import android.provider.Settings
 import android.util.Rational
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
+/** What the window is asked for. Negative means the system's own value; 0 can turn some panels fully off. */
+internal fun windowBrightness(level: Double): Float =
+    if (level < 0) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    else level.coerceIn(0.01, 1.0).toFloat()
+
+/** The system setting as a level. Its scale varies by device; some go past 255. */
+internal fun systemBrightnessLevel(raw: Int, max: Int): Double =
+    (raw.toDouble() / max.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+
 class MainActivity : FlutterActivity() {
+    private var brightness: MethodChannel? = null
     private var miruroBrowser: MiruroBrowser? = null
     private var moviepireBrowser: MoviepireBrowser? = null
     private var fctv: Fctv? = null
@@ -40,8 +52,37 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun currentBrightness(): Double? {
+        val set = window.attributes.screenBrightness
+        if (set >= 0) return set.toDouble()
+        val raw = try {
+            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+        } catch (_: Settings.SettingNotFoundException) {
+            return null
+        }
+        val id = resources.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android")
+        return systemBrightnessLevel(raw, if (id != 0) resources.getInteger(id) else 255)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        brightness = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flick/brightness").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "get" -> result.success(currentBrightness())
+                    "set" -> {
+                        val level = call.arguments as? Double
+                        if (level == null) {
+                            result.error("badLevel", "Expected a number", null)
+                        } else {
+                            window.attributes = window.attributes.apply { screenBrightness = windowBrightness(level) }
+                            result.success(null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         intro = IntroSound(this, flutterEngine.dartExecutor.binaryMessenger)
         trailers = TrailerViewFactory(flutterEngine.dartExecutor.binaryMessenger).also {
             flutterEngine.platformViewsController.registry.registerViewFactory("flick/trailer", it)
@@ -94,6 +135,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        brightness?.setMethodCallHandler(null)
+        brightness = null
         intro?.dispose()
         intro = null
         trailers?.dispose()
