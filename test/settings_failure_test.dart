@@ -203,7 +203,7 @@ void main() {
     expect(find.byType(SlashMarker), findsOneWidget);
     expect(find.descendant(of: _marked(), matching: find.text('Japanese')), findsOneWidget);
     expect(tester.getSemantics(find.ancestor(of: japanese, matching: find.byType(MergeSemantics)).first),
-      containsSemantics(label: 'Japanese', isSelected: true, isInMutuallyExclusiveGroup: true, isButton: true, hasTapAction: true));
+      isSemantics(label: 'Japanese', isSelected: true, isInMutuallyExclusiveGroup: true, isButton: true, hasTapAction: true));
     semantics.dispose();
   });
 
