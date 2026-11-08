@@ -14,12 +14,16 @@ import '../kit/route.dart';
 import '../kit/focus.dart';
 import '../history.dart';
 import '../addons.dart' show Subtitle;
+import '../chapters.dart';
+import '../audio_sync.dart';
+import 'audio_sync_row.dart';
 import '../playback.dart';
 import '../pip.dart';
 import '../live.dart';
 import '../queue.dart';
 import '../kit/sidebar.dart';
 import '../kit/sheet.dart';
+import 'picture_fit.dart';
 import 'player_feedback.dart';
 import 'player_toast.dart';
 import 'player_tools.dart';
@@ -39,6 +43,8 @@ import '../offline_subtitles.dart';
 import '../theme.dart';
 import '../torrent.dart';
 import '../upnext.dart';
+import '../sleep_timer.dart';
+import 'sleep_row.dart';
 import '../widgets.dart';
 import 'buffering.dart';
 import '../kit/live_loading.dart';
@@ -683,6 +689,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _opening = true;
       _since = DateTime.now();
     }
+    _openSleep();
     _live++;
     _pagePresentation();
     screenBrightness.open();
@@ -809,6 +816,9 @@ class _PlayerScreenState extends State<PlayerScreen>
           _completed = done;
           _endedEarly = done && _stoppedEarly;
           if (_endedEarly) _fatalError();
+          if (done && !_endedEarly && sleepTimer.videoEnded()) {
+            _showToast(_sleepToast);
+          }
           _upNext();
           if (widget.playback?.type == 'movie' &&
               _queueProgress.completed(
@@ -819,7 +829,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                     _opening ||
                     _error != null ||
                     _lastPlaybackError != null,
-                hasNext: movieQueue.items.isNotEmpty,
+                hasNext:
+                    movieQueue.items.isNotEmpty &&
+                    sleepTimer.allowsAutoplay(true),
                 panelOpen: _queueShowing || _panel,
               )) {
             if (mounted && !_queueShowing) _showQueue(context, automatic: true);
@@ -953,6 +965,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         await _video.currentState?.exitFullscreen();
       }
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        sleepTimer.handOff();
         popForNext(context, MovieNext(choice));
       }
     } catch (e) {
@@ -989,6 +1002,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _added.clear();
       _selected = null;
       _timing.clear();
+      unawaited(_audioSync.newVideo());
       _lastPlaybackError = null;
       setState(() => _error = null);
       await _open(Duration.zero);
@@ -1035,7 +1049,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     duration: _player.state.duration,
     dismissed: _dismissed,
     forced: _forced,
-    autoplay: settings.autoplayNext,
+    autoplay: _autoplay,
     counted: _counted,
     resolving: _resolving,
     outro: outroStart(_segments, _player.state.duration),
@@ -1071,7 +1085,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       // The card's controls are gone: hand focus back to the player.
       if (!device.tv) _entryFocus.requestFocus();
     }
-    if (view.visible && settings.autoplayNext && !_committed) {
+    if (view.visible && _autoplay && !_committed) {
       _countdown ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     } else {
       _countdown?.cancel();
@@ -1082,7 +1096,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         onCompletion(
               stoppedEarly: _endedEarly,
               visible: view.visible,
-              autoplay: settings.autoplayNext,
+              autoplay: _autoplay,
               dismissed: _dismissed,
               panel: _panel,
             ) ==
@@ -1099,7 +1113,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (next == null || !mounted) return;
     final eligible = countdownEligible(
       visible: _upNextView(next, _player.state.position).visible,
-      autoplay: settings.autoplayNext,
+      autoplay: _autoplay,
       committed: _committed,
       playing: _player.state.playing,
       buffering: _player.state.buffering,
@@ -1150,6 +1164,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     if (!mounted || token != _token) return;
     if (ok && ModalRoute.of(context)?.isCurrent == true) {
+      if (result is! PickStream) sleepTimer.handOff();
       popForNext(context, result);
       return;
     }
@@ -1405,6 +1420,8 @@ class _PlayerScreenState extends State<PlayerScreen>
           (_failedWhileSwitching || !_started || _player.state.playing);
       await _adopt(next);
       if (!mounted) return;
+      // Drift belongs to a release. Not in _adopt: Retry goes through there too.
+      unawaited(_audioSync.newVideo());
       _added.clear();
       _lastPlaybackError = null;
       setState(() {
@@ -1444,10 +1461,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (ref == null) return;
     skipClient.segments(ref).then((segments) {
       if (!mounted || segments == null) return;
-      _segments = segments;
-      _skips = SkipTracker(segments, auto: settings.autoSkip);
-      _upNext();
-      _syncSkip();
+      _lookup = segments;
+      _applySegments();
     });
   }
 
@@ -2077,6 +2092,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         _liveRange.value = liveSeekRange(cache, _player.state.position);
         if (device.tv) _tvRefresh.value++;
       });
+    } else {
+      await _watchChapters();
     }
     // Buffer hard up front and after a stall instead of stuttering.
     for (final (k, v) in [
@@ -2219,12 +2236,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     _countdown?.cancel();
     _seekTimer?.cancel();
     _seek.dispose();
+    _sleepTicker?.cancel();
     _liveRange.dispose();
     _token++;
     _nextBar.dispose();
     _tvRefresh.dispose();
     _skipOffer.dispose();
+    _fit.dispose();
     _controlNotice.dispose();
+    _audioSync.dispose();
     for (final s in _subs) {
       s.cancel();
     }
@@ -2290,10 +2310,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _setVolume(double volume) async {
     if (volume == 0 && _player.state.volume > 0) {
-      _unmutedVolume = _player.state.volume;
+      _unmutedVolume = _sleepFade.base ?? _player.state.volume;
     }
     try {
-      await _player.setVolume(volume);
+      await _player.setVolume(_sleepFade.adjust(volume, sleepTimer.level));
     } catch (e) {
       debugPrint('volume: $e');
     }
@@ -2352,13 +2372,155 @@ class _PlayerScreenState extends State<PlayerScreen>
   );
 
   // One stub per item in morefeature.md: each branch replaces only its own.
-  Widget? _fitRow() => null;
+  /// Held here, not read from settings on each build: Video re-applies a
+  /// changed `fit`, so a failed save rolling the setting back would move the
+  /// picture. The notifier is shared with media_kit's fullscreen route.
+  late final ValueNotifier<BoxFit> _fit = ValueNotifier(settings.videoFit)
+    ..addListener(() => _video.currentState?.update(fit: _fit.value));
 
-  Widget? _sleepRow() => null;
+  Future<void> _chooseFit(BoxFit fit) async {
+    if (await choosePictureFit(_fit, fit) || !mounted) return;
+    // Under the open sheet the notice would go unheard, so it waits for the
+    // close, which _sheet reports through _tvRefresh.
+    void show() {
+      if (_sheetShowing) return;
+      _tvRefresh.removeListener(show);
+      _controlNotice.value =
+          'Could not save the picture choice. It applies to this video only.';
+    }
 
-  Widget? _syncRow() => null;
+    _tvRefresh.addListener(show);
+    show();
+  }
 
-  Widget? _chaptersRow() => null;
+  Widget? _fitRow() => PictureFitRow(picture: _fit, onChanged: _chooseFit);
+
+  Widget? _sleepRow() => SleepRow(
+    timer: sleepTimer,
+    live: widget.live,
+    onChanged: (choice) {
+      sleepTimer.choose(choice);
+      _syncSleep();
+      _upNext();
+    },
+  );
+
+  static const _sleepToast = 'Paused by sleep timer';
+  final _sleepFade = SleepFade();
+  Timer? _sleepTicker;
+
+  bool get _autoplay => sleepTimer.allowsAutoplay(settings.autoplayNext);
+
+  void _openSleep() {
+    sleepTimer.opened(live: widget.live);
+    _syncSleep();
+  }
+
+  /// Runs the fade and the expiry while a countdown is on. The fade writes the
+  /// volume directly: through _setVolume each step would become the new base.
+  void _syncSleep() {
+    // Leaving for the next video: the next player takes over.
+    if (_committed || _movieAdvancing || sleepTimer.handingOff) return;
+    if (sleepTimer.left == null) {
+      _sleepTicker?.cancel();
+      _sleepTicker = null;
+    } else {
+      _sleepTicker ??= Timer.periodic(
+        const Duration(milliseconds: 250),
+        (_) => _syncSleep(),
+      );
+    }
+    final volume = _sleepFade.step(sleepTimer.level, _player.state.volume);
+    if (volume != null) {
+      _player
+          .setVolume(volume)
+          .catchError((Object e) => debugPrint('sleep fade: $e'));
+    }
+    // A video still opening would start playing after the pause.
+    if (sleepTimer.expired && _started && !_opening) _sleepExpired();
+  }
+
+  Future<void> _sleepExpired() async {
+    sleepTimer.choose(SleepChoice.off);
+    _sleepTicker?.cancel();
+    _sleepTicker = null;
+    try {
+      await _player.pause();
+      // Only once paused, or the volume comes back over a playing video.
+      final volume = _sleepFade.end();
+      if (volume != null) await _player.setVolume(volume);
+    } catch (e) {
+      debugPrint('sleep timer: $e');
+    }
+    if (mounted) _showToast(_sleepToast);
+  }
+
+  late final _audioSync = AudioSync(
+    (seconds) => (_player.platform as NativePlayer).setProperty(
+      'audio-delay',
+      '$seconds',
+    ),
+  );
+
+  Widget? _syncRow() => AudioSyncRow(sync: _audioSync);
+
+  List<Chapter> _chapters = const [];
+  Segments? _lookup;
+
+  /// mpv reports this on every file start, load and end, so a retry or a source
+  /// switch can't keep the last file's chapters.
+  Future<void> _watchChapters() => (_player.platform as NativePlayer)
+      .observeProperty('chapter-list', (list) async {
+        if (!mounted) return;
+        _chapters = parseChapters(list);
+        _applySegments();
+        if (device.tv) _tvRefresh.value++;
+      });
+
+  /// The lookup and this file's chapters arrive in either order, and a retry
+  /// brings the chapters again, so the tracker keeps its history unless the
+  /// segments really changed.
+  void _applySegments() {
+    final segments = settings.skipSegments
+        ? mergeSegments(_lookup, chapterSegments(_chapters))
+        : null;
+    if (segments == _segments) return;
+    _segments = segments;
+    _skips = segments == null
+        ? null
+        : SkipTracker(segments, auto: settings.autoSkip);
+    _upNext();
+    _syncSkip();
+  }
+
+  Widget? _chaptersRow() {
+    if (widget.live || !hasChapterList(_chapters)) return null;
+    final chapters = _chapters;
+    return Builder(
+      builder: (tools) => ChapterRow(
+        chapters: chapters,
+        positions: _player.stream.position,
+        position: _pos,
+        // Over the tools sheet, whose _sheet keeps _sheetShowing true. Back
+        // returns to the tools; choosing a chapter closes both.
+        onTap: () => showFlickSheet<void>(
+          tools,
+          (list) => ChapterPanel(
+            chapters: chapters,
+            positions: _player.stream.position,
+            position: _pos,
+            onSelect: (start) {
+              Navigator.pop(list);
+              Navigator.pop(tools);
+              // A double-tap burst still waiting would seek back over this.
+              _cancelSeek();
+              _seekTo(start);
+            },
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget? _lockRow() => null;
 
@@ -2766,6 +2928,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               child: Video(
                 key: _video,
                 controller: _controller,
+                fit: _fit.value,
                 subtitleViewConfiguration: subtitleView(_appearance),
                 // Android onStop pauses playback after PiP is dismissed.
                 pauseUponEnteringBackgroundMode: !_androidPip,
@@ -2994,6 +3157,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         Video(
           key: _video,
           controller: _controller,
+          fit: _fit.value,
           subtitleViewConfiguration: subtitleView(_appearance),
           controls: NoVideoControls,
           onExitFullscreen: setPlayerPresentation,
@@ -3021,6 +3185,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                     : null,
                 onSpeed: widget.live ? null : () => _showSpeed(context),
                 onTools: () => _showTools(context),
+                chapters: _chapters,
                 live: widget.live,
                 liveRange: _liveRange.value,
                 onLive: _retry,

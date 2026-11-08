@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../chapters.dart';
 import '../kit/focus.dart';
 import '../kit/live_loading.dart';
 import '../player_keys.dart';
@@ -21,7 +22,7 @@ class TvPlayerControls extends StatefulWidget {
   const TvPlayerControls({required this.title, this.subtitle, required this.position, required this.duration,
     required this.buffer, required this.playing, required this.panel, required this.tracks,
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
-    required this.muted, required this.onVolume, this.onSpeed, this.onTools,
+    required this.muted, required this.onVolume, this.onSpeed, this.onTools, this.chapters = const [],
     required this.onTracks, required this.onCloseTracks, required this.onRetry,
     this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.onSkip, this.skip, this.panelShown = false, this.panelHeld = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
@@ -39,6 +40,7 @@ class TvPlayerControls extends StatefulWidget {
   final VoidCallback onToggle, onExit, onTracks, onCloseTracks, onRetry;
   final Future<void> Function() onVolume;
   final Future<void> Function()? onSpeed, onTools;
+  final List<Chapter> chapters;
   final VoidCallback? onNext, onQueue, onChooseSource, onLive;
 
   /// Up takes the Skip button, while it shows.
@@ -237,6 +239,12 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
           child: const ColoredBox(color: FlickTokens.textSecondary))),
         Align(alignment: Alignment.centerLeft, child: SizedBox(width: box.maxWidth * _fraction(widget.position), height: 4,
           child: const ColoredBox(color: FlickTokens.activeMarker))),
+        // Cut out of the bar, so they read over both the track and the fill.
+        if (hasChapterList(widget.chapters))
+          for (final chapter in widget.chapters)
+            if (chapter.start > Duration.zero && chapter.start < widget.duration)
+              Positioned(left: box.maxWidth * _fraction(chapter.start) - 1, top: 0, bottom: 0, width: 2,
+                child: const ColoredBox(color: FlickTokens.background)),
       ])),
     )),
     const SizedBox(height: 20),
