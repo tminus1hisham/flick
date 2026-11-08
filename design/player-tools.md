@@ -46,7 +46,7 @@ Earlier / Later in 100 ms steps, bounded to ±5 s, plus Reset, through mpv `audi
 
 ### 5. Chapters (phone, TV; never Live)
 - Read mpv `chapter-list` the way `track-list` is read. Parse defensively: malformed means no chapters.
-- A sheet list with title and start time, the current chapter marked with `SlashMarker`. Selecting one seeks through `_seekTo`. An untitled chapter reads "Chapter 3".
+- A sheet list with title and start time, the current chapter marked with `SlashMarker`. Selecting one seeks through `_seekTo`. An untitled chapter reads "Chapter 3". The row, reading "3 of 12", opens the list as a second sheet over the tools: Back returns to the tools, and choosing a chapter closes both.
 - TV draws 2 dp notches on its own progress bar.
 - **Skip fallback:** when IntroDB has no intro or recap and `settings.skipSegments` is on, a chapter titled `intro`, `opening`, `op`, `recap` or `previously` (whole word, case-insensitive, at the start of the title) becomes that segment if it lasts at most 3 min and passes `_skippable`'s rules. IntroDB always wins.
 - Pure logic in `lib/chapters.dart`.
@@ -68,7 +68,7 @@ Vertical drag on the left half sets brightness, on the right half volume.
 | Picture fit | None | n/a | Save failure: picture kept, notice | Works | Selected segment |
 | Sleep timer | None | Off | n/a: local only | Works | Time left; toast on firing |
 | Touch lock | None | n/a | Auto-unlocks on a playback error | Works | Chip on touch |
-| Audio sync | Controls disabled during a write | "In sync" | Inline Retry | Works | Value label |
+| Audio sync | None: presses add up during a write, because disabling a step would move TV focus | "In sync" | Inline Retry | Works | Value label |
 | Chapters | Row absent until known | Row absent under 2 | Parse failure reads as none | Works from local media | List with current mark |
 | Swipe | None | n/a | Brightness failure: gesture ignored silently, volume unaffected | Works | HUD with level |
 
