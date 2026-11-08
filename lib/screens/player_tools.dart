@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../chapters.dart';
 import '../kit/focus.dart';
+import '../player_keys.dart';
 import '../theme.dart';
 
 /// How long the lock chip must be held. A threshold, not a transition.
@@ -11,15 +13,16 @@ enum GestureKind { brightness, volume }
 
 /// The sheet behind the player's tune button. Spec: design/player-tools.md.
 class PlayerToolsPanel extends StatelessWidget {
-  const PlayerToolsPanel({required this.rows, super.key});
+  const PlayerToolsPanel({required this.rows, this.title = 'Player tools', super.key});
 
   final List<Widget> rows;
+  final String title;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.all(FlickTokens.pageGutter),
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('Player tools', style: context.tv ? FlickTv.railHeading : FlickText.railHeading),
+      Text(title, style: context.tv ? FlickTv.railHeading : FlickText.railHeading),
       const SizedBox(height: FlickTokens.grid),
       FocusTraversalGroup(
         policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
@@ -62,7 +65,8 @@ class ToolRow extends StatelessWidget {
           : RevealArea(child: FocusFrame.button(
               semanticLabel: value == null ? label : '$label, $value',
               onActivate: onTap,
-              child: heading,
+              // The label already says it; the text would be read a second time.
+              child: ExcludeSemantics(child: heading),
             )),
       if (child != null) ...[
         Padding(
@@ -178,6 +182,90 @@ class ChapterTile extends StatelessWidget {
       ),
     )),
   ));
+}
+
+/// Follows the chapter playing while a sheet stays open; rebuilds only when it changes.
+class _CurrentChapter extends StatelessWidget {
+  const _CurrentChapter({required this.chapters, required this.positions, required this.position, required this.builder});
+
+  final List<Chapter> chapters;
+  final Stream<Duration> positions;
+  final Duration position;
+  final Widget Function(BuildContext, int?) builder;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<int?>(
+    initialData: currentChapter(chapters, position),
+    stream: positions.map((p) => currentChapter(chapters, p)).distinct(),
+    builder: (context, current) => builder(context, current.data),
+  );
+}
+
+/// The tools sheet's way into the chapter list, reading "3 of 12".
+class ChapterRow extends StatelessWidget {
+  const ChapterRow({required this.chapters, required this.positions, required this.position, required this.onTap, super.key});
+
+  final List<Chapter> chapters;
+  final Stream<Duration> positions;
+  final Duration position;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _CurrentChapter(
+    chapters: chapters,
+    positions: positions,
+    position: position,
+    builder: (_, current) => ToolRow(
+      icon: Icons.format_list_bulleted,
+      label: 'Chapters',
+      value: current == null ? '${chapters.length}' : '${current + 1} of ${chapters.length}',
+      onTap: onTap,
+    ),
+  );
+}
+
+/// Every chapter with its start time. Opens with the current one in view.
+class ChapterPanel extends StatefulWidget {
+  const ChapterPanel({required this.chapters, required this.positions, required this.position, required this.onSelect, super.key});
+
+  final List<Chapter> chapters;
+  final Stream<Duration> positions;
+  final Duration position;
+  final ValueChanged<Duration> onSelect;
+
+  @override
+  State<ChapterPanel> createState() => _ChapterPanelState();
+}
+
+class _ChapterPanelState extends State<ChapterPanel> {
+  final _opening = GlobalKey();
+  late final _openedOn = currentChapter(widget.chapters, widget.position);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final tile = _opening.currentContext;
+      if (tile != null) Scrollable.ensureVisible(tile, alignment: 0.5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => _CurrentChapter(
+    chapters: widget.chapters,
+    positions: widget.positions,
+    position: widget.position,
+    builder: (_, current) => PlayerToolsPanel(title: 'Chapters', rows: [
+      for (final (i, chapter) in widget.chapters.indexed)
+        ChapterTile(
+          key: i == _openedOn ? _opening : null,
+          title: chapterLabel(widget.chapters, i),
+          time: playerTime(chapter.start),
+          current: i == current,
+          onTap: () => widget.onSelect(chapter.start),
+        ),
+    ]),
+  );
 }
 
 /// Takes every touch while the screen is locked. A touch asks the player to
