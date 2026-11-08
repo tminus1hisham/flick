@@ -9,6 +9,7 @@ import 'downloads.dart';
 import 'history.dart';
 import 'queue.dart';
 import 'saved.dart';
+import 'stream_pick.dart' show maxQualityChoices;
 import 'subtitles.dart';
 
 final saved = Saved();
@@ -65,6 +66,17 @@ class Settings {
   BoxFit get videoFit => const {'cover': BoxFit.cover, 'fill': BoxFit.fill}[_prefs.get('videoFit')] ?? BoxFit.contain;
   Future<void> saveVideoFit(BoxFit fit) async {
     if (!await _prefs.setString('videoFit', fit.name)) throw StateError('Could not save picture fit');
+  }
+
+  /// The highest quality automatic choice picks, from [maxQualityChoices]; null, or anything else saved, is automatic.
+  String? get maxQuality => switch (_prefs.get('maxQuality')) {
+    final String q when maxQualityChoices.contains(q) => q,
+    _ => null,
+  };
+  Future<void> saveMaxQuality(String? quality) async {
+    if (!await (quality == null ? _prefs.remove('maxQuality') : _prefs.setString('maxQuality', quality))) {
+      throw StateError('Could not save maximum quality');
+    }
   }
 
   /// SharedPreferences updates its cache before writing, so a failed save would otherwise read back as saved.

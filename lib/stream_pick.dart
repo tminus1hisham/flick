@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'addons.dart';
 
 /// A stream and the addon that returned it.
@@ -55,6 +57,9 @@ bool foreignOnly(AddonStream s) {
 int qualityLimit({required bool metered, required bool tv, required int? speed}) =>
     metered ? qualityRank('720p') : tv && speed != null ? qualityRank('4K') : qualityRank('1080p');
 
+/// The viewer's Maximum quality choices, highest first; none saved means automatic.
+const maxQualityChoices = ['1080p', '720p', '480p'];
+
 /// Average bytes per second of a stream; null without a known size and runtime.
 int? streamBitrate(StreamInfo info, Duration? runtime) {
   final size = parseSize(info.size);
@@ -63,9 +68,11 @@ int? streamBitrate(StreamInfo info, Duration? runtime) {
 
 /// Best first: direct links, then torrents; within each, streams that suit this connection, by quality then seeders.
 /// External links and torrents with no seeders are dropped. See design/autostream.md.
+/// [maxQuality] is the viewer's own cap (one of [maxQualityChoices]); the lower of it and [qualityLimit] wins.
 List<StreamChoice> rankStreams(Iterable<StreamChoice> found,
-    {Duration? runtime, int? speed, bool metered = false, bool tv = false, bool foreignLast = true}) {
-  final limit = qualityLimit(metered: metered, tv: tv, speed: speed);
+    {Duration? runtime, int? speed, bool metered = false, bool tv = false, bool foreignLast = true, String? maxQuality}) {
+  final auto = qualityLimit(metered: metered, tv: tv, speed: speed);
+  final limit = maxQuality == null ? auto : min(auto, qualityRank(maxQuality));
   final seen = <Object>{};
   final scored = <({StreamChoice choice, int kind, int group, int quality, int seeders})>[];
   for (final choice in found) {
