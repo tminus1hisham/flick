@@ -28,12 +28,6 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 - **Done 2026-11-08 (branch `settings-dial-findings`):** every open finding in `design/critic/settings.md`, including rows passing behind the rim's curve, the choice sheet, the App stop's skeleton, failure style and version line, the motion fixes, one right edge, the 12 dp indent and the export test's tail. Built by Claude while Codex was unavailable, so Codex should re-review the visual changes.
 - **Next:** a second critic round. Round 1's FAIL stands until one passes. The rim's faintness (critic 16) waits for the device check in item 14.
 
-### 17. High priority: smarter subtitles
-
-- **Gap:** No match for subtitles only on foreign audio, forced tracks on by default or cleaning SDH labels. WuPlay: v0.4.2, v0.5.1, v0.8.2.
-- **Benefit:** The right captions appear without opening a panel, without speaker labels or sound descriptions.
-- **Done when:** the three behaviours work from Settings on phone and TV, an explicit choice still wins, and the existing track tests stay green.
-
 ### 19. Medium priority: playback and catalog controls
 
 - **Show, hide and reorder catalogs; rename addons; catalog cache** (v0.5.0, v0.6.4). Catalog rows currently always refetch.
@@ -77,6 +71,7 @@ For every relevant scenario, check phone/TV accessibility: TalkBack, larger text
 - **Remaining:** Native track application after restart, episode change, Retry and offline playback; missing preferred language, failed external subtitle loading and explicit choices overriding defaults. Tracks without language metadata are remembered only within the current video.
 - **Evidence:** `Settings` in `lib/state.dart`, the shared player, `test/player_tracks_test.dart` and `design/player-preferences.md`.
 - **Original audio and Stereo audio (2026-11-08):** on a phone and a TV, Original picks a dubbed release's original track (a release whose default flag is set on the original), and a manual pick then replaces it. Stereo audio restores sound on a TV box that plays surround video silently, from the next video, through Up Next and Retry.
+- **Subtitle options (2026-11-08):** on a phone and a TV, with Only when the audio is foreign on, an English film shows no captions and a Japanese one shows English; a film with a forced track (signs, other-language lines) shows it with captions otherwise off; Remove sound descriptions clears [door slams] and NAME: from an addon caption on Android's libmpv (checked only on the Windows build). A manual pick still wins.
 
 ### 3. Subtitle timing/readability: device acceptance
 

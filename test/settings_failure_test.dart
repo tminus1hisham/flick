@@ -175,6 +175,34 @@ void main() {
     expect(settings.subtitleLanguage, 'off');
   });
 
+  testWidgets('Subtitle options: three switches in a sheet, forced on by default; saves, failures and the row summary', (tester) async {
+    final store = _Store(tester);
+    await _pump(tester);
+    await _stop(tester, 'Language');
+    expect(find.text('Forced'), findsOneWidget, reason: 'the row summarises what is on');
+    await tester.tap(find.text('Subtitle options')); await tester.pumpAndSettle();
+    expect(settings.forcedSubtitles, isTrue);
+    expect(settings.subtitlesForeignOnly, isFalse);
+    expect(settings.cleanSubtitles, isFalse);
+
+    await tester.tap(find.text('Only when the audio is foreign')); await tester.pumpAndSettle();
+    expect(store.values['flutter.subtitlesForeignOnly'], isTrue);
+    await tester.tap(find.text('Remove sound descriptions')); await tester.pumpAndSettle();
+    expect(store.values['flutter.cleanSubtitles'], isTrue);
+
+    store.fail = true;
+    await tester.tap(find.text('Forced subtitles')); await tester.pumpAndSettle();
+    expect(find.text('Could not save Forced subtitles. Still On.'), findsOneWidget);
+    expect(settings.forcedSubtitles, isTrue);
+    store.fail = false;
+    await tester.tap(find.text('Retry')); await tester.pumpAndSettle();
+    expect(find.textContaining('Could not save'), findsNothing);
+    expect(store.values['flutter.forcedSubtitles'], isFalse, reason: 'Retry repeats the attempted value');
+
+    await tester.tapAt(const Offset(10, 10)); await tester.pumpAndSettle();
+    expect(find.text('Foreign audio only · No sound descriptions'), findsOneWidget, reason: 'the summary follows the sheet');
+  });
+
   testWidgets('Original is an audio choice that saves and shows on the row; Stereo audio saves in one tap', (tester) async {
     final store = _Store(tester);
     await _pump(tester);

@@ -180,6 +180,10 @@ AudioTrack? preferredAudioTrack(
 }
 
 /// A per-video choice wins on Retry; persisted preferences match fresh tracks by language.
+/// [foreignOnly] leaves captions off when the audio is already in their
+/// language; then, or with no preference and same-language audio, [forced]
+/// picks a forced track in the audio's language ([forcedIds], or "forced" in
+/// its title).
 Caption? preferredCaption(
   List<Caption> captions, {
   String? preference,
@@ -189,6 +193,9 @@ Caption? preferredCaption(
   required String selectedId,
   Set<String> streamUrls = const {},
   String? savedUrl,
+  bool foreignOnly = false,
+  bool forced = false,
+  Set<String> forcedIds = const {},
 }) {
   if (choice?.track.id == 'no' || choice == null && preference == 'off') {
     return (
@@ -216,16 +223,50 @@ Caption? preferredCaption(
   final language = subtitleLanguage(
     choice?.lang ?? preference ?? deviceLanguage,
   );
-  if (preference == null &&
-      choice == null &&
-      (subtitleLanguage(audioLanguage ?? '') == language ||
-          selectedId != 'auto' && selectedId != 'no')) {
-    return null;
+  bool isForced(Caption c) =>
+      forcedIds.contains(c.track.id) ||
+      (c.track.title ?? '').toLowerCase().contains('forced');
+  final audio = subtitleLanguage(audioLanguage ?? '');
+  final engineChose = selectedId != 'auto' && selectedId != 'no';
+  final sameAudio = audio == language;
+  // Automatic choice only: a manual pick, Off and a saved caption returned above.
+  if (choice == null &&
+      (preference == null && (sameAudio || engineChose) ||
+          foreignOnly && sameAudio)) {
+    // No captions wanted, but a forced track still translates the scenes in
+    // another language.
+    return forced && sameAudio && !engineChose
+        ? captions.where((c) => isForced(c) && c.lang == audio).firstOrNull
+        : null;
   }
   final matching = captions.where((c) => c.lang == language);
-  return matching.where((c) => streamUrls.contains(c.url)).firstOrNull ??
-      matching.where((c) => c.url != null).firstOrNull ??
-      matching.firstOrNull;
+  // A full track before a forced one, which covers only foreign dialogue.
+  for (final pool in [
+    matching.where((c) => !isForced(c)),
+    matching.where(isForced),
+  ]) {
+    final pick =
+        pool.where((c) => streamUrls.contains(c.url)).firstOrNull ??
+        pool.where((c) => c.url != null).firstOrNull ??
+        pool.firstOrNull;
+    if (pick != null) return pick;
+  }
+  return null;
+}
+
+/// The ids of subtitle tracks the file flags forced, from mpv's `track-list`
+/// JSON. Anything unreadable gives none.
+Set<String> forcedSubtitleIds(String trackList) {
+  try {
+    final tracks = jsonDecode(trackList);
+    if (tracks is! List) return const {};
+    return {
+      for (final t in tracks)
+        if (t is Map && t['type'] == 'sub' && t['forced'] == true) '${t['id']}',
+    };
+  } on FormatException {
+    return const {};
+  }
 }
 
 /// Embedded subtitle tracks: mpv lists files added by sub-add as numbered tracks
@@ -1777,6 +1818,10 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (selected != null) await _chooseAudio(selected, automatic: true);
       }
       if (!mounted || generation != _trackGeneration) return;
+      _forcedIds = forcedSubtitleIds(
+        await (_player.platform as NativePlayer).getProperty('track-list'),
+      );
+      if (!mounted || generation != _trackGeneration) return;
       _autoPickSubtitle();
     } catch (e) {
       // A missing/broken preferred track must never prevent video playback.
@@ -1785,6 +1830,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       _autoPicking = false;
     }
   }
+
+  /// Subtitle tracks the file flags forced, read with each automatic pick.
+  Set<String> _forcedIds = const {};
 
   void _autoPickSubtitle() {
     if (!mounted || !_started || _manual || _autoPicked || _pending != null) {
@@ -1802,6 +1850,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       selectedId: _player.state.track.subtitle.id,
       streamUrls: _streamSubtitles.map((s) => s.url).toSet(),
       savedUrl: _offlineSubtitle?.subtitle.url,
+      foreignOnly: settings.subtitlesForeignOnly,
+      forced: settings.forcedSubtitles,
+      forcedIds: _forcedIds,
     );
     if (caption != null) {
       _autoPicked = true;
@@ -1809,7 +1860,12 @@ class _PlayerScreenState extends State<PlayerScreen>
     } else if (_fetched || widget.playback == null) {
       _autoPicked = true;
       final language = subtitleLanguage(choice?.lang ?? preference ?? locale);
-      if (!_captions.any((c) => c.lang == language)) {
+      // Foreign-only left them off on purpose, so missing ones aren't news.
+      final unwanted =
+          settings.subtitlesForeignOnly &&
+          subtitleLanguage(_player.state.track.audio.language ?? '') ==
+              language;
+      if (!unwanted && !_captions.any((c) => c.lang == language)) {
         setState(
           () =>
               _notice = 'No ${subtitleLanguageName(language)} subtitles found',
@@ -2124,6 +2180,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       // Phone, same source and Wi-Fi: 20-50 KB/s with audio errors and corrupted frames, 500-750 KB/s without reuse.
       ('demuxer-lavf-o', 'http_persistent=0'),
       ('audio-channels', settings.stereoAudio ? 'stereo' : 'auto-safe'),
+      // Reaches sub-text, which media_kit draws, for files added by sub-add too.
+      ('sub-filter-sdh', settings.cleanSubtitles ? 'yes' : 'no'),
       (
         'stream-lavf-o',
         'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5',

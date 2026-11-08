@@ -313,7 +313,7 @@ void main() {
       expect(find.text('Auto-skip intros and recaps'), findsOneWidget);
     });
 
-    testWidgets('Playback fits 360×640 without scrolling; Language scrolls by less than its Stereo row', (tester) async {
+    testWidgets('Playback fits 360×640 without scrolling; Language scrolls by no more than its Stereo and Subtitle options rows', (tester) async {
       await _pump(tester);
       final playback = find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first;
       expect(tester.state<ScrollableState>(playback).position.maxScrollExtent, 0);
@@ -321,8 +321,10 @@ void main() {
       await tester.pumpAndSettle();
       // Stereo audio sits with Audio language, so Language scrolls a little at this size (the user's choice).
       final language = find.ancestor(of: find.text('Audio language'), matching: find.byType(Scrollable)).first;
-      final stereo = tester.getSize(find.ancestor(of: find.text('Stereo audio'), matching: find.byType(InkWell)).first).height;
-      expect(tester.state<ScrollableState>(language).position.maxScrollExtent, lessThanOrEqualTo(stereo));
+      double row(String title) => tester.getSize(find.ancestor(of: find.text(title), matching: find.byType(InkWell)).first).height;
+      // Subtitle options joined later, behind one row (the user's choice).
+      expect(tester.state<ScrollableState>(language).position.maxScrollExtent,
+        lessThanOrEqualTo(row('Stereo audio') + row('Subtitle options')));
     });
 
     for (final stop in ['Playback', 'Language', 'Sources', 'App']) {
@@ -572,8 +574,8 @@ void main() {
       await _pump(tester, tv: true, size: const Size(960, 540));
       await _key(tester, LogicalKeyboardKey.tab);
       await _key(tester, LogicalKeyboardKey.arrowRight);
-      for (var i = 0; i < 4; i++) {
-        // Audio language, Stereo audio, Subtitle language, then the stepper.
+      for (var i = 0; i < 5; i++) {
+        // Audio language, Stereo audio, Subtitle language, Subtitle options, then the stepper.
         await _key(tester, LogicalKeyboardKey.arrowDown);
       }
       expect(_focusOn(find.byIcon(Icons.remove)) || _focusOn(find.byIcon(Icons.add)), isTrue);

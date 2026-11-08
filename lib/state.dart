@@ -104,6 +104,23 @@ class Settings {
     if (!await _prefs.setBool('stereoAudio', on)) throw StateError('Could not save stereo preference');
   }
 
+  /// Smarter subtitles (Settings > Language > Subtitle options). Spec: design/player-preferences.md.
+  /// Captions stay off when the audio is already in their language.
+  bool get subtitlesForeignOnly => _prefs.getBool('subtitlesForeignOnly') ?? false;
+  Future<void> saveSubtitlesForeignOnly(bool on) => _saveSubtitleOption('subtitlesForeignOnly', on);
+
+  /// A forced track (dialogue in another language) shows when captions are otherwise off.
+  bool get forcedSubtitles => _prefs.getBool('forcedSubtitles') ?? true;
+  Future<void> saveForcedSubtitles(bool on) => _saveSubtitleOption('forcedSubtitles', on);
+
+  /// mpv's sub-filter-sdh: speaker labels and sound descriptions leave text captions. From the next video.
+  bool get cleanSubtitles => _prefs.getBool('cleanSubtitles') ?? false;
+  Future<void> saveCleanSubtitles(bool on) => _saveSubtitleOption('cleanSubtitles', on);
+
+  Future<void> _saveSubtitleOption(String key, bool on) async {
+    if (!await _prefs.setBool(key, on)) throw StateError('Could not save subtitle option');
+  }
+
   /// A language code, 'off', or null to use the device-language default.
   String? get subtitleLanguage => _prefs.getString('subtitleLanguage');
 
