@@ -15,6 +15,17 @@ const _stripHeight = 84.0;
 const _labelWidth = 108.0;
 const _stopRadians = dialStopDegrees * math.pi / 180;
 
+/// How much of the screen's foot the round dial covers. Panels pad their ends by it, since rows pass behind its curve.
+const dialStripHeight = _stripHeight;
+
+/// The dial falls back to flat tabs on TV, with TalkBack, when short or narrow, and above 1.6× text.
+bool dialIsFlat(BuildContext context, double width) =>
+    context.tv ||
+    MediaQuery.accessibleNavigationOf(context) ||
+    MediaQuery.sizeOf(context).height < 480 ||
+    width < 360 ||
+    MediaQuery.textScalerOf(context).scale(1) > 1.6;
+
 /// A major tick marks a stop; the rim's other multiples of 24° have none to mark.
 bool dialMajorTick(int tick, int stops) => tick % 12 == 0 && tick >= 0 && tick ~/ 12 < stops;
 
@@ -112,12 +123,7 @@ class _SettingsDialState extends State<SettingsDial> {
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          final flat = context.tv ||
-              MediaQuery.accessibleNavigationOf(context) ||
-              MediaQuery.sizeOf(context).height < 480 ||
-              width < 360 ||
-              MediaQuery.textScalerOf(context).scale(1) > 1.6;
-          if (flat) {
+          if (dialIsFlat(context, width)) {
             // Flat drops the GestureDetector, and its cancel callback with it, so a drag in progress is ended here.
             if (_drag != null) WidgetsBinding.instance.addPostFrameCallback((_) => _cancel());
             return AnimatedBuilder(
@@ -130,7 +136,9 @@ class _SettingsDialState extends State<SettingsDial> {
             );
           }
 
-          return ClipRect(
+          // Clipped to the rim, which also limits touches to it: above the curve they reach the rows behind.
+          return ClipPath(
+            clipper: const _RimClip(),
             child: SizedBox(
               height: _stripHeight,
               child: GestureDetector(
@@ -233,7 +241,7 @@ class _DialRim extends CustomPainter {
 
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    canvas.drawRect(Offset.zero & size, Paint()..color = FlickTokens.background);
+    // No background above the curve: the rows show there as they pass behind the dial.
     canvas.drawCircle(centre, _radius, Paint()..color = FlickTokens.surface1);
     canvas.drawCircle(centre, _radius, outline);
 
@@ -261,6 +269,19 @@ class _DialRim extends CustomPainter {
 
   @override
   bool shouldRepaint(_DialRim oldDelegate) => oldDelegate.controller != controller || oldDelegate.stops != stops;
+}
+
+/// The strip within the rim's circle. Its 1 dp outline sits on the circle's edge, so the clip leaves it whole.
+class _RimClip extends CustomClipper<Path> {
+  const _RimClip();
+
+  @override
+  Path getClip(Size size) => Path.combine(PathOperation.intersect,
+      Path()..addRect(Offset.zero & size),
+      Path()..addOval(Rect.fromCircle(center: Offset(size.width / 2, _centreY), radius: _radius + 1)));
+
+  @override
+  bool shouldReclip(_RimClip oldClipper) => false;
 }
 
 class SettingsStops extends StatelessWidget {

@@ -5,7 +5,7 @@ import 'package:flick/addons.dart';
 import 'package:flick/kit/dial.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/settings.dart';
-import 'package:flick/screens/sources.dart' show UpdateRow;
+import 'package:flick/screens/sources.dart' show LedgerSwitch, ToggleRow, UpdateRow, rowEdgeInset;
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -181,6 +181,124 @@ void main() {
       expect((await SharedPreferences.getInstance()).getBool('autoplayNext'), isFalse);
       final row = find.ancestor(of: find.text('Autoplay next episode'), matching: find.byType(InkWell));
       expect(find.descendant(of: row, matching: find.text('Off')), findsOneWidget);
+    });
+
+    testWidgets('On and Off cross-fade with the thumb; reduced motion swaps them at once', (tester) async {
+      for (final reduced in [false, true]) {
+        await _pump(tester, reduced: reduced);
+        await tester.tap(find.text('Autoplay next episode'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final row = find.ancestor(of: find.text('Autoplay next episode'), matching: find.byType(InkWell));
+        expect(find.descendant(of: row, matching: find.text('On')), reduced ? findsNothing : findsOneWidget, reason: 'reduced: $reduced');
+        expect(find.descendant(of: row, matching: find.text('Off')), findsOneWidget, reason: 'reduced: $reduced');
+        await tester.pumpAndSettle();
+        expect(find.descendant(of: row, matching: find.text('On')), findsNothing);
+      }
+    });
+
+    testWidgets('the add form opens over time, or at once under reduced motion', (tester) async {
+      for (final reduced in [false, true]) {
+        await _pump(tester, reduced: reduced);
+        tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(2);
+        await tester.pumpAndSettle();
+        double label() => tester.getTopLeft(find.text('Added by you')).dy;
+        final closed = label();
+        await tester.tap(find.text('Add a source'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final mid = label();
+        await tester.pumpAndSettle();
+        final open = label();
+        expect(open, greaterThan(closed));
+        if (reduced) {
+          expect(mid, open, reason: 'reduced motion: open on the next frame');
+        } else {
+          expect(mid, allOf(greaterThan(closed), lessThan(open)), reason: 'the rows below move down with the form');
+        }
+      }
+    });
+
+    testWidgets('the dial sinks away for the keyboard, or goes at once under reduced motion', (tester) async {
+      for (final reduced in [false, true]) {
+        await _pump(tester, reduced: reduced);
+        final full = tester.getSize(find.byType(SettingsDial)).height;
+        // The test's Scaffold lifts the whole screen for the keyboard at once, so measure the dial's own space.
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        if (reduced) {
+          expect(find.byType(SettingsDial), findsNothing);
+        } else {
+          final space = find.ancestor(of: find.byType(SettingsDial), matching: find.byType(AnimatedSize));
+          expect(tester.getSize(space).height, allOf(greaterThan(0), lessThan(full)), reason: 'part way down');
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsDial), findsNothing);
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('rows pass behind the curve: above it a tap reaches the row, and the list still ends clear of the dial', (tester) async {
+      await _pump(tester);
+      tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(2);
+      await tester.pumpAndSettle();
+      final dial = tester.getRect(find.byType(SettingsDial));
+      // Inside the strip's top, at the screen's edge: outside the rim's circle.
+      final corner = Offset(4, dial.top + 8);
+      final list = find.ancestor(of: find.text('Add a source'), matching: find.byType(Scrollable)).first;
+      final position = tester.state<ScrollableState>(list).position;
+      // Bring a row under the corner.
+      final rows = find.byType(ToggleRow);
+      final row = tester.getRect(rows.first);
+      position.jumpTo(position.pixels + row.center.dy - corner.dy);
+      await tester.pump();
+      final under = rows.evaluate().map((e) => e.widget as ToggleRow).firstWhere((r) => tester.getRect(find.byWidget(r)).contains(corner));
+      final before = addons.isEnabled(addons.all.firstWhere((a) => a.name == under.title));
+      await tester.tapAt(corner);
+      await tester.pumpAndSettle();
+      expect(addons.isEnabled(addons.all.firstWhere((a) => a.name == under.title)), !before, reason: 'the row behind took the tap');
+      expect(_page(tester), 2, reason: 'the dial did not');
+
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+      expect(tester.getRect(rows.last).bottom, lessThanOrEqualTo(dial.top), reason: 'the last row ends above the dial');
+    });
+
+    testWidgets('inside the rim the dial still takes touches', (tester) async {
+      await _pump(tester);
+      final dial = tester.getRect(find.byType(SettingsDial));
+      await tester.dragFrom(Offset(dial.center.dx, dial.top + 30), const Offset(-120, 0));
+      await tester.pumpAndSettle();
+      expect(_page(tester), 1);
+    });
+
+    testWidgets('under reduced motion auto-skip leaves on the next frame', (tester) async {
+      await _pump(tester, reduced: true, prefs: {'autoSkip': true});
+      await tester.tap(find.text('Skip intro button'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Auto-skip intros and recaps'), findsNothing);
+    });
+
+    testWidgets('auto-skip is indented 12 dp under its parent', (tester) async {
+      await _pump(tester);
+      expect(tester.getTopLeft(find.text('Auto-skip intros and recaps')).dx - tester.getTopLeft(find.text('Skip intro button')).dx,
+        FlickTokens.railGap);
+    });
+
+    testWidgets('switches, chevrons and the stepper share one right edge, at the gutter', (tester) async {
+      await _pump(tester);
+      const edge = 360 - FlickTokens.pageGutter;
+      final track = find.descendant(of: find.byType(LedgerSwitch), matching: find.byType(AnimatedContainer));
+      expect(tester.getRect(track.first).right, edge, reason: 'switch');
+      await tester.tap(find.text('Language'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byIcon(Icons.chevron_right).first).right - rowEdgeInset, edge, reason: 'chevron point');
+      final plus = find.ancestor(of: find.byIcon(Icons.add), matching: find.byType(Material)).first;
+      expect(tester.getRect(plus).right, edge, reason: 'stepper');
+      expect(tester.getRect(track.last).right, edge, reason: 'background switch');
     });
 
     testWidgets('auto-skip leaves with its parent, and its value survives', (tester) async {

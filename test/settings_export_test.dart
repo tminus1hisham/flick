@@ -106,7 +106,9 @@ void main() {
     await export('phone-sources-tail', then: () async {
       await stop(2)();
       final list = find.ancestor(of: find.text('Add a source'), matching: find.byType(Scrollable)).first;
-      tester.state<ScrollableState>(list).position.jumpTo(10000);
+      // The real end: a larger jump overscrolls and captures blank stretch.
+      final position = tester.state<ScrollableState>(list).position;
+      position.jumpTo(position.maxScrollExtent);
       await tester.pump(const Duration(milliseconds: 400));
     });
     await export('phone-landscape', size: const Size(640, 360));

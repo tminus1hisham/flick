@@ -23,10 +23,10 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 - **Benefit:** Continue Watching appears on the TV home screen, one press from playback.
 - **Done when:** unfinished videos appear in the Android TV Watch Next row, selecting one resumes it, and finished or removed videos leave the row.
 
-### 22. High priority: Settings dial, open critic findings
+### 22. High priority: Settings dial, second critic round
 
-- **Open, with fixes in `design/critic/settings.md`:** rows passing behind the rim's curve, where lists now end on a straight cut (8). The language sheet: house rows, a slash for selection, a selected flag for TalkBack, the current language revealed (7). The App stop's loading skeleton and failure style (6). Animating the On/Off words, the add form and the dial hiding for the keyboard (4, 5). Instant Auto-skip under reduced motion (3). One right edge (13). The 12 dp Auto-skip indent (14). The version line, only if the update plugin exposes it (15). The export test's tail render (17).
-- **Then:** a second critic round. Round 1's FAIL stands until one passes.
+- **Done 2026-11-08 (branch `settings-dial-findings`):** every open finding in `design/critic/settings.md`, including rows passing behind the rim's curve, the choice sheet, the App stop's skeleton, failure style and version line, the motion fixes, one right edge, the 12 dp indent and the export test's tail. Built by Claude while Codex was unavailable, so Codex should re-review the visual changes.
+- **Next:** a second critic round. Round 1's FAIL stands until one passes. The rim's faintness (critic 16) waits for the device check in item 14.
 
 ### 17. High priority: smarter subtitles
 
@@ -170,6 +170,7 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Implemented:** four stops turned by a rim above the nav bar, linked 1:1 to a row of panels; flat tabs on TV, with TalkBack, in landscape, under 360 dp and above 1.6× text.
 - **Remaining on a phone:** drag and snap feel on the wheel and on the panels, one-handed reach, whether people find the swipe (a first-use hint was cut; add it if they don't), how faint the rim looks (critic 16), the keyboard on Add a source, the subtitle sample against real captions, TalkBack tabs and adjustable text size, Switch Access on the dial's labels.
 - **Remaining on TV:** the D-pad map, Up to the selected tab on all four stops, the stepper, Back, focus ring clearance, the panel fade.
+- **From the critic fixes (2026-11-08):** on a phone, rows passing behind the rim and a tap above the curve reaching them, the add form opening and the dial sinking with the real keyboard, the On/Off cross-fade, the choice sheet opening on the current language, the App stop's real installed version, skeleton and a failed check. TalkBack on the choice sheet's selected option.
 - **Maximum quality (App stop):** on a phone and a TV, set 720p, then Watch Now on a title with 1080p and 720p releases picks 720p, and the next episode and an automatic switch stay at or under it. On metered, 1080p still gives 720p. A tapped 1080p release still plays it. TalkBack reads the row and its value.
 - **Evidence:** `lib/kit/dial.dart`, `lib/screens/settings.dart`, `test/settings_dial_test.dart`, `test/settings_failure_test.dart`, renders from `test/settings_export_test.dart`.
 
