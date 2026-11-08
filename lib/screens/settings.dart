@@ -173,27 +173,31 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     child: TvControl(child: InkWell(onTap: onTap, child: LedgerRow(
       title: title, subtitle: value,
       leading: icon == null ? null : Icon(icon, color: FlickTokens.textSecondary),
-      // To the right of its box, so it lines up with the switches.
-      trailing: const SizedBox.square(dimension: FlickTokens.minTouchTarget,
-        child: Align(alignment: Alignment.centerRight, child: Icon(Icons.chevron_right, color: FlickTokens.textSecondary))),
+      // The chevron's glyph sits 8 dp inside its 24 dp box; moved out by that, its point meets the column's one right
+      // edge (the gutter), with the switches and the stepper.
+      trailing: SizedBox.square(dimension: FlickTokens.minTouchTarget,
+        child: Align(alignment: Alignment.centerRight, child: Transform.translate(offset: const Offset(rowEdgeInset, 0),
+          child: const Icon(Icons.chevron_right, color: FlickTokens.textSecondary)))),
     ))),
   );
 
   /// Depends on the row above, so it is indented under it, and it opens and closes rather than jumping the page.
   Widget _autoSkipRow() {
+    final still = MediaQuery.disableAnimationsOf(context);
     final row = AnimatedSwitcher(
-      duration: FlickTokens.stateDuration,
+      // AnimatedSwitcher keeps its fade under reduced motion unless the duration itself is zero.
+      duration: still ? Duration.zero : FlickTokens.stateDuration,
       // The outgoing row takes no space, so the page closes up as it fades.
       layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [for (final row in previous) Positioned(left: 0, right: 0, top: 0, child: row), ?current]),
       child: settings.skipSegments
           ? Padding(
               key: const ValueKey('auto-skip'),
-              padding: const EdgeInsets.only(left: FlickTokens.pageGutter),
+              padding: const EdgeInsets.only(left: FlickTokens.railGap),
               child: _toggle('Auto-skip intros and recaps', () => settings.autoSkip, settings.saveAutoSkip))
           : const SizedBox.shrink(),
     );
     // A zero-length AnimatedSize asserts on a resize, so reduced motion leaves it out.
-    return MediaQuery.disableAnimationsOf(context) ? row : AnimatedSize(
+    return still ? row : AnimatedSize(
       duration: FlickTokens.stateDuration,
       curve: FlickTokens.curveIn,
       alignment: Alignment.topLeft,

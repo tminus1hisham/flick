@@ -260,6 +260,9 @@ EdgeInsets panelPadding(BuildContext context) => context.tv
     ? const EdgeInsets.all(FlickTv.gridPad)
     : EdgeInsets.fromLTRB(0, 8, 0, 8 + MediaQuery.paddingOf(context).bottom);
 
+/// How far Material's chevron glyph sits inside its 24 dp box (its path ends at x 16).
+const rowEdgeInset = 8.0;
+
 /// A whole-row switch: one target, with the state in words as well as on the switch.
 class ToggleRow extends StatelessWidget {
   const ToggleRow({required this.title, this.subtitle, required this.on, required this.onTap, super.key});
@@ -273,9 +276,15 @@ class ToggleRow extends StatelessWidget {
     child: TvControl(child: InkWell(
       onTap: onTap,
       child: LedgerRow(title: title, subtitle: subtitle, trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        // The switch already speaks its state.
-        ExcludeSemantics(child: Text(on ? 'On' : 'Off',
-          style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: on ? FlickTokens.textPrimary : FlickTokens.textSecondary))),
+        // The switch already speaks its state. The words cross-fade in the thumb's time.
+        ExcludeSemantics(child: AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.stateDuration,
+          switchInCurve: FlickTokens.curveIn,
+          // Right-aligned, so On and Off end where the switch begins while the wider word fades.
+          layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerRight, children: [...previous, ?current]),
+          child: Text(on ? 'On' : 'Off', key: ValueKey(on),
+            style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: on ? FlickTokens.textPrimary : FlickTokens.textSecondary)),
+        )),
         LedgerSwitch(on),
       ])),
     )),
@@ -397,7 +406,9 @@ class LedgerSwitch extends StatelessWidget {
       toggled: on,
       child: SizedBox.square(
         dimension: FlickTokens.minTouchTarget,
-        child: Center(
+        // Right of its box, on the column's one right edge with the chevrons and the stepper.
+        child: Align(
+          alignment: Alignment.centerRight,
           child: AnimatedContainer(
             duration: d,
             curve: FlickTokens.curveIn,
