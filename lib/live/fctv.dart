@@ -268,41 +268,46 @@ class FctvClient {
 
   final LiveProxyFactory proxy;
   final http.Client _http;
-  final _media = LiveMediaSession();
+  // Per `session` argument, as in Fctv.kt: each multiview tile stages, commits and stops its own proxy.
+  // '' is the single player's. Generations outlive a stopped session so its late results stay rejected.
+  final _media = <String, LiveMediaSession>{};
+  final _generations = <String, int>{};
   final _clock = Stopwatch()..start();
   Future<void> _queue = Future.value();
   bool _disposed = false;
   Map<String, String>? _mediaHeaders;
   String _cdnSalt = '00';
   bool _cdnEnabled = false;
-  int _generation = 0;
   String _base = 'https://apis-data10.tcpwe138stya.ru';
   Duration? _configCheckedAt;
 
-  /// Operations run one at a time in arrival order; a new selection or stop invalidates pending ones at once.
+  int _bump(String slot) => _generations[slot] = (_generations[slot] ?? 0) + 1;
+
+  /// Operations run one at a time in arrival order; a new selection or stop invalidates that session's pending ones at once.
   Future<Object?> invoke(String method, [Map<Object?, Object?> args = const {}]) {
+    final slot = args['session'] as String? ?? '';
     if (method == 'cancelPrepared') {
-      _generation++;
-      _media.cancel();
+      _bump(slot);
+      _media[slot]?.cancel();
       return Future.value();
     }
-    if (method == 'resolve' || method == 'prepare' || method == 'stop') _generation++;
-    final generation = _generation;
-    final result = _queue.then((_) => _run(method, args, generation));
+    if (method == 'resolve' || method == 'prepare' || method == 'stop') _bump(slot);
+    final generation = _generations[slot] ?? 0;
+    final result = _queue.then((_) => _run(method, args, slot, generation));
     _queue = result.then<void>((_) {}, onError: (_) {});
     return result;
   }
 
-  Future<Object?> _run(String method, Map<Object?, Object?> args, int generation) async {
+  Future<Object?> _run(String method, Map<Object?, Object?> args, String slot, int generation) async {
     try {
       if (method != 'stop' && method != 'commit') await _configure();
       final sport = (args['sport'] as num?)?.toInt() ?? 1;
       switch (method) {
         case 'stop':
-          _media.close();
+          _media.remove(slot)?.close();
           return null;
         case 'commit':
-          _media.commit(args['url'] as String);
+          (_media[slot] ?? (throw StateError('Live selection expired'))).commit(args['url'] as String);
           return null;
         case 'events':
           return await _events(sport);
@@ -310,7 +315,7 @@ class FctvClient {
           return await _channels(sport, (args['eventId'] as num).toInt());
         case 'resolve' || 'prepare':
           return await _resolve(sport, (args['eventId'] as num).toInt(), (args['id'] as num).toInt(),
-              (args['site'] as num).toInt(), generation, method == 'prepare');
+              (args['site'] as num).toInt(), slot, generation, method == 'prepare');
       }
       throw ArgumentError('Unknown live operation');
     } catch (e) {
@@ -456,7 +461,7 @@ class FctvClient {
     return _mediaHeaders = all;
   }
 
-  Future<Map<String, Object>> _resolve(int sport, int event, int id, int site, int generation, bool prepare) async {
+  Future<Map<String, Object>> _resolve(int sport, int event, int id, int site, String slot, int generation, bool prepare) async {
     if (event <= 0 || id <= 0 || site < 0) throw ArgumentError('Invalid channel');
     final (body, session) = await _request('/api/stream/detail', {'matchId': event, 'sportType': sport,
       // Empty region fields produce placeholder streams; use the APK's bundled fallback without a location lookup.
@@ -470,9 +475,10 @@ class FctvClient {
     }
     _checkHeaders(all);
     void publish(String key, LiveProxy? candidate) {
-      if (_disposed || generation != _generation) throw StateError('Live selection cancelled');
-      _media.stage(key, candidate);
-      if (!prepare) _media.commit(key);
+      if (_disposed || generation != _generations[slot]) throw StateError('Live selection cancelled');
+      final media = _media[slot] ??= LiveMediaSession();
+      media.stage(key, candidate);
+      if (!prepare) media.commit(key);
     }
     if (!_Uri.parse(url).path.toLowerCase().endsWith('.m3u8')) {
       publish(url, null);
@@ -492,8 +498,8 @@ class FctvClient {
 
   void dispose() {
     _disposed = true;
-    _generation++;
-    _media.close();
+    for (final media in _media.values) { media.close(); }
+    _media.clear();
     _http.close();
   }
 }

@@ -302,6 +302,23 @@ void main() {
       expect(slow.closes, 1);
     });
 
+    test('multiview sessions stage, commit and stop their own broadcasts', () async {
+      final a = FakeProxy('http://127.0.0.1:1/a.m3u8'), b = FakeProxy('http://127.0.0.1:1/b.m3u8');
+      final single = FakeProxy('http://127.0.0.1:1/s.m3u8');
+      proxies.addAll([a, b, single]);
+      await client.invoke('prepare', {...resolveArgs, 'session': 'multiview-1'});
+      await client.invoke('prepare', {...resolveArgs, 'session': 'multiview-2'});
+      await client.invoke('commit', {'url': a.url, 'session': 'multiview-1'});
+      await client.invoke('commit', {'url': b.url, 'session': 'multiview-2'});
+      await client.invoke('resolve', resolveArgs);
+      expect([a.closes, b.closes, single.closes], [0, 0, 0], reason: 'a selection elsewhere leaves each tile playing');
+      await client.invoke('stop', {'session': 'multiview-1'});
+      expect([a.closes, b.closes, single.closes], [1, 0, 0]);
+      await expectLater(client.invoke('commit', {'url': a.url, 'session': 'multiview-1'}), throwsA(platformError('unavailable')));
+      await client.invoke('stop');
+      expect([b.closes, single.closes], [0, 1]);
+    });
+
     test('errors map to the channel codes and a playback failure refreshes media headers', () async {
       proxies.add(FakeProxy()..failure = const FctvPlaybackException('media', 403));
       await expectLater(client.invoke('resolve', resolveArgs), throwsA(platformError('unsupported',
