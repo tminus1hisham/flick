@@ -15,7 +15,8 @@ void main() {
 
     testWidgets('a failed write puts the old values back and reports the failure', (tester) async {
       final store = <String, Object>{'flutter.autoplayNext': false, 'flutter.audioLanguage': 'fr'};
-      var failAfter = 3, writes = 0;
+      // Fails after autoplayNext and audioLanguage are written, so only a rollback can put them back.
+      var failAfter = backupKeys.keys.toList().indexOf('subtitleAppearance'), writes = 0;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method.startsWith('getAll')) return store;
         if (failAfter >= 0 && ++writes > failAfter) {
