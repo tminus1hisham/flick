@@ -1818,9 +1818,10 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (selected != null) await _chooseAudio(selected, automatic: true);
       }
       if (!mounted || generation != _trackGeneration) return;
-      _forcedIds = forcedSubtitleIds(
-        await (_player.platform as NativePlayer).getProperty('track-list'),
-      );
+      // An unreadable track list means no forced tracks, not no automatic pick.
+      _forcedIds = await (_player.platform as NativePlayer)
+          .getProperty('track-list')
+          .then(forcedSubtitleIds, onError: (Object _) => const <String>{});
       if (!mounted || generation != _trackGeneration) return;
       _autoPickSubtitle();
     } catch (e) {
