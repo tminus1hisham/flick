@@ -7,6 +7,7 @@ import '../kit/sheet.dart';
 import '../kit/tv_surface.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'backup.dart';
 import 'history.dart';
 import 'player.dart' show subtitleLanguageChoices, subtitleLanguageName;
 import 'sources.dart';
@@ -280,7 +281,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     _playback(),
     _languagePanel(),
     const SourcesList(),
-    const _Panel(children: [UpdateRow()]),
+    _Panel(children: [const UpdateRow(), BackupRows(onRestored: () { if (mounted) setState(() {}); })]),
   ];
 
   @override

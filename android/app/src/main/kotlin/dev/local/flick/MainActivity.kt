@@ -1,6 +1,7 @@
 package dev.local.flick
 
 import android.app.PictureInPictureParams
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -13,6 +14,7 @@ class MainActivity : FlutterActivity() {
     private var miruroBrowser: MiruroBrowser? = null
     private var moviepireBrowser: MoviepireBrowser? = null
     private var fctv: Fctv? = null
+    private var backupFiles: BackupFiles? = null
     private var trailers: TrailerViewFactory? = null
     private var intro: IntroSound? = null
     private var pip: MethodChannel? = null
@@ -50,7 +52,8 @@ class MainActivity : FlutterActivity() {
         miruroBrowser = MiruroBrowser(this, flutterEngine.dartExecutor.binaryMessenger)
         moviepireBrowser = MoviepireBrowser(this, flutterEngine.dartExecutor.binaryMessenger)
         fctv = Fctv(flutterEngine.dartExecutor.binaryMessenger)
-        pip = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flick/pip").also { channel ->
+        backupFiles = BackupFiles(this, flutterEngine.dartExecutor.binaryMessenger)
+        pip =MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flick/pip").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "supported" -> result.success(supportsPip)
@@ -63,6 +66,12 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (backupFiles?.onActivityResult(requestCode, resultCode, data) != true) {
+            super.onActivityResult(requestCode, resultCode, data)
         }
     }
 
@@ -106,6 +115,8 @@ class MainActivity : FlutterActivity() {
         moviepireBrowser = null
         fctv?.dispose()
         fctv = null
+        backupFiles?.dispose()
+        backupFiles = null
         super.onDestroy()
     }
 }
