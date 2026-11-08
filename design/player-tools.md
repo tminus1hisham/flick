@@ -68,7 +68,7 @@ Vertical drag on the left half sets brightness, on the right half volume.
 | Picture fit | None | n/a | Save failure: picture kept, notice | Works | Selected segment |
 | Sleep timer | None | Off | n/a: local only | Works | Time left; toast on firing |
 | Touch lock | None | n/a | Auto-unlocks on a playback error | Works | Chip on touch |
-| Audio sync | Controls disabled during a write | "In sync" | Inline Retry | Works | Value label |
+| Audio sync | None: presses add up during a write, because disabling a step would move TV focus | "In sync" | Inline Retry | Works | Value label |
 | Chapters | Row absent until known | Row absent under 2 | Parse failure reads as none | Works from local media | List with current mark |
 | Swipe | None | n/a | Brightness failure: gesture ignored silently, volume unaffected | Works | HUD with level |
 

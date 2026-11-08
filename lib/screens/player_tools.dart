@@ -80,12 +80,15 @@ class ToolRow extends StatelessWidget {
 
 /// A set of options with one selected, marked by the house slash as well as the outline.
 class ToolChoices<T> extends StatelessWidget {
-  const ToolChoices({required this.label, required this.options, required this.value, required this.onChanged, super.key});
+  const ToolChoices({required this.label, required this.options, required this.value, required this.onChanged, this.autofocus = false, super.key});
 
   final String label;
   final List<(T, String)> options;
   final T value;
   final ValueChanged<T>? onChanged;
+
+  /// Lands the remote on the selected option when the sheet opens, as Speed does. For the sheet's first row.
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +101,7 @@ class ToolChoices<T> extends StatelessWidget {
           _ToolButton(
             text,
             selected: option == value,
+            autofocus: autofocus && option == value,
             onPressed: changed == null ? null : () {
               if (option != value) {
                 if (!context.tv) HapticFeedback.selectionClick();
@@ -463,11 +467,11 @@ class GestureHud extends StatelessWidget {
 }
 
 class _ToolButton extends StatelessWidget {
-  const _ToolButton(this.label, {required this.onPressed, this.selected = false});
+  const _ToolButton(this.label, {required this.onPressed, this.selected = false, this.autofocus = false});
 
   final String label;
   final VoidCallback? onPressed;
-  final bool selected;
+  final bool selected, autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -481,6 +485,7 @@ class _ToolButton extends StatelessWidget {
       child: ExcludeFocus(
         excluding: !enabled,
         child: RevealArea(child: FocusFrame.button(
+          autofocus: autofocus,
           semanticLabel: label,
           onActivate: onPressed,
           child: Opacity(

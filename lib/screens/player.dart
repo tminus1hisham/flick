@@ -14,12 +14,15 @@ import '../kit/focus.dart';
 import '../history.dart';
 import '../addons.dart' show Subtitle;
 import '../chapters.dart';
+import '../audio_sync.dart';
+import 'audio_sync_row.dart';
 import '../playback.dart';
 import '../pip.dart';
 import '../live.dart';
 import '../queue.dart';
 import '../kit/sidebar.dart';
 import '../kit/sheet.dart';
+import 'picture_fit.dart';
 import 'player_feedback.dart';
 import 'player_toast.dart';
 import 'player_tools.dart';
@@ -987,6 +990,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _added.clear();
       _selected = null;
       _timing.clear();
+      unawaited(_audioSync.newVideo());
       _lastPlaybackError = null;
       setState(() => _error = null);
       await _open(Duration.zero);
@@ -1403,6 +1407,8 @@ class _PlayerScreenState extends State<PlayerScreen>
           (_failedWhileSwitching || !_started || _player.state.playing);
       await _adopt(next);
       if (!mounted) return;
+      // Drift belongs to a release. Not in _adopt: Retry goes through there too.
+      unawaited(_audioSync.newVideo());
       _added.clear();
       _lastPlaybackError = null;
       setState(() {
@@ -2220,7 +2226,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     _nextBar.dispose();
     _tvRefresh.dispose();
     _skipOffer.dispose();
+    _fit.dispose();
     _controlNotice.dispose();
+    _audioSync.dispose();
     for (final s in _subs) {
       s.cancel();
     }
@@ -2348,11 +2356,39 @@ class _PlayerScreenState extends State<PlayerScreen>
   );
 
   // One stub per item in morefeature.md: each branch replaces only its own.
-  Widget? _fitRow() => null;
+  /// Held here, not read from settings on each build: Video re-applies a
+  /// changed `fit`, so a failed save rolling the setting back would move the
+  /// picture. The notifier is shared with media_kit's fullscreen route.
+  late final ValueNotifier<BoxFit> _fit = ValueNotifier(settings.videoFit)
+    ..addListener(() => _video.currentState?.update(fit: _fit.value));
+
+  Future<void> _chooseFit(BoxFit fit) async {
+    if (await choosePictureFit(_fit, fit) || !mounted) return;
+    // Under the open sheet the notice would go unheard, so it waits for the
+    // close, which _sheet reports through _tvRefresh.
+    void show() {
+      if (_sheetShowing) return;
+      _tvRefresh.removeListener(show);
+      _controlNotice.value =
+          'Could not save the picture choice. It applies to this video only.';
+    }
+
+    _tvRefresh.addListener(show);
+    show();
+  }
+
+  Widget? _fitRow() => PictureFitRow(picture: _fit, onChanged: _chooseFit);
 
   Widget? _sleepRow() => null;
 
-  Widget? _syncRow() => null;
+  late final _audioSync = AudioSync(
+    (seconds) => (_player.platform as NativePlayer).setProperty(
+      'audio-delay',
+      '$seconds',
+    ),
+  );
+
+  Widget? _syncRow() => AudioSyncRow(sync: _audioSync);
 
   List<Chapter> _chapters = const [];
   Segments? _lookup;
@@ -2772,6 +2808,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               child: Video(
                 key: _video,
                 controller: _controller,
+                fit: _fit.value,
                 subtitleViewConfiguration: subtitleView(_appearance),
                 // Android onStop pauses playback after PiP is dismissed.
                 pauseUponEnteringBackgroundMode: !_androidPip,
@@ -3000,6 +3037,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         Video(
           key: _video,
           controller: _controller,
+          fit: _fit.value,
           subtitleViewConfiguration: subtitleView(_appearance),
           controls: NoVideoControls,
           onExitFullscreen: setPlayerPresentation,
