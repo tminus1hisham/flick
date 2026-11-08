@@ -5,7 +5,7 @@ import 'package:flick/addons.dart';
 import 'package:flick/kit/dial.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/settings.dart';
-import 'package:flick/screens/sources.dart' show LedgerSwitch, UpdateRow, rowEdgeInset;
+import 'package:flick/screens/sources.dart' show LedgerSwitch, ToggleRow, UpdateRow, rowEdgeInset;
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -238,6 +238,40 @@ void main() {
         tester.view.resetViewInsets();
         await tester.pumpAndSettle();
       }
+    });
+
+    testWidgets('rows pass behind the curve: above it a tap reaches the row, and the list still ends clear of the dial', (tester) async {
+      await _pump(tester);
+      tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(2);
+      await tester.pumpAndSettle();
+      final dial = tester.getRect(find.byType(SettingsDial));
+      // Inside the strip's top, at the screen's edge: outside the rim's circle.
+      final corner = Offset(4, dial.top + 8);
+      final list = find.ancestor(of: find.text('Add a source'), matching: find.byType(Scrollable)).first;
+      final position = tester.state<ScrollableState>(list).position;
+      // Bring a row under the corner.
+      final rows = find.byType(ToggleRow);
+      final row = tester.getRect(rows.first);
+      position.jumpTo(position.pixels + row.center.dy - corner.dy);
+      await tester.pump();
+      final under = rows.evaluate().map((e) => e.widget as ToggleRow).firstWhere((r) => tester.getRect(find.byWidget(r)).contains(corner));
+      final before = addons.isEnabled(addons.all.firstWhere((a) => a.name == under.title));
+      await tester.tapAt(corner);
+      await tester.pumpAndSettle();
+      expect(addons.isEnabled(addons.all.firstWhere((a) => a.name == under.title)), !before, reason: 'the row behind took the tap');
+      expect(_page(tester), 2, reason: 'the dial did not');
+
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+      expect(tester.getRect(rows.last).bottom, lessThanOrEqualTo(dial.top), reason: 'the last row ends above the dial');
+    });
+
+    testWidgets('inside the rim the dial still takes touches', (tester) async {
+      await _pump(tester);
+      final dial = tester.getRect(find.byType(SettingsDial));
+      await tester.dragFrom(Offset(dial.center.dx, dial.top + 30), const Offset(-120, 0));
+      await tester.pumpAndSettle();
+      expect(_page(tester), 1);
     });
 
     testWidgets('under reduced motion auto-skip leaves on the next frame', (tester) async {

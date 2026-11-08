@@ -87,13 +87,15 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       await settings.restoreSaved();
       if (mounted) {
         setState(() => _failure = (slot: slot, message: describe(), write: write, describe: describe));
-        // A failure under the last row can sit behind the dial. Scroll it into view; focus stays where it was.
+        // A failure under the last row can sit behind the dial. Scroll it into view, clear of the dial (which the
+        // panel's bottom padding stands for); focus stays where it was.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final failureContext = _failureKey.currentContext;
-          if (failureContext == null || !failureContext.mounted) return;
+          final box = failureContext?.findRenderObject();
+          if (failureContext == null || !failureContext.mounted || box is! RenderBox) return;
           final still = MediaQuery.disableAnimationsOf(failureContext);
-          Scrollable.ensureVisible(failureContext,
-            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          box.showOnScreen(
+            rect: Offset.zero & Size(box.size.width, box.size.height + MediaQuery.paddingOf(failureContext).bottom),
             duration: still ? Duration.zero : FlickTokens.stateDuration, curve: FlickTokens.curveIn);
         });
       }
@@ -287,17 +289,32 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
           Expanded(child: Focus(canRequestFocus: false, skipTraversal: true, includeSemantics: false, onKeyEvent: _panelKey,
             child: FadeTransition(opacity: _fade, child: IndexedStack(index: _stop, children: _panels())))),
         ])
-      : Column(children: [
-          Expanded(child: PageView(
-            controller: _pages,
-            // Locked while typing, so moving the cursor can't change stop. PageView adds the snap.
-            physics: _typing ? const NeverScrollableScrollPhysics() : const ClampingScrollPhysics(),
-            onPageChanged: (_) => HapticFeedback.selectionClick(),
-            children: _panels(),
-          )),
+      : LayoutBuilder(builder: (context, constraints) {
+          // Round, the dial lies over the panels' foot and rows pass behind its curve, so each list ends the
+          // strip's height further up. Flat tabs are a plain bar below the panels.
+          final round = !dialIsFlat(context, constraints.maxWidth);
           // Sinks away for the keyboard rather than vanishing.
-          Unfold(open: !_typing, alignment: Alignment.topCenter, child: SettingsDial(controller: _pages, labels: _stops)),
-        ])),
+          final dial = Unfold(open: !_typing, alignment: Alignment.topCenter, child: SettingsDial(controller: _pages, labels: _stops));
+          final media = MediaQuery.of(context);
+          return Column(children: [
+            // The PageView keeps its place in the tree either way, so its pages keep their state when the dial
+            // turns flat or round.
+            Expanded(child: Stack(children: [
+              Positioned.fill(child: MediaQuery(
+                data: round ? media.copyWith(padding: media.padding.copyWith(bottom: media.padding.bottom + dialStripHeight)) : media,
+                child: PageView(
+                  controller: _pages,
+                  // Locked while typing, so moving the cursor can't change stop. PageView adds the snap.
+                  physics: _typing ? const NeverScrollableScrollPhysics() : const ClampingScrollPhysics(),
+                  onPageChanged: (_) => HapticFeedback.selectionClick(),
+                  children: _panels(),
+                ),
+              )),
+              if (round) Positioned(left: 0, right: 0, bottom: 0, child: dial),
+            ])),
+            if (!round) dial,
+          ]);
+        })),
   );
 }
 
