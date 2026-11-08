@@ -60,6 +60,8 @@ void main() {
     final store = _Store(tester)..fail = true;
     await _pump(tester);
     await _stop(tester, 'Language');
+    // Below the first screenful since Stereo audio joined the stop.
+    await tester.ensureVisible(find.text('Subtitle background', skipOffstage: false)); await tester.pumpAndSettle();
     final larger = find.ancestor(of: find.byIcon(Icons.add), matching: find.byType(FocusFrame));
     final frame = tester.widget<FocusFrame>(larger);
     FocusManager.instance.rootScope.descendants
@@ -110,6 +112,10 @@ void main() {
     _Store(tester).fail = true;
     await _pump(tester);
     await _stop(tester, 'Language');
+    // At the list's end the last row sits just above the dial.
+    final list = find.ancestor(of: find.text('Audio language'), matching: find.byType(Scrollable)).first;
+    final position = tester.state<ScrollableState>(list).position;
+    position.jumpTo(position.maxScrollExtent); await tester.pumpAndSettle();
     await tester.tap(find.text('Subtitle background')); await tester.pumpAndSettle();
     final message = find.textContaining('Could not save Subtitle background');
     expect(message, findsOneWidget);
@@ -157,7 +163,8 @@ void main() {
     expect(settings.audioLanguage, isNull);
 
     await tester.tap(find.text('Subtitle language')); await tester.pumpAndSettle();
-    await tester.tap(find.text('Off')); await tester.pumpAndSettle();
+    // The sheet's Off, built last: Stereo audio's row also reads Off.
+    await tester.tap(find.text('Off').last); await tester.pumpAndSettle();
     expect(settings.subtitleLanguage, 'off');
 
     store.fail = true;
@@ -166,6 +173,27 @@ void main() {
     await tester.tap(find.text('Japanese')); await tester.pumpAndSettle();
     expect(find.text('Could not save subtitle language. Still Off.'), findsOneWidget);
     expect(settings.subtitleLanguage, 'off');
+  });
+
+  testWidgets('Original is an audio choice that saves and shows on the row; Stereo audio saves in one tap', (tester) async {
+    final store = _Store(tester);
+    await _pump(tester);
+    await _stop(tester, 'Language');
+    await tester.tap(find.text('Audio language')); await tester.pumpAndSettle();
+    await tester.tap(find.text('Original')); await tester.pumpAndSettle();
+    expect(store.values['flutter.audioLanguage'], 'original');
+    expect(find.text('Original'), findsOneWidget, reason: 'the row names the choice');
+
+    expect(settings.stereoAudio, isFalse);
+    expect(find.text('For TV boxes that play video without sound'), findsOneWidget);
+    await tester.tap(find.text('Stereo audio')); await tester.pumpAndSettle();
+    expect(store.values['flutter.stereoAudio'], isTrue);
+    expect(settings.stereoAudio, isTrue);
+
+    store.fail = true;
+    await tester.tap(find.text('Stereo audio')); await tester.pumpAndSettle();
+    expect(find.text('Could not save Stereo audio. Still On.'), findsOneWidget);
+    expect(settings.stereoAudio, isTrue);
   });
 
   testWidgets('appearance saves, and a failure keeps both the row and the sample at the confirmed value', (tester) async {

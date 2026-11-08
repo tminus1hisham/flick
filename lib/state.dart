@@ -95,7 +95,15 @@ class Settings {
   Future<void> saveSpeed(int bytesPerSec, {required bool metered}) =>
       _prefs.setInt(metered ? 'speedMetered' : 'speedWifi', bytesPerSec);
 
+  /// A language code, 'original' for the release's own default track, or null for the engine's choice.
   String? get audioLanguage => _prefs.getString('audioLanguage');
+
+  /// Two-channel output, for boxes that play surround video without sound. Applies from the next video.
+  bool get stereoAudio => _prefs.getBool('stereoAudio') ?? false;
+  Future<void> saveStereoAudio(bool on) async {
+    if (!await _prefs.setBool('stereoAudio', on)) throw StateError('Could not save stereo preference');
+  }
+
   /// A language code, 'off', or null to use the device-language default.
   String? get subtitleLanguage => _prefs.getString('subtitleLanguage');
 

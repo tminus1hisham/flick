@@ -18,7 +18,8 @@ Delta to `design/brief.md` and `design/spec.md`. Decided 2026-11-05 by Claude an
 | | Auto-skip intros and recaps | switch, indented, only while the row above is on | Off | `saveAutoSkip` |
 | | Swipe for brightness and volume | switch, phone only | On | `saveSwipeControls` |
 | | Intro data provided by IntroDB (introdb.app) | text | | |
-| Language | Audio language | opens option sheet | Automatic | `saveAudioLanguage` |
+| Language | Audio language | opens option sheet; Automatic, Original, then languages | Automatic | `saveAudioLanguage` |
+| | Stereo audio (For TV boxes that play video without sound) | switch | Off | `saveStereoAudio` |
 | | Subtitle language | opens option sheet | Device language | `saveSubtitleLanguage` |
 | | Subtitle sample | live preview | | |
 | | Text size | stepper, 75 to 200 by 25 | 100% | `saveSubtitleAppearance` |
@@ -54,7 +55,7 @@ Settings tab ─► last stop this session (Playback on launch)
 | Offline | no different: all local | link check reports `Couldn't reach it` | `Couldn't reach GitHub` |
 | Success | value changes in place, words and switch together | row fades in; Remove gives inline Undo | `You're on the latest version.` |
 
-**Allowed to scroll:** Sources always. Playback, Language and App fit 360x640 at normal text and may scroll only when text grows or an error line is showing.
+**Allowed to scroll:** Sources always, and Language by about one row at 360x640 since Stereo audio. Playback and App fit 360x640 at normal text and may scroll only when text grows or an error line is showing.
 
 **Interaction**
 - Sheet only for the language lists. No dialogs or snackbars.
@@ -143,7 +144,7 @@ Read from `View.of(context).viewInsets` in `didChangeMetrics`, because the shell
 - `kept: painted rim and ticks, because the wheel is the owner's explicit request and the premium bar`.
 - `kept: live subtitle sample, because a size change has no other visible effect here`.
 - `kept: hiding the dial while typing, because it would otherwise sit on the keyboard and take the form's room`.
-- Panels always permit vertical scrolling; the no-scroll fit at normal text is a tested target, measured after real insets, never a clipping constraint. Arithmetic: Playback 5×64 + credit 40 = 360 of 404. Language 2×64 + 104 + gaps 24 + 2×64 = 384 of 404. TV rows are 88 dp, so TV panels scroll under D-pad reveal. Both fit. App 2×64 + the update row fits (tested at 360x640 with Maximum quality). Sources on the allowed list.
+- Panels always permit vertical scrolling; the no-scroll fit at normal text is a tested target, measured after real insets, never a clipping constraint. Arithmetic: Playback 5×64 + credit 40 = 360 of 404. Language 2×64 + Stereo audio's 75 + 104 + gaps 24 + 2×64 = 459 of 404, so Language scrolls by its Stereo row at 360x640 (the user put the row there on 2026-11-08, beside the audio it changes; tested to scroll no more than that row). TV rows are 88 dp, so TV panels scroll under D-pad reveal. Both fit. App 2×64 + the update row fits (tested at 360x640 with Maximum quality). Sources on the allowed list.
 
 ### Codex review, round 1
 Accepted: three-swipe wording; fixed radius with clipping (not Codex's centred 360 viewport, which would leave the rim ending in mid-air on a 393 dp phone); clipped hit regions; scaled velocity and clamped ends; attempted-value Retry; full caption treatment with a six-size test; TV Left/Right rules; TV panel fade; measured fit.
