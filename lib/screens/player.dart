@@ -143,13 +143,21 @@ String subtitleLanguageName(String code) {
   return code.isEmpty ? 'Unknown language' : code;
 }
 
+/// The saved audio preference that asks for the release's own track rather than a language.
+const originalAudio = 'original';
+
 /// Match language rather than a track ID, which can change between files/opens.
+/// [originalAudio] takes the track the file marks default, which is usually the original, else the first.
 AudioTrack? preferredAudioTrack(
   List<AudioTrack> tracks,
   String? preference, {
   AudioTrack? choice,
 }) {
   final audio = tracks.where((t) => t.id != 'auto' && t.id != 'no');
+  if (choice == null && preference == originalAudio) {
+    return audio.where((t) => t.isDefault == true).firstOrNull ??
+        audio.firstOrNull;
+  }
   final language = subtitleLanguage(
     (choice == null ? preference : choice.language) ?? 'und',
   );
@@ -2115,6 +2123,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       // A CDN that closes the connection after each segment turns ffmpeg's reuse of it into a reconnect wait per segment.
       // Phone, same source and Wi-Fi: 20-50 KB/s with audio errors and corrupted frames, 500-750 KB/s without reuse.
       ('demuxer-lavf-o', 'http_persistent=0'),
+      ('audio-channels', settings.stereoAudio ? 'stereo' : 'auto-safe'),
       (
         'stream-lavf-o',
         'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5',

@@ -313,14 +313,16 @@ void main() {
       expect(find.text('Auto-skip intros and recaps'), findsOneWidget);
     });
 
-    testWidgets('Playback and Language fit 360×640 without scrolling', (tester) async {
+    testWidgets('Playback fits 360×640 without scrolling; Language scrolls by less than its Stereo row', (tester) async {
       await _pump(tester);
       final playback = find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first;
       expect(tester.state<ScrollableState>(playback).position.maxScrollExtent, 0);
       await tester.tap(find.text('Language'));
       await tester.pumpAndSettle();
+      // Stereo audio sits with Audio language, so Language scrolls a little at this size (the user's choice).
       final language = find.ancestor(of: find.text('Audio language'), matching: find.byType(Scrollable)).first;
-      expect(tester.state<ScrollableState>(language).position.maxScrollExtent, 0);
+      final stereo = tester.getSize(find.ancestor(of: find.text('Stereo audio'), matching: find.byType(InkWell)).first).height;
+      expect(tester.state<ScrollableState>(language).position.maxScrollExtent, lessThanOrEqualTo(stereo));
     });
 
     for (final stop in ['Playback', 'Language', 'Sources', 'App']) {
@@ -570,7 +572,8 @@ void main() {
       await _pump(tester, tv: true, size: const Size(960, 540));
       await _key(tester, LogicalKeyboardKey.tab);
       await _key(tester, LogicalKeyboardKey.arrowRight);
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
+        // Audio language, Stereo audio, Subtitle language, then the stepper.
         await _key(tester, LogicalKeyboardKey.arrowDown);
       }
       expect(_focusOn(find.byIcon(Icons.remove)) || _focusOn(find.byIcon(Icons.add)), isTrue);

@@ -34,12 +34,6 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 - **Benefit:** The right captions appear without opening a panel, without speaker labels or sound descriptions.
 - **Done when:** the three behaviours work from Settings on phone and TV, an explicit choice still wins, and the existing track tests stay green.
 
-### 18. High priority: audio preference and output
-
-- **Gap:** No "original language" audio preference or stereo output option. WuPlay: v0.6.2, v0.9.5. Boxes without surround support can play video with no sound; mpv's `audio-channels` isn't set anywhere in `lib/`.
-- **Benefit:** Anime and foreign films open in their original audio, and low-end TV boxes have a fix for silent video.
-- **Done when:** both settings persist and apply on the next video, with Up Next and Retry keeping them.
-
 ### 19. Medium priority: playback and catalog controls
 
 - **Show, hide and reorder catalogs; rename addons; catalog cache** (v0.5.0, v0.6.4). Catalog rows currently always refetch.
@@ -82,6 +76,7 @@ For every relevant scenario, check phone/TV accessibility: TalkBack, larger text
 - **Already implemented:** Persisted normalized audio/subtitle language, explicit Off, fresh-track language matching, exact current-video choices on Retry and embedded offline tracks.
 - **Remaining:** Native track application after restart, episode change, Retry and offline playback; missing preferred language, failed external subtitle loading and explicit choices overriding defaults. Tracks without language metadata are remembered only within the current video.
 - **Evidence:** `Settings` in `lib/state.dart`, the shared player, `test/player_tracks_test.dart` and `design/player-preferences.md`.
+- **Original audio and Stereo audio (2026-11-08):** on a phone and a TV, Original picks a dubbed release's original track (a release whose default flag is set on the original), and a manual pick then replaces it. Stereo audio restores sound on a TV box that plays surround video silently, from the next video, through Up Next and Retry.
 
 ### 3. Subtitle timing/readability: device acceptance
 

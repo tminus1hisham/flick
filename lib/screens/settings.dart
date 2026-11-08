@@ -10,7 +10,7 @@ import '../stream_pick.dart' show maxQualityChoices;
 import '../trailers.dart' show trailerPreviews;
 import '../theme.dart';
 import 'history.dart';
-import 'player.dart' show subtitleLanguageChoices, subtitleLanguageName;
+import 'player.dart' show originalAudio, subtitleLanguageChoices, subtitleLanguageName;
 import 'sources.dart';
 import 'subtitle_adjustments.dart' show subtitleView;
 
@@ -124,10 +124,10 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min,
     children: [control, ?_failureAt(slot)]);
 
-  Widget _toggle(String title, bool Function() read, Future<void> Function(bool) save) {
+  Widget _toggle(String title, bool Function() read, Future<void> Function(bool) save, {String? subtitle}) {
     final on = read();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      ToggleRow(title: title, on: on, onTap: () {
+      ToggleRow(title: title, subtitle: subtitle, on: on, onTap: () {
         HapticFeedback.selectionClick();
         _save(title, () => save(!on), () => 'Could not save $title. Still ${read() ? 'On' : 'Off'}.');
       }),
@@ -144,6 +144,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     final current = audio ? settings.audioLanguage : settings.subtitleLanguage;
     final picked = await _choose<String>(audio ? 'Audio language' : 'Subtitle language', [
       (null, audio ? 'Automatic' : 'Device language'),
+      if (audio) (originalAudio, 'Original'),
       if (!audio) ('off', 'Off'),
       for (final (code, name) in subtitleLanguageChoices) (code, name),
     ], current);
@@ -154,7 +155,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   }
 
   String _language(String? code, String fallback) =>
-      code == null ? fallback : code == 'off' ? 'Off' : subtitleLanguageName(code);
+      code == null ? fallback : code == 'off' ? 'Off' : code == originalAudio ? 'Original' : subtitleLanguageName(code);
   String _audioName() => _language(settings.audioLanguage, 'Automatic');
   String _subtitleName() => _language(settings.subtitleLanguage, 'Device language');
 
@@ -217,6 +218,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     final larger = look.size < 200 ? () => _setSize(look.size + 25) : null;
     return _Panel(children: [
       _slot('audio', _link('Audio language', value: _audioName(), onTap: () => _pickLanguage(audio: true))),
+      // With the audio it changes. Language scrolls slightly at 360x640 for it (the user's choice, 2026-11-08).
+      _toggle('Stereo audio', () => settings.stereoAudio, settings.saveStereoAudio,
+        subtitle: 'For TV boxes that play video without sound'),
       _slot('subtitles', _link('Subtitle language', value: _subtitleName(), onTap: () => _pickLanguage(audio: false))),
       const SizedBox(height: FlickTokens.railGap),
       Padding(

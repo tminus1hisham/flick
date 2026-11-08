@@ -46,6 +46,15 @@ void main() {
       final next = AudioTrack('97', 'Japanese next episode', 'jpn');
       expect(preferredAudioTrack([english, next], 'ja'), next);
     });
+    test('Original takes the track the file marks default, else the first', () {
+      final dub = AudioTrack('1', 'English dub', 'eng');
+      final original = AudioTrack('2', 'Japanese', 'jpn', isDefault: true);
+      expect(preferredAudioTrack([AudioTrack.auto(), dub, original], originalAudio), original);
+      expect(preferredAudioTrack([AudioTrack.auto(), AudioTrack.no(), english, japanese], originalAudio), english,
+        reason: 'no default flag: the first real track');
+      expect(preferredAudioTrack([AudioTrack.auto(), AudioTrack.no()], originalAudio), isNull);
+      expect(preferredAudioTrack([dub, original], originalAudio, choice: dub), dub, reason: 'a choice in this video still wins');
+    });
     test('missing language or no preference leaves the engine fallback alone', () {
       expect(preferredAudioTrack([english], 'fr'), isNull);
       expect(preferredAudioTrack([english], null), isNull);
