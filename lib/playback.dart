@@ -10,6 +10,7 @@ import 'screens/player.dart';
 import 'screens/title.dart';
 import 'state.dart';
 import 'stream_start.dart';
+import 'touch_lock.dart';
 import 'upnext.dart';
 
 /// What the player needs to name a title and find its subtitles; [meta], when known, finds the next episode and runtime.
@@ -95,6 +96,7 @@ final class PickStream extends AddonNext {
 /// lets Up Next find the next episode's stream in the same binge group. Returns when the user is back on a stream list.
 Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addon, Duration? start, QueuedMovie? queued, bool fade = false}) async {
   queued ??= movieQueue.items.where((m) => m.sameMovie(p.videoId, addon?.base, scope: p.scope) && p.type == 'movie').firstOrNull;
+  final lock = TouchLock();
   for (var moved = false;; moved = true) {
     final external = s?.externalUrl;
     if (external != null) {
@@ -112,7 +114,7 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
     final video = p, from = start;
     final handOff = fade && !moved;
     final result = await Navigator.push<Object?>(context, EpisodeRoute(next: moved || fade, crossfade: handOff, builder: (_) => PlayerScreen(
-        title: title, starter: starter, playback: video, start: from, onStarted: started, next: next, panelShown: handOff)));
+        title: title, starter: starter, playback: video, start: from, onStarted: started, next: next, panelShown: handOff, touchLock: lock)));
     // Before the next episode's add (same season pack), or this release would remove the torrent under it.
     await starter.close();
     if (!context.mounted) return;

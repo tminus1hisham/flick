@@ -83,6 +83,15 @@ This file is the shared source for continuing the work in a new session. Read it
 
 Verification: full Flutter run 862 pass (`build/parity-full.log` in the worktree), `flutter analyze lib test` clean, both design gates zero. Each fix's test fails with the fix set aside (transitions, scroll, scale, sessions, seek accumulation). `flutter build windows --debug` passes. No Android APK or Kotlin run (no Android code changed). Nothing on a phone or TV.
 
+### Player tools batch integrated (branch `player-tools`, 2026-11-08; not merged into `main`, not pushed)
+
+`player-tools` now holds all six items: Picture fit, Audio sync, Chapters, Sleep timer, Swipe brightness and volume, Touch lock (spec `design/player-tools.md`, tracker `morefeature.md` in the main checkout). Their sessions had ended; `stremio-7e` took over Chapters, Sleep and Swipe (Swipe's work was uncommitted; checkpointed as `44572be`), checked each and merged them in order.
+- Each item: analyze clean, design gates zero, named tests pass (chapters 31, sleep 36, swipe 39); negative gates failed with the code set aside (IntroDB wins and the title word boundary; End of this video blocking autoplay and the fade's base; swipe edges and hysteresis). Swipe: 61 Kotlin tests pass, debug APK built in `../stremio-player-swipe`.
+- Swipe reads raw pointer events, not a drag recognizer, because media_kit's drag always wins the arena (`design/decisions.md`).
+- **Viewing history moved to the App stop** (user's choice): the swipe switch made Playback 58 px too tall for 360x640. On `main` the App stop is Android-only, so the merge into `main` must keep App on every platform with only `UpdateRow` gated by `device.android`.
+- New prefs keys `videoFit` and `swipeControls` need a line in `lib/backup.dart` once `backup-restore` is merged.
+- Full run on the integrated branch: 984 pass (`build/player-tools-full2.log` in `../stremio-player-tools`). Nothing has run on a device: swipe feel and brightness restore, the lock over fullscreen, sleep fade/pause, chapter notches on TV, TalkBack.
+
 `lib/screens/title.dart` has an uncommitted one-line edit in the shared tree (removes the Sources button's glass background). Its owner is unknown: `stremio-b4` says it isn't theirs, and it isn't the skip work's. It was left uncommitted.
 
 ### Title-only loading for Discover and Anime (branch `auto-stream-design-fixes`, uncommitted)

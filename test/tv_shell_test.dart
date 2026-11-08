@@ -196,7 +196,7 @@ void main() {
     }
   });
 
-  testWidgets('l: on Windows Settings has no previews switch or App stop, and Viewing history opens', (tester) async {
+  testWidgets('l: on Windows Settings has no previews switch or update row, and Viewing history opens from App', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final semantics = tester.ensureSemantics();
     try {
@@ -209,10 +209,10 @@ void main() {
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(find.text('Autoplay previews', skipOffstage: false), findsNothing);
       expect(find.byType(UpdateRow, skipOffstage: false), findsNothing, reason: 'the updater installs Android APKs');
-      expect(tester.widget<SettingsStops>(find.byType(SettingsStops)).labels, ['Playback', 'Language', 'Sources']);
-      expect(find.bySemanticsLabel('Playback, tab 1 of 3'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Viewing history'), 200,
-        scrollable: find.ancestor(of: find.text('Autoplay next episode'), matching: find.byType(Scrollable)).first);
+      // App stays for Viewing history; only its update row is Android-only.
+      expect(tester.widget<SettingsStops>(find.byType(SettingsStops)).labels, ['Playback', 'Language', 'Sources', 'App']);
+      expect(find.bySemanticsLabel('Playback, tab 1 of 4'), findsOneWidget);
+      await tester.tap(find.text('App'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Viewing history'));
       await tester.pumpAndSettle();
@@ -359,9 +359,16 @@ void main() {
       final restored = Settings();
       await restored.load();
       expect(restored.autoplayPreviews, isTrue);
-      await tester.scrollUntilVisible(find.text('Viewing history'), 200,
-        scrollable: find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first);
-      await tester.pumpAndSettle();
+      // Viewing history lives in the App stop. TV: Up from the first row to the tabs, Right to App.
+      if (tv) {
+        await key(tester, LogicalKeyboardKey.arrowUp);
+        for (var i = 0; i < 3; i++) {
+          await key(tester, LogicalKeyboardKey.arrowRight);
+        }
+      } else {
+        tester.widget<PageView>(find.descendant(of: find.byType(SettingsScreen), matching: find.byType(PageView))).controller!.jumpToPage(3);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text('Viewing history')); await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsOneWidget);
       await tester.tap(find.text('Back')); await tester.pumpAndSettle();

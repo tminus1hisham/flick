@@ -16,7 +16,7 @@ Delta to `design/brief.md` and `design/spec.md`. Decided 2026-11-05 by Claude an
 | | Autoplay next episode | switch | On | `saveAutoplayNext` |
 | | Skip intro button | switch | On | `saveSkipSegments` |
 | | Auto-skip intros and recaps | switch, indented, only while the row above is on | Off | `saveAutoSkip` |
-| | Viewing history | navigation | | `HistoryScreen` |
+| | Swipe for brightness and volume | switch, phone only | On | `saveSwipeControls` |
 | | Intro data provided by IntroDB (introdb.app) | text | | |
 | Language | Audio language | opens option sheet | Automatic | `saveAudioLanguage` |
 | | Subtitle language | opens option sheet | Device language | `saveSubtitleLanguage` |
@@ -26,7 +26,8 @@ Delta to `design/brief.md` and `design/spec.md`. Decided 2026-11-05 by Claude an
 | Sources | Add a source | action, expands the existing form inline | collapsed | `addons.add` |
 | | Added by you | Remove, inline Undo | | `addons.remove/restore` |
 | | Built-ins (7) | switch; Cinemeta locked | per addon | `addons.setEnabled` |
-| App | Check for updates | existing `_UpdateRow` state machine | | |
+| App | Viewing history | navigation | | `HistoryScreen` |
+| | Check for updates | existing `_UpdateRow` state machine | | |
 
 No stored key changes, so no migration. Downloads' Wi-Fi only stays in Downloads.
 
@@ -36,7 +37,7 @@ Settings tab ─► last stop this session (Playback on launch)
   swipe panels / drag wheel / tap neighbour label ─► next stop
   toggle ─► saved, one tap
   language row ─► option sheet ─► back on the row
-  Viewing history ─► its page ─► Back returns to Playback, focus restored
+  Viewing history ─► its page ─► Back returns to App, focus restored
   Add a source ─► form inline, keyboard ─► dial hidden, paging locked ─► submit or dismiss keyboard
 ```
 

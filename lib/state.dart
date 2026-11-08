@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show BoxFit;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'addons.dart';
@@ -42,6 +43,12 @@ class Settings {
     if (!await _prefs.setBool('autoplayPreviews', on)) throw StateError('Could not save preview preference');
   }
 
+  /// Vertical swipes on the player set brightness (left) and volume (right). Phone only.
+  bool get swipeControls => _prefs.getBool('swipeControls') ?? true;
+  Future<void> saveSwipeControls(bool on) async {
+    if (!await _prefs.setBool('swipeControls', on)) throw StateError('Could not save swipe preference');
+  }
+
   /// The Skip button and Up Next's outro timing, from IntroDB; off, no lookup is made.
   bool get skipSegments => _prefs.getBool('skipSegments') ?? true;
   Future<void> saveSkipSegments(bool on) async {
@@ -52,6 +59,12 @@ class Settings {
   bool get autoSkip => _prefs.getBool('autoSkip') ?? false;
   Future<void> saveAutoSkip(bool on) async {
     if (!await _prefs.setBool('autoSkip', on)) throw StateError('Could not save auto-skip preference');
+  }
+
+  /// How the picture meets the screen: Fit, Fill or Stretch. Anything else saved reads as Fit.
+  BoxFit get videoFit => const {'cover': BoxFit.cover, 'fill': BoxFit.fill}[_prefs.get('videoFit')] ?? BoxFit.contain;
+  Future<void> saveVideoFit(BoxFit fit) async {
+    if (!await _prefs.setString('videoFit', fit.name)) throw StateError('Could not save picture fit');
   }
 
   /// SharedPreferences updates its cache before writing, so a failed save would otherwise read back as saved.

@@ -23,7 +23,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   // App holds only the updater, which installs Android APKs.
-  final _stops = ['Playback', 'Language', 'Sources', if (device.android) 'App'];
+  final _stops = ['Playback', 'Language', 'Sources', 'App'];
   final _pages = PageController();
   late final _tabs = [for (final _ in _stops) FocusNode(debugLabel: 'Settings tab')];
   late final AnimationController _fade;
@@ -206,8 +206,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     _toggle('Skip intro button', () => settings.skipSegments, settings.saveSkipSegments),
     // One slot either way, so the rows below keep their state when this one goes.
     _autoSkipRow(),
-    _link('Viewing history', icon: Icons.history,
-      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
+    if (!context.tv) _toggle('Swipe for brightness and volume', () => settings.swipeControls, settings.saveSwipeControls),
     Padding(
       padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, FlickTokens.railGap, FlickTokens.pageGutter, 0),
       child: Text('Intro data provided by IntroDB (introdb.app)',
@@ -282,7 +281,13 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     _playback(),
     _languagePanel(),
     const SourcesList(),
-    if (device.android) const _Panel(children: [UpdateRow()]),
+    // History is the app's data, not a playback setting, and Playback has no room for it at 360x640.
+    // The updater installs Android APKs, so only that row is Android-only.
+    _Panel(children: [
+      _link('Viewing history', icon: Icons.history,
+        onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
+      if (device.android) const UpdateRow(),
+    ]),
   ];
 
   @override
