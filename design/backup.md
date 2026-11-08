@@ -35,7 +35,7 @@ Undo ─► exactly what was here before, button returns to Restore
 | State | Back up | Restore | Sheet |
 |---|---|---|---|
 | Loading | `Saving…`, button disabled | `Reading…`, then `Restoring…`, button disabled | None: the file is already read |
-| Empty | Works: a fresh install still has settings | A backup with no lists still restores settings | Only the rows that aren't zero, and always Settings |
+| Empty | Works: a fresh install still has settings | A backup with no lists still restores settings | Only non-zero counts; with none, `Only settings` |
 | Error | Inline with Retry: `Couldn't save the backup. Try another location.` | Inline with Retry: `That isn't a Flick backup.` / `This backup is from a newer version of Flick. Update Flick, then try again.` / `Couldn't read that file. Pick it again.` / `Couldn't restore, so nothing changed.` | n/a |
 | No picker | Inline, no Retry: `This TV has no file picker, so it can't save or open backup files.` | Same | n/a |
 | Offline | Works; a cloud location may fail, which is the save error | Same as save | Works |
@@ -101,9 +101,11 @@ A typed table, never "every key": a restored file is untrusted, and `Settings`' 
 No permissions: the picker grants access to the one document. No `<queries>` entry: `startActivityForResult` isn't affected by package visibility, and `ActivityNotFoundException` is the check.
 
 ### Sheet (visual by Codex)
-Through `showFlickSheet`. Heading `Restore this backup?`; `Made 6 Nov 2026`. One line per non-zero list with its count in tabular figures: My List, Favourites, Likes, Continue Watching, Queue, Sources you added (with names, truncated to two lines). Under the date and above the counts, so it's read first and never falls below a TV's fold: `Replaces what's here, including your settings. Downloads stay as they are.`, or `… Downloads and your added sources stay as they are.` for a file that left sources out. The counts scroll; Cancel and Restore stay pinned below them. Actions: Cancel, Restore. Must fit 360×640 at 1.3× text without clipping, by scrolling if it has to.
+Through `showFlickSheet`. Heading `Restore this backup?` with the date in mono at the end of its line (spoken `Made 6 Nov 2026`). The counts are a grid of figures, the number in mono at heading size with its label under it, three columns on a phone and six on TV, non-zero only: My List, Favourites, Likes, Continue Watching, Queue, Sources; then the source names (two lines at most). No counts at all reads `Only settings`. Under the date and above the counts, so it's read first and never falls below a TV's fold: `Replaces what's here, including your settings. Downloads stay as they are.`, or `… Downloads and your added sources stay as they are.` for a file that left sources out. The counts scroll; Cancel and Restore stay pinned below them. Actions: Cancel, Restore. Must fit 360×640 at 1.3× text without clipping, by scrolling if it has to.
 
-The source-links sheet (`BackupSourcesSheet`) shares its language: heading, one line of reason, the names of the added sources, `Leave out` and `Include`. The two actions carry equal weight: neither is the wrong answer.
+The source-links sheet (`BackupSourcesSheet`) shares its language: heading, one line of reason, then each added source with its link in stream mono and its configuration masked (`torrentio.strem.fun/•••••`), so the risk is shown rather than described. `Leave out` and `Include` carry equal weight: neither is the wrong answer.
+
+Rows: a picker, file or save failure shows under its row without a Retry of its own, because the row's button already does that; a failed restore or Undo keeps Retry, which repeats that exact restore. Failures open with `AnimatedSize`; status lines and the Restore/Undo label crossfade at `stateDuration`; all instant under reduced motion. Critic round 1 and what changed: `design/critic/backup.md`.
 
 Source names are shown because a source is a server Flick will contact; a backup someone else made shouldn't add one unseen.
 

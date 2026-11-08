@@ -284,10 +284,13 @@ class ToggleRow extends StatelessWidget {
 
 /// A flat 64dp ledger row: name over supporting text, a 48dp control at the right.
 class LedgerRow extends StatelessWidget {
-  const LedgerRow({required this.title, this.subtitle, this.leading, this.trailing, super.key});
+  const LedgerRow({required this.title, this.subtitle, this.leading, this.trailing, this.crossfade = false, super.key});
   final String title;
   final String? subtitle;
   final Widget? leading, trailing;
+
+  /// Crossfades a changing subtitle (a status line) over `stateDuration`; instant under reduced motion.
+  final bool crossfade;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -304,7 +307,17 @@ class LedgerRow extends StatelessWidget {
             children: [
               Text(title, style: (context.tv ? FlickTv.card : FlickText.cardTitle).copyWith(color: FlickTokens.textPrimary)),
               if (subtitle != null)
-                Text(subtitle!, style: (context.tv ? FlickTv.body : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
+                if (crossfade)
+                  AnimatedSwitcher(
+                    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.stateDuration,
+                    switchInCurve: FlickTokens.curveIn,
+                    // Old line laid over the new one, so the row resizes once rather than twice.
+                    layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
+                    child: Text(subtitle!, key: ValueKey(subtitle),
+                      style: (context.tv ? FlickTv.body : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
+                  )
+                else
+                  Text(subtitle!, style: (context.tv ? FlickTv.body : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
             ],
           ),
         ),

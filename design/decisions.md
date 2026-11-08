@@ -163,3 +163,11 @@ Spec: `design/settings.md`. The user asked Claude and Codex to decide on a spinn
 - Found while building: added sources sit above the built-ins, or a new one would land off screen. TV Back goes straight to the rail, the same as every other tab, not the plan's tab first. No version row, because reading the version would need a package.
 - App updates moved from Sources to Settings > App, so the `/sources` route and the TV rail tab no longer show it.
 - Merged 2026-11-06 at the user's request with the critic's FAIL standing: `design/critic/settings.md`.
+
+## Backup and restore (2026-11-08)
+
+Spec: `design/backup.md`. From `morefeature.md`: My List, sources, history and settings were lost on uninstall.
+- A typed key table, not "copy every key": a restored file is untrusted and `Settings` getters cast, so a wrong-typed value would throw at startup. Other branches' new keys can't be silently missed: `test/backup_test.dart` fails naming any unclassified literal key. Agreed with the coordinating session.
+- Source links can hold private keys (raised by the coordinating session). The user chose "ask each time" over always including with a warning or always leaving them out. Leaving them out also strips them from the queue (`QueuedMovie.provider` is `addon.base`) and from addon-served posters; restoring such a file keeps this device's sources.
+- Replace with Undo, not merge. No passphrase, no automatic backups, no TV fallback without a picker (public Downloads can't be read back after reinstall). Wi-Fi only stays out: it lives natively with the downloads.
+- Codex was out of usage, so with the user's approval Claude designed the two sheets; Codex reviews them when it's back. From the renders: actions pinned under a scrolling list, and the consequence line moved above the counts, because on TV the counts ran past the fold and a remote can't scroll unfocusable text. Settings folded into that line rather than standing as a count-less row at the fold.

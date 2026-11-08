@@ -92,7 +92,9 @@ void main() {
     await tester.tap(_button('Back up'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Include your added sources?', findRichText: true), findsOneWidget);
-    expect(find.bySemanticsLabel('Source you added, 1, My Torrentio'), findsOneWidget);
+    expect(find.bySemanticsLabel('My Torrentio, link with its key hidden'), findsOneWidget);
+    expect(find.text('torrentio.example/•••••'), findsOneWidget);
+    expect(find.textContaining('SECRETKEY'), findsNothing);
     expect(picker.calls, isEmpty);
     await _press(tester, find.text('Leave out'));
     expect(picker.written, isNot(contains('SECRETKEY')));
@@ -123,8 +125,8 @@ void main() {
     await _pump(tester, {'myList': jsonEncode([{'id': 'tt2', 'type': 'movie', 'name': 'Here before'}])});
     await _press(tester, _button('Restore'));
     expect(find.textContaining('Restore this backup?', findRichText: true), findsOneWidget);
-    expect(find.text('Made 6 Nov 2026'), findsOneWidget);
     expect(find.bySemanticsLabel('My List, 1'), findsOneWidget);
+    expect(find.bySemanticsLabel('Made 6 Nov 2026'), findsOneWidget);
     expect(saved.myList.single.name, 'Here before');
 
     await _press(tester, find.widgetWithText(FilledButton, 'Restore'));
@@ -150,14 +152,15 @@ void main() {
     expect(find.textContaining('Restored'), findsNothing);
   });
 
-  testWidgets('a wrong file explains itself with Retry, which picks again', (tester) async {
+  testWidgets('a wrong file explains itself, and Restore picks again without a second Retry', (tester) async {
     final picker = _Picker(tester)..open = '{"hello": 1}';
     await _pump(tester, {});
     await _press(tester, _button('Restore'));
     expect(find.text("That isn't a Flick backup."), findsOneWidget);
     expect(find.byType(BackupSheet), findsNothing);
+    expect(_button('Retry'), findsNothing);
     picker.open = jsonEncode({'app': 'flick', 'version': 99, 'data': <String, Object>{}});
-    await _press(tester, _button('Retry'));
+    await _press(tester, _button('Restore'));
     expect(find.text('This backup is from a newer version of Flick. Update Flick, then try again.'), findsOneWidget);
     expect(picker.calls, ['open', 'open']);
   });
@@ -178,6 +181,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: false), home: Scaffold(body: BackupSheet(onRestore: () {},
       summary: BackupSummary(created: DateTime(2026, 11, 6), myList: 120, favourites: 14, likes: 33, history: 100, queue: 6,
         sources: const ['A source with a long name', 'Another long-named source', 'Third'])))));
+    expect(find.bySemanticsLabel('Continue Watching, 100'), findsOneWidget);
     expect(tester.takeException(), isNull);
     // Pinned: both actions are on screen without scrolling, however long the facts run.
     for (final action in [find.widgetWithText(FilledButton, 'Restore'), find.widgetWithText(OutlinedButton, 'Cancel')]) {
@@ -198,6 +202,6 @@ void main() {
       return FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvActionButton>()?.label;
     }
     expect(await focused(BackupSheet(onRestore: () {}, summary: const BackupSummary())), 'Restore');
-    expect(await focused(const BackupSourcesSheet(sources: ['Mine'])), 'Leave out');
+    expect(await focused(const BackupSourcesSheet(sources: [('Mine', 'https://mine.example')])), 'Leave out');
   });
 }

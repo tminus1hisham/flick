@@ -9,7 +9,15 @@ const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 /// "6 Nov 2026".
 String backupDate(DateTime date) => '${date.day} ${_months[date.month - 1]} ${date.year}';
 
-/// The restore decision: what the file holds, what it replaces. Spec: design/backup.md.
+/// A source link with its configuration hidden: `host/•••••`. The configuration is where keys live.
+String maskedLink(String base) {
+  final uri = Uri.tryParse(base);
+  if (uri == null || uri.host.isEmpty) return '•••••';
+  final config = uri.pathSegments.where((s) => s.isNotEmpty && s != 'manifest.json');
+  return config.isEmpty ? uri.host : '${uri.host}/•••••';
+}
+
+/// The restore decision: what it replaces first, then what the file holds. Spec: design/backup.md.
 class BackupSheet extends StatelessWidget {
   const BackupSheet({required this.summary, required this.onRestore, super.key});
   final BackupSummary summary;
@@ -19,18 +27,21 @@ class BackupSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = summary;
     final created = s.created;
+    final counts = [
+      for (final (label, count) in [('My List', s.myList), ('Favourites', s.favourites), ('Likes', s.likes),
+          ('Continue Watching', s.history), ('Queue', s.queue), ('Sources', s.sources.length)])
+        if (count > 0) (label, count),
+    ];
     return _Sheet(
       heading: 'Restore this backup?',
-      lead: created == null ? null : 'Made ${backupDate(created)}',
-      body: [
-        for (final (label, count) in [('My List', s.myList), ('Favourites', s.favourites), ('Likes', s.likes),
-            ('Continue Watching', s.history), ('Queue', s.queue)])
-          if (count > 0) _Fact(label, count: count),
-        if (s.sources.isNotEmpty) _Fact('Sources you added', count: s.sources.length, detail: s.sources.join(', ')),
-      ],
-      note: s.sourcesLeftOut
+      aside: created == null ? null : (backupDate(created), 'Made ${backupDate(created)}'),
+      lead: s.sourcesLeftOut
           ? "Replaces what's here, including your settings. Downloads and your added sources stay as they are."
           : "Replaces what's here, including your settings. Downloads stay as they are.",
+      body: [
+        if (counts.isEmpty) const _Quiet('Only settings') else _CountGrid(counts),
+        if (s.sources.isNotEmpty) _Quiet('Sources you added: ${s.sources.join(', ')}', maxLines: 2),
+      ],
       actions: [('Cancel', () => Navigator.pop(context), false), ('Restore', onRestore, true)],
       focusLast: true,
     );
@@ -38,16 +49,16 @@ class BackupSheet extends StatelessWidget {
 }
 
 /// Whether a backup carries the added sources, whose links can hold private keys. Pops true for Include, false
-/// for Leave out; a dismissal pops null.
+/// for Leave out; a dismissal pops null. Each link is shown with its key masked, so the risk is seen, not described.
 class BackupSourcesSheet extends StatelessWidget {
   const BackupSourcesSheet({required this.sources, super.key});
-  final List<String> sources;
+  final List<(String name, String link)> sources;
 
   @override
   Widget build(BuildContext context) => _Sheet(
     heading: 'Include your added sources?',
     lead: 'Their links can contain private keys. Anyone with this file can use them.',
-    body: [_Fact(sources.length == 1 ? 'Source you added' : 'Sources you added', count: sources.length, detail: sources.join(', '))],
+    body: [for (final (name, link) in sources) _Source(name, maskedLink(link))],
     // Neither answer is wrong, so neither button leads.
     actions: [('Leave out', () => Navigator.pop(context, false), false), ('Include', () => Navigator.pop(context, true), false)],
     focusLast: false,
@@ -55,9 +66,12 @@ class BackupSourcesSheet extends StatelessWidget {
 }
 
 class _Sheet extends StatelessWidget {
-  const _Sheet({required this.heading, this.lead, required this.body, this.note, required this.actions, required this.focusLast});
+  const _Sheet({required this.heading, this.aside, required this.lead, required this.body, required this.actions, required this.focusLast});
   final String heading;
-  final String? lead, note;
+
+  /// Shown at the end of the heading line, and what a screen reader hears for it.
+  final (String, String)? aside;
+  final String lead;
   final List<Widget> body;
   final List<(String, VoidCallback, bool)> actions;
 
@@ -67,31 +81,36 @@ class _Sheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tv = context.tv;
-    final secondary = (tv ? FlickTv.body : FlickText.body).copyWith(color: FlickTokens.textSecondary);
+    final aside = this.aside;
     const gutter = FlickTokens.pageGutter;
     return InitialFocus(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // The facts scroll; the actions stay pinned, so the way out and the way on are always on screen.
       Flexible(child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(gutter, tv ? gutter : 0, gutter, 0),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          // The house slash leads the heading, inline so it stays on the first line when the heading wraps.
-          Semantics(header: true, label: heading, excludeSemantics: true, child: Text.rich(TextSpan(children: [
-            const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(
-              padding: EdgeInsets.only(right: FlickTokens.railGap), child: SlashMarker())),
-            TextSpan(text: heading),
-          ]), style: tv ? FlickTv.railHeading : FlickText.railHeading)),
-          // The consequence comes before the counts: on TV the counts can run past the fold, where a remote can't scroll.
-          for (final line in [?lead, ?note]) ...[
-            const SizedBox(height: FlickTokens.grid * 2),
-            Text(line, style: secondary),
-          ],
+          Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            // The house slash leads the heading, inline so it stays on the first line when the heading wraps.
+            Expanded(child: Semantics(header: true, label: heading, excludeSemantics: true, child: Text.rich(TextSpan(children: [
+              const WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(
+                padding: EdgeInsets.only(right: FlickTokens.railGap), child: SlashMarker())),
+              TextSpan(text: heading),
+            ]), style: tv ? FlickTv.railHeading : FlickText.railHeading))),
+            if (aside != null) ...[
+              const SizedBox(width: FlickTokens.railGap),
+              Semantics(label: aside.$2, excludeSemantics: true,
+                child: Text(aside.$1, style: (tv ? _tvFigures : streamMonoStyle).copyWith(color: FlickTokens.textSecondary))),
+            ],
+          ]),
+          const SizedBox(height: FlickTokens.railGap),
+          // The consequence comes before the counts and outranks them: it is what the person is agreeing to.
+          Text(lead, style: (tv ? FlickTv.body : FlickText.body).copyWith(color: FlickTokens.textPrimary)),
           const SizedBox(height: FlickTokens.railGap),
           const Divider(height: 1, thickness: 1, color: FlickTokens.outline),
           ...body,
         ]),
       )),
       Padding(
-        padding: const EdgeInsets.fromLTRB(gutter, FlickTokens.railGap * 2, gutter, gutter),
+        padding: EdgeInsets.fromLTRB(gutter, FlickTokens.railGap * 2, gutter, tv ? FlickTv.insetV : gutter),
         child: Row(children: [
           for (final (i, (label, onPressed, primary)) in actions.indexed) ...[
             if (i > 0) const SizedBox(width: FlickTokens.railGap),
@@ -108,36 +127,71 @@ class _Sheet extends StatelessWidget {
 }
 
 final _phoneButton = ButtonStyle(minimumSize: WidgetStateProperty.all(const Size(FlickTokens.minTouchTarget, FlickTokens.minTouchTarget)));
+final _tvFigures = monoStyle.copyWith(fontSize: FlickTv.meta.fontSize, height: FlickTv.meta.height);
 
-/// A ledger line: label left, count right in tabular figures, optional detail beneath. Spoken as one phrase.
-class _Fact extends StatelessWidget {
-  const _Fact(this.label, {this.count, this.detail});
-  final String label;
-  final int? count;
-  final String? detail;
+/// What the file holds, as a ledger of figures: the number reads first, the label under it.
+class _CountGrid extends StatelessWidget {
+  const _CountGrid(this.counts);
+  final List<(String, int)> counts;
 
   @override
   Widget build(BuildContext context) {
     final tv = context.tv;
-    final count = this.count, detail = this.detail;
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      label: [label, ?count?.toString(), ?detail].join(', '),
+    final heading = tv ? FlickTv.railHeading : FlickText.railHeading;
+    final figure = monoStyle.copyWith(fontSize: heading.fontSize, height: heading.height, color: FlickTokens.textPrimary);
+    final label = (tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary);
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 560 ? 6 : 3;
+      final width = constraints.maxWidth / columns;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: FlickTokens.railGap),
+        child: Wrap(runSpacing: FlickTokens.railGap, children: [
+          for (final (name, count) in counts)
+            Semantics(container: true, excludeSemantics: true, label: '$name, $count', child: SizedBox(width: width,
+              child: Padding(
+                padding: const EdgeInsets.only(right: FlickTokens.grid * 2),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text('$count', style: figure),
+                  Text(name, style: label),
+                ]),
+              ))),
+        ]),
+      );
+    });
+  }
+}
+
+class _Source extends StatelessWidget {
+  const _Source(this.name, this.link);
+  final String name, link;
+
+  @override
+  Widget build(BuildContext context) {
+    final tv = context.tv;
+    return Semantics(container: true, excludeSemantics: true, label: '$name, link with its key hidden',
       child: Container(
-        constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-        padding: const EdgeInsets.symmetric(vertical: FlickTokens.grid * 2),
+        padding: const EdgeInsets.symmetric(vertical: FlickTokens.railGap),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: FlickTokens.outline))),
-        child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(child: Text(label, style: (tv ? FlickTv.body : FlickText.button).copyWith(color: FlickTokens.textPrimary))),
-            if (count != null) Text('$count', style: monoStyle.copyWith(color: FlickTokens.textPrimary, fontSize: tv ? 18 : 14)),
-          ]),
-          if (detail != null)
-            Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: (tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text(name, style: (tv ? FlickTv.body : FlickText.body).copyWith(color: FlickTokens.textPrimary, fontWeight: FontWeight.w500)),
+          const SizedBox(height: FlickTokens.grid),
+          Text(link, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: (tv ? _tvFigures : streamMonoStyle).copyWith(color: FlickTokens.textSecondary)),
         ]),
       ),
     );
   }
+}
+
+class _Quiet extends StatelessWidget {
+  const _Quiet(this.text, {this.maxLines});
+  final String text;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: FlickTokens.railGap),
+    child: Text(text, maxLines: maxLines, overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
+  );
 }

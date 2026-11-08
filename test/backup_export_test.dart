@@ -48,6 +48,8 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await tester.runAsync(() async { await settings.load(); addons = Addons(); await addons.load(); });
       device.tv = tv;
+      // A remote is a keyboard: the ring shows, as on a real TV.
+      FocusManager.instance.highlightStrategy = tv ? FocusHighlightStrategy.alwaysTraditional : FocusHighlightStrategy.automatic;
       tester.view.physicalSize = tv ? const Size(960, 540) : const Size(360, 640);
       tester.view.devicePixelRatio = 1;
       tester.view.padding = tv ? FakeViewPadding.zero : const FakeViewPadding(top: 24);
@@ -98,14 +100,15 @@ void main() {
     for (final (scale, tag) in [(1.0, '1.0'), (1.3, '1.3')]) {
       await export('phone-rows-$tag', scale: scale);
       await export('phone-restore-sheet-$tag', scale: scale, then: sheet(BackupSheet(summary: summary, onRestore: () {})));
-      await export('phone-sources-sheet-$tag', scale: scale, then: sheet(BackupSourcesSheet(sources: summary.sources)));
+      await export('phone-sources-sheet-$tag', scale: scale, then: sheet(BackupSourcesSheet(sources: const [('Torrentio (Real-Debrid)', 'https://torrentio.strem.fun/realdebrid=KEY'), ('Comet', 'https://comet.example')])));
     }
+    await export('phone-settings-only-sheet', then: sheet(BackupSheet(onRestore: () {}, summary: BackupSummary(created: DateTime(2026, 11, 6)))));
     await export('phone-left-out-sheet', then: sheet(BackupSheet(onRestore: () {},
       summary: BackupSummary(created: DateTime(2026, 11, 6), myList: 3, sourcesLeftOut: true))));
     await export('phone-restored', then: (c) => restoreFile(c, file, commit: true));
     await export('phone-wrong-file', then: (c) => restoreFile(c, '{"hello": 1}'));
     await export('tv-rows', tv: true);
     await export('tv-restore-sheet', tv: true, then: sheet(BackupSheet(summary: summary, onRestore: () {})));
-    await export('tv-sources-sheet', tv: true, then: sheet(BackupSourcesSheet(sources: summary.sources)));
+    await export('tv-sources-sheet', tv: true, then: sheet(BackupSourcesSheet(sources: const [('Torrentio (Real-Debrid)', 'https://torrentio.strem.fun/realdebrid=KEY'), ('Comet', 'https://comet.example')])));
   });
 }

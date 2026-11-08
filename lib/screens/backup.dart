@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../backup.dart';
 import '../kit/focus.dart';
+import '../theme.dart';
 import '../kit/sheet.dart';
 import '../kit/tv_surface.dart';
 import '../state.dart';
@@ -42,7 +43,7 @@ class _BackupRowsState extends State<BackupRows> {
     final added = [for (final a in addons.all) if (!a.bundled) a];
     var leaveOut = false;
     if (added.isNotEmpty) {
-      final include = await showFlickSheet<bool>(context, (_) => BackupSourcesSheet(sources: [for (final a in added) a.name]));
+      final include = await showFlickSheet<bool>(context, (_) => BackupSourcesSheet(sources: [for (final a in added) (a.name, a.base)]));
       if (include == null || !mounted) return;
       leaveOut = !include;
     }
@@ -56,9 +57,9 @@ class _BackupRowsState extends State<BackupRows> {
       if (!mounted) return;
       setState(() => _saved = name == null ? null : leaveOut ? 'Saved $name, without your added sources' : 'Saved $name');
     } on BackupFileException catch (e) {
-      _failSave(e.error == BackupFileError.noHandler ? (message: _noPicker, retry: null) : (message: _saveFailed, retry: _backUp));
+      _failSave((message: e.error == BackupFileError.noHandler ? _noPicker : _saveFailed, retry: null));
     } catch (_) {
-      _failSave((message: _saveFailed, retry: _backUp));
+      _failSave((message: _saveFailed, retry: null));
     } finally {
       if (mounted) setState(() => _saving = null);
     }
@@ -87,15 +88,15 @@ class _BackupRowsState extends State<BackupRows> {
     } on BackupFileException catch (e) {
       switch (e.error) {
         case BackupFileError.noHandler: _failRestore(_noPicker, null);
-        case BackupFileError.tooLarge: _failRestore(_tooLarge, _pick);
-        case BackupFileError.failed: _failRestore(_readFailed, _pick);
+        case BackupFileError.tooLarge: _failRestore(_tooLarge, null);
+        case BackupFileError.failed: _failRestore(_readFailed, null);
       }
       return;
     } on BackupException catch (e) {
-      _failRestore(e.error == BackupError.tooNew ? _tooNew : _notBackup, _pick);
+      _failRestore(e.error == BackupError.tooNew ? _tooNew : _notBackup, null);
       return;
     } catch (_) {
-      _failRestore(_readFailed, _pick);
+      _failRestore(_readFailed, null);
       return;
     } finally {
       if (mounted) setState(() => _restoring = null);
@@ -153,17 +154,25 @@ class _BackupRowsState extends State<BackupRows> {
     }
   }
 
+  /// Opens and closes rather than pushing the row below in one frame; a zero-length AnimatedSize asserts on a resize,
+  /// so reduced motion leaves it out (as Settings' auto-skip row does).
   Widget _failure(({String message, VoidCallback? retry})? error) {
-    if (error == null) return const SizedBox.shrink();
-    final retry = error.retry;
-    return InlineFailure(
+    final retry = error?.retry;
+    final line = error == null ? const SizedBox(width: double.infinity) : InlineFailure(
       message: error.message,
+      // Without its own Retry, the row's button above is the way to try again.
       semanticLabel: retry == null ? null : '${error.message} Retry available.',
       action: retry == null
           ? const SizedBox.shrink()
           : TvControl(child: TextButton(onPressed: retry, child: const Text('Retry'))),
     );
+    return MediaQuery.disableAnimationsOf(context)
+        ? line
+        : AnimatedSize(duration: FlickTokens.stateDuration, curve: FlickTokens.curveIn, alignment: Alignment.topLeft, child: line);
   }
+
+  Widget _label(String text) => MediaQuery.disableAnimationsOf(context) ? Text(text) : AnimatedSwitcher(
+    duration: FlickTokens.stateDuration, switchInCurve: FlickTokens.curveIn, child: Text(text, key: ValueKey(text)));
 
   @override
   Widget build(BuildContext context) {
@@ -173,15 +182,17 @@ class _BackupRowsState extends State<BackupRows> {
       Semantics(liveRegion: true, child: LedgerRow(
         title: 'Back up to a file',
         subtitle: _saving ?? _saved ?? 'My List, sources, history and settings.',
+        crossfade: true,
         trailing: TvControl(child: TextButton(onPressed: busy ? null : _backUp, child: const Text('Back up'))),
       )),
       _failure(_saveError),
       Semantics(liveRegion: true, child: LedgerRow(
         title: 'Restore from a file',
         subtitle: _restoring ?? _restored ?? 'Replaces My List, sources, history and settings here.',
+        crossfade: true,
         trailing: TvControl(child: TextButton(
           onPressed: busy ? null : undo ? _undoRestore : _pick,
-          child: Text(undo ? 'Undo' : 'Restore'),
+          child: _label(undo ? 'Undo' : 'Restore'),
         )),
       )),
       _failure(_restoreError),
