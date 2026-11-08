@@ -1,4 +1,4 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kBackMouseButton;
+import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -59,17 +59,14 @@ class FlickApp extends StatelessWidget {
                 ),
               }
             : null,
-        // Rows and the carousel drag with a mouse too, as they swipe by touch.
-        scrollBehavior: device.desktop
-            ? const MaterialScrollBehavior().copyWith(dragDevices: PointerDeviceKind.values.toSet())
-            : null,
+        scrollBehavior: device.desktop ? const DesktopScroll() : null,
         builder: (_, child) => device.desktop
             ? Listener(
                 // The mouse's back button is Back, like Escape.
                 onPointerDown: (e) {
                   if (e.buttons & kBackMouseButton != 0) _navigator.currentState?.maybePop();
                 },
-                child: SplashHandoff(child: child!),
+                child: TvScale(child: SplashHandoff(child: child!)),
               )
             : SplashHandoff(child: child!),
         home: const Shell(),

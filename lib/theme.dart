@@ -446,6 +446,12 @@ ThemeData flickTheme({bool tv = false}) {
     focusColor: tv ? Colors.transparent : null,
     materialTapTargetSize: MaterialTapTargetSize.padded,
     visualDensity: VisualDensity.standard,
+    // Windows runs the TV shell, so pages move as on Android TV, not with Windows' zoom.
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+      TargetPlatform.windows: PredictiveBackPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+    }),
     extensions: <ThemeExtension<dynamic>>[FlickColors.afterglow],
     iconTheme: const IconThemeData(color: FlickTokens.textPrimary),
     appBarTheme: AppBarThemeData(

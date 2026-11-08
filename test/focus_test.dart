@@ -234,4 +234,37 @@ void main() {
     expect(tv.filledButtonTheme.style!.overlayColor!.resolve(pressed),
         phone.filledButtonTheme.style!.overlayColor!.resolve(pressed));
   });
+
+  testWidgets('Windows matches Android TV: page transition, no scrollbars, TV proportions', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      final transitions = flickTheme(tv: true).pageTransitionsTheme.builders;
+      expect(transitions[TargetPlatform.windows].runtimeType, transitions[TargetPlatform.android].runtimeType);
+      expect(tvScale(const Size(960, 540)), 1);
+      expect(tvScale(const Size(1920, 1080)), 2);
+      expect(tvScale(const Size(1280, 650)), closeTo(650 / 540, 1e-9));
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      Size? seen;
+      var taps = 0;
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), scrollBehavior: const DesktopScroll(),
+        builder: (_, child) => TvScale(child: child!),
+        home: Builder(builder: (context) {
+          seen = MediaQuery.sizeOf(context);
+          return Scaffold(body: Stack(children: [
+            ListView(children: [for (var i = 0; i < 50; i++) const SizedBox(height: 40)]),
+            Positioned(left: 100, top: 100, width: 100, height: 50, child: GestureDetector(onTap: () => taps++)),
+          ]));
+        })));
+      expect(seen, const Size(960, 540));
+      expect(find.byType(Scrollbar), findsNothing);
+      expect(find.byType(StretchingOverscrollIndicator), findsOneWidget);
+      await tester.tapAt(const Offset(300, 250)); // (150, 125) at TV scale
+      expect(taps, 1);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }

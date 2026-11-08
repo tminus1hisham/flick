@@ -27,6 +27,36 @@ class BackIntent extends Intent {
   const BackIntent();
 }
 
+/// Windows scrolls like Android TV: no desktop scrollbars and the same stretch at the ends.
+/// A mouse drags rows and the carousel as touch swipes them.
+class DesktopScroll extends MaterialScrollBehavior {
+  const DesktopScroll();
+  @override
+  TargetPlatform getPlatform(BuildContext context) => TargetPlatform.android;
+  @override
+  Set<PointerDeviceKind> get dragDevices => PointerDeviceKind.values.toSet();
+}
+
+/// How much a Windows window enlarges the TV layout: every Android TV lays out at 960 × 540
+/// (1080p at density 2, 4K at 4), so the window keeps at least that and scales up past it.
+double tvScale(Size window) => math.max(1, math.min(window.width / 960, window.height / 540));
+
+/// Draws [child] at TV proportions in any window size, so Windows matches Android TV.
+class TvScale extends StatelessWidget {
+  const TvScale({required this.child, super.key});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final scale = tvScale(media.size), size = media.size / scale;
+    // Always wrapped, even at 1, so resizing never rebuilds the app below.
+    return FittedBox(fit: BoxFit.fill, alignment: Alignment.topLeft, child: SizedBox.fromSize(size: size,
+      child: MediaQuery(data: media.copyWith(size: size, devicePixelRatio: media.devicePixelRatio * scale,
+        padding: media.padding / scale, viewPadding: media.viewPadding / scale, viewInsets: media.viewInsets / scale),
+        child: child)));
+  }
+}
+
 /// F11 on Windows: the window in and out of fullscreen.
 class FullscreenIntent extends Intent {
   const FullscreenIntent();
