@@ -94,7 +94,7 @@ class MainActivity : FlutterActivity() {
         moviepireBrowser = MoviepireBrowser(this, flutterEngine.dartExecutor.binaryMessenger)
         fctv = Fctv(flutterEngine.dartExecutor.binaryMessenger)
         backupFiles = BackupFiles(this, flutterEngine.dartExecutor.binaryMessenger)
-        pip =MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flick/pip").also { channel ->
+        pip = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flick/pip").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "supported" -> result.success(supportsPip)
