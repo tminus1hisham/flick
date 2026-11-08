@@ -205,8 +205,6 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     // One slot either way, so the rows below keep their state when this one goes.
     _autoSkipRow(),
     if (!context.tv) _toggle('Swipe for brightness and volume', () => settings.swipeControls, settings.saveSwipeControls),
-    _link('Viewing history', icon: Icons.history,
-      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
     Padding(
       padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, FlickTokens.railGap, FlickTokens.pageGutter, 0),
       child: Text('Intro data provided by IntroDB (introdb.app)',
@@ -281,7 +279,12 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     _playback(),
     _languagePanel(),
     const SourcesList(),
-    const _Panel(children: [UpdateRow()]),
+    // History is the app's data, not a playback setting, and Playback has no room for it at 360x640.
+    _Panel(children: [
+      _link('Viewing history', icon: Icons.history,
+        onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
+      const UpdateRow(),
+    ]),
   ];
 
   @override

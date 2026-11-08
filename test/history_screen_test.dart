@@ -112,9 +112,15 @@ void main() {
       await saved.load();
     await settings.load();
       await pump(tester, tv: tv, settingsTab: true);
-      await tester.scrollUntilVisible(find.text('Viewing history'), 200,
-        scrollable: find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first);
+      // Viewing history lives in the App stop. The phone turns the dial to it; TV has tabs.
+      final dial = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(PageView));
+      if (dial.evaluate().isEmpty) {
+        await tester.tap(find.text('App'));
+      } else {
+        tester.widget<PageView>(dial).controller!.jumpToPage(3);
+      }
       await tester.pumpAndSettle();
+      expect(tester.getSize(find.ancestor(of: find.text('Viewing history'), matching: find.byType(InkWell))).height, greaterThanOrEqualTo(48));
       await tester.tap(find.text('Viewing history'));
       await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsOneWidget);

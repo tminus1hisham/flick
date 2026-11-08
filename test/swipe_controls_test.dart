@@ -589,10 +589,10 @@ void main() {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
       // The list is lazy: the row would only exist once the rows around its slot have been built.
-      await tester.scrollUntilVisible(find.text('Viewing history'), 60,
+      await tester.scrollUntilVisible(find.textContaining('IntroDB'), 60,
         scrollable: find.ancestor(of: find.text('Autoplay next episode'), matching: find.byType(Scrollable)).first);
       await tester.pumpAndSettle();
-      expect(find.text('Viewing history'), findsOneWidget);
+      expect(find.textContaining('IntroDB'), findsOneWidget);
       expect(find.text(label, skipOffstage: false), findsNothing);
     });
   });

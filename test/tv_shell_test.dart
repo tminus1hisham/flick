@@ -263,9 +263,16 @@ void main() {
       final restored = Settings();
       await restored.load();
       expect(restored.autoplayPreviews, isTrue);
-      await tester.scrollUntilVisible(find.text('Viewing history'), 200,
-        scrollable: find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first);
-      await tester.pumpAndSettle();
+      // Viewing history lives in the App stop. TV: Up from the first row to the tabs, Right to App.
+      if (tv) {
+        await key(tester, LogicalKeyboardKey.arrowUp);
+        for (var i = 0; i < 3; i++) {
+          await key(tester, LogicalKeyboardKey.arrowRight);
+        }
+      } else {
+        tester.widget<PageView>(find.descendant(of: find.byType(SettingsScreen), matching: find.byType(PageView))).controller!.jumpToPage(3);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text('Viewing history')); await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsOneWidget);
       await tester.tap(find.text('Back')); await tester.pumpAndSettle();
