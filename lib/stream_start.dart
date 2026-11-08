@@ -83,6 +83,7 @@ class StreamStarter {
           speed: settings.savedSpeed(metered: metered),
           metered: metered,
           tv: device.tv,
+          maxQuality: settings.maxQuality,
           foreignLast: settings.audioLanguage == null || settings.audioLanguage!.startsWith('en'));
     }();
   }

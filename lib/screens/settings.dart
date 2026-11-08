@@ -6,6 +6,7 @@ import '../kit/focus.dart';
 import '../kit/sheet.dart';
 import '../kit/tv_surface.dart';
 import '../state.dart';
+import '../stream_pick.dart' show maxQualityChoices;
 import '../trailers.dart' show trailerPreviews;
 import '../theme.dart';
 import 'history.dart';
@@ -277,6 +278,19 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     ]);
   }
 
+  /// Caps automatic stream choice (Watch Now, switches, the next episode); a tapped release still plays.
+  /// In App because Playback has no room at 360x640. Spec: design/settings.md.
+  Widget _qualityRow() => _slot('quality', _link('Maximum quality', icon: Icons.hd_outlined,
+    value: settings.maxQuality ?? 'Automatic', onTap: _pickQuality));
+
+  Future<void> _pickQuality() async {
+    final picked = await _choose<String>('Maximum quality',
+      [(null, 'Automatic'), for (final q in maxQualityChoices) (q, q)], settings.maxQuality);
+    if (picked == null || picked.$1 == settings.maxQuality) return;
+    await _save('quality', () => settings.saveMaxQuality(picked.$1),
+      () => 'Could not save maximum quality. Still ${settings.maxQuality ?? 'Automatic'}.');
+  }
+
   List<Widget> _panels() => [
     _playback(),
     _languagePanel(),
@@ -284,6 +298,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     // History is the app's data, not a playback setting, and Playback has no room for it at 360x640.
     // The updater installs Android APKs, so only that row is Android-only.
     _Panel(children: [
+      _qualityRow(),
       _link('Viewing history', icon: Icons.history,
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
       if (device.android) const UpdateRow(),

@@ -41,6 +41,12 @@ Future<void> _stop(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+/// The App stop is past the dial's visible neighbours, so turn the pages as a drag would.
+Future<void> _app(WidgetTester tester) async {
+  tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(3);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('a failure clearing does not move TV focus off the row below it', (tester) async {
     tester.view.physicalSize = const Size(1920, 1080);
@@ -176,5 +182,68 @@ void main() {
     await tester.tap(find.text('Subtitle background')); await tester.pumpAndSettle();
     expect(find.text('Could not save Subtitle background. Still On.'), findsOneWidget);
     expect(find.textContaining('subtitle text size'), findsNothing, reason: 'one failure at a time');
+  });
+
+  group('Maximum quality', () {
+    testWidgets('App fits it at 360x640; a choice saves, shows, and Automatic clears it', (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = _Store(tester);
+      await _pump(tester);
+      await _app(tester);
+      final app = find.ancestor(of: find.text('Maximum quality'), matching: find.byType(Scrollable)).first;
+      expect(tester.state<ScrollableState>(app).position.maxScrollExtent, 0);
+      expect(find.text('Automatic'), findsOneWidget);
+
+      await tester.tap(find.text('Maximum quality')); await tester.pumpAndSettle();
+      expect(find.text('Automatic  ✓'), findsOneWidget, reason: 'the sheet marks the current choice');
+      await tester.tap(find.text('720p')); await tester.pumpAndSettle();
+      expect(store.values['flutter.maxQuality'], '720p');
+      expect(find.text('720p'), findsOneWidget, reason: 'the row shows the saved choice');
+
+      await tester.tap(find.text('Maximum quality')); await tester.pumpAndSettle();
+      await tester.tap(find.text('Automatic')); await tester.pumpAndSettle();
+      expect(store.values.containsKey('flutter.maxQuality'), isFalse);
+      expect(find.text('Automatic'), findsOneWidget);
+    });
+
+    testWidgets('a failed save keeps the confirmed value, and Retry repeats the attempted one', (tester) async {
+      final store = _Store(tester, {'flutter.maxQuality': '1080p'})..fail = true;
+      await _pump(tester);
+      await _app(tester);
+      await tester.tap(find.text('Maximum quality')); await tester.pumpAndSettle();
+      await tester.tap(find.text('480p')); await tester.pumpAndSettle();
+      expect(find.text('Could not save maximum quality. Still 1080p.'), findsOneWidget);
+      expect(settings.maxQuality, '1080p');
+      expect(find.text('1080p'), findsOneWidget);
+
+      store.fail = false;
+      await tester.tap(find.text('Retry')); await tester.pumpAndSettle();
+      expect(find.textContaining('Could not save'), findsNothing);
+      expect(settings.maxQuality, '480p');
+      expect(find.text('480p'), findsOneWidget);
+    });
+
+    testWidgets('on TV the remote opens it on the current choice and Select saves', (tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 2;
+      device.tv = true;
+      addTearDown(() { tester.view.reset(); device.tv = false; });
+      _Store(tester, {'flutter.maxQuality': '720p'});
+      await _pump(tester);
+      // Tabs first, Right to App, Down into its first row.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab); await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) { await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight); await tester.pumpAndSettle(); }
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select); await tester.pumpAndSettle();
+      expect(find.text('720p  ✓'), findsOneWidget);
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      expect(find.descendant(of: find.byWidget(focused.widget), matching: find.text('720p  ✓')), findsOneWidget,
+        reason: 'the remote starts on the current choice');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select); await tester.pumpAndSettle();
+      expect(settings.maxQuality, '480p');
+    });
   });
 }

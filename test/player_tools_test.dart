@@ -15,7 +15,11 @@ class _Store {
       if (call.method.startsWith('getAll')) return values;
       if (fail) return false;
       final args = call.arguments as Map;
-      values[args['key'] as String] = args['value'] as Object;
+      if (call.method == 'remove') {
+        values.remove(args['key']);
+      } else {
+        values[args['key'] as String] = args['value'] as Object;
+      }
       return true;
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
@@ -63,6 +67,45 @@ void main() {
       await expectLater(settings.saveVideoFit(BoxFit.fill), throwsStateError);
       await settings.restoreSaved();
       expect(settings.videoFit, BoxFit.cover);
+    });
+  });
+
+  group('Settings.maxQuality', () {
+    testWidgets('is automatic until a choice is saved', (tester) async {
+      _Store(tester);
+      await _load();
+      expect(settings.maxQuality, isNull);
+    });
+
+    testWidgets('a choice persists and reloads, and Automatic clears it', (tester) async {
+      final store = _Store(tester);
+      await _load();
+      await settings.saveMaxQuality('720p');
+      expect(store.values['flutter.maxQuality'], '720p');
+      await _load();
+      expect(settings.maxQuality, '720p');
+      await settings.saveMaxQuality(null);
+      expect(store.values.containsKey('flutter.maxQuality'), isFalse);
+      await _load();
+      expect(settings.maxQuality, isNull);
+    });
+
+    for (final bad in <Object>['4K', '1080', '', 720, true]) {
+      testWidgets('a bad saved value ($bad) reads as automatic', (tester) async {
+        _Store(tester).values['flutter.maxQuality'] = bad;
+        await _load();
+        expect(settings.maxQuality, isNull);
+      });
+    }
+
+    testWidgets('a failed save throws and reads back the saved choice', (tester) async {
+      final store = _Store(tester)..values['flutter.maxQuality'] = '480p';
+      await _load();
+      store.fail = true;
+      await expectLater(settings.saveMaxQuality('1080p'), throwsStateError);
+      await expectLater(settings.saveMaxQuality(null), throwsStateError);
+      await settings.restoreSaved();
+      expect(settings.maxQuality, '480p');
     });
   });
 
