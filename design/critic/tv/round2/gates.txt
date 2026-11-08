@@ -1,0 +1,29 @@
+GATE stock (flutter): FAIL 1 violation(s), 0 allowed with reason
+  lib/screens/downloads.dart:233: stock progress bar: use the kit
+GATE colors (flutter): FAIL 26 violation(s), 0 allowed with reason
+  lib/theme.dart:4: raw Color(0x..): use a theme token
+  lib/theme.dart:5: raw Color(0x..): use a theme token
+  lib/theme.dart:6: raw Color(0x..): use a theme token
+  lib/theme.dart:7: raw Color(0x..): use a theme token
+  lib/theme.dart:8: raw Color(0x..): use a theme token
+  lib/theme.dart:9: raw Color(0x..): use a theme token
+  lib/theme.dart:10: raw Color(0x..): use a theme token
+  lib/theme.dart:11: raw Color(0x..): use a theme token
+  lib/theme.dart:12: raw Color(0x..): use a theme token
+  lib/theme.dart:15: raw Color(0x..): use a theme token
+  lib/theme.dart:16: raw Color(0x..): use a theme token
+  lib/theme.dart:17: raw Color(0x..): use a theme token
+  lib/theme.dart:37: Material Colors.*: use a theme token
+  lib/theme.dart:285: Material Colors.*: use a theme token
+  lib/theme.dart:286: Material Colors.*: use a theme token
+  lib/theme.dart:418: Material Colors.*: use a theme token
+  lib/theme.dart:419: Material Colors.*: use a theme token
+  lib/screens/player.dart:932: Material Colors.*: use a theme token
+  lib/screens/player.dart:933: Material Colors.*: use a theme token
+  lib/screens/player.dart:953: Material Colors.*: use a theme token
+  lib/screens/player.dart:1592: Material Colors.*: use a theme token
+  lib/screens/player.dart:1598: Material Colors.*: use a theme token
+  lib/screens/player.dart:1629: raw Color(0x..): use a theme token
+  lib/screens/player.dart:1638: Material Colors.*: use a theme token
+  lib/screens/player.dart:1651: Material Colors.*: use a theme token
+  lib/screens/player.dart:1658: Material Colors.*: use a theme token

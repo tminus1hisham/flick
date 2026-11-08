@@ -17,6 +17,7 @@ This file is the shared source for continuing the work in a new session. Read it
 - `backup/main-before-integration-20261101` preserves main before the integration.
 - Remote `origin` is configured; this integration has not been pushed.
 - Large mockups, critic screenshots/recordings, the test torrent and local `.claude` state remain untracked in their original worktrees.
+- 2026-11-08 disk cleanup: the 16 worktrees merged into `main` were removed (anime, settings-dial-findings, max-bitrate, player-chapters/fit/lock/sleep/swipe/sync/tools, upnext, stremio-only, seek, auto-stream, settings-dial, tv-anime). Their branches remain; recreate one with `git worktree add ../stremio-<name> <branch>`. Their untracked evidence (`design/critic/{seek,autostream,tv}/`, `design/directions/`, `design/tv/`) is now untracked in this checkout, and their `build/*.log` files are in `build/worktree-logs/<folder>/`. Older notes that cite `build/...` in those worktrees refer to these copies; their APKs were not kept. Build caches were cleared in the unmerged worktrees, so their next build is a cold one.
 
 ## Architecture
 | File | Holds |
