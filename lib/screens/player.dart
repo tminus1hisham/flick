@@ -5,6 +5,7 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -37,6 +38,7 @@ import '../state.dart';
 import '../stream_pick.dart';
 import '../stream_start.dart';
 import '../subtitles.dart';
+import '../swipe_controls.dart';
 import '../offline_subtitles.dart';
 import '../theme.dart';
 import '../torrent.dart';
@@ -690,6 +692,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _openSleep();
     _live++;
     _pagePresentation();
+    screenBrightness.open();
     _pip.addListener(_pipChanged);
     if (_androidPip) _pip.init();
     _subs
@@ -2217,6 +2220,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     _toastTimer?.cancel();
     _toast.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    _swipe.dispose();
+    screenBrightness.close();
     _pip.removeListener(_pipChanged);
     _pip.dispose();
     _entryFocus.dispose();
@@ -2585,6 +2590,42 @@ class _PlayerScreenState extends State<PlayerScreen>
         : _touchControls(state),
   );
 
+  late final _swipe = SwipeControl(
+    enabled: () =>
+        settings.swipeControls &&
+        !device.tv &&
+        !_panel &&
+        !_sheetShowing &&
+        !_queueShowing &&
+        !_pip.active,
+    read: (kind) async {
+      if (kind == GestureKind.brightness) return screenBrightness.read();
+      _swipeFromVolume = _player.state.volume;
+      return _swipeFromVolume / 100;
+    },
+    write: (kind, level) {
+      if (kind == GestureKind.brightness) {
+        screenBrightness.write(level);
+        return;
+      }
+      _setVolume(level * 100);
+      // Mute's restore level is where the swipe began, not its last step before 0.
+      if (level == 0 && _swipeFromVolume > 0) {
+        _unmutedVolume = _swipeFromVolume;
+      }
+    },
+    announce: (message) {
+      if (!mounted) return;
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        message,
+        TextDirection.ltr,
+      );
+    },
+    onCommit: _taps.cancel,
+  );
+  double _swipeFromVolume = 0;
+
   Widget _touchControls(VideoState state) => Stack(
     children: [
       MaterialVideoControls(state),
@@ -2601,11 +2642,20 @@ class _PlayerScreenState extends State<PlayerScreen>
               final side = size.width / 2 - seekMiddle(size.width, skew: skew);
               return Listener(
                 behavior: HitTestBehavior.translucent,
-                onPointerDown: (e) =>
-                    _taps.down(e.pointer, e.localPosition, e.timeStamp),
-                onPointerMove: (e) => _taps.move(e.pointer, e.localPosition),
-                onPointerCancel: (e) => _taps.cancel(e.pointer),
+                onPointerDown: (e) {
+                  _taps.down(e.pointer, e.localPosition, e.timeStamp);
+                  _swipe.down(e, size, top: top, bottom: bottom);
+                },
+                onPointerMove: (e) {
+                  _taps.move(e.pointer, e.localPosition);
+                  _swipe.move(e);
+                },
+                onPointerCancel: (e) {
+                  _taps.cancel(e.pointer);
+                  _swipe.cancel(e);
+                },
                 onPointerUp: (e) {
+                  _swipe.up(e);
                   final side = _taps.up(
                     e.pointer,
                     e.localPosition,
@@ -2653,6 +2703,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           ),
         ),
       ),
+      Positioned.fill(child: SwipeHud(_swipe)),
       Positioned.fill(child: _skipLayer()),
       Positioned.fill(child: _toastLayer()),
       Positioned.fill(child: _controlFeedback()),
