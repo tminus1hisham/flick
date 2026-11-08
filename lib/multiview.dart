@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'live.dart';
+import 'player_keys.dart' show LiveSeekRange, liveSeekRange;
 
 int multiviewLimit(Size size, {required bool tv}) => tv ? 6 : size.shortestSide < 600 ? 2 : 4;
 
@@ -24,6 +26,10 @@ abstract class MultiviewPlayer {
   Future<void> play();
   Future<void> pause();
   Future<void> dispose();
+  /// The cached interval around the playhead; null while nothing is seekable.
+  ValueListenable<LiveSeekRange?> get range;
+  Duration get position;
+  Future<void> seek(Duration to);
 }
 
 class NativeMultiviewPlayer implements MultiviewPlayer {
@@ -31,6 +37,15 @@ class NativeMultiviewPlayer implements MultiviewPlayer {
   late final _controller = VideoController(_player);
   // Silence before either a source opens or audio selection can unmute it.
   late final _ready = _player.setVolume(0);
+  @override
+  final ValueNotifier<LiveSeekRange?> range = ValueNotifier(null);
+  // Same seekable-range source as the single Live player.
+  late final _observe = (_player.platform as NativePlayer).observeProperty('demuxer-cache-state',
+    (cache) async => range.value = liveSeekRange(cache, _player.state.position));
+  @override
+  Duration get position => _player.state.position;
+  @override
+  Future<void> seek(Duration to) => _player.seek(to);
   @override
   Widget get video => Video(controller: _controller, controls: NoVideoControls, fit: BoxFit.contain);
   @override
@@ -44,6 +59,8 @@ class NativeMultiviewPlayer implements MultiviewPlayer {
   @override
   Future<void> open(LiveSource source, {required bool play}) async {
     await _ready;
+    await _observe;
+    range.value = null;
     await _player.open(Media(source.url, httpHeaders: source.headers), play: play);
   }
   @override
@@ -53,7 +70,7 @@ class NativeMultiviewPlayer implements MultiviewPlayer {
   @override
   Future<void> pause() => _player.pause();
   @override
-  Future<void> dispose() => _player.dispose();
+  Future<void> dispose() async { await _player.dispose(); range.dispose(); }
 }
 
 class LiveTile extends ChangeNotifier {
@@ -63,6 +80,32 @@ class LiveTile extends ChangeNotifier {
       player.buffering.listen((value) { if (!_closed) { buffering = value; notifyListeners(); } }),
       player.completed.listen((value) { if (value) _fail('This live stream stopped. Retry or choose another server.'); }),
     ]);
+    player.range.addListener(_rangeChanged);
+  }
+
+  /// Whether ±10 s can move within this tile's cached range.
+  bool get seekable => player.range.value != null;
+  bool _seekable = false;
+  Duration? _target;
+  DateTime _targetAt = DateTime(0);
+
+  // Rebuild only when the buttons enable or disable, not on every cache update.
+  void _rangeChanged() {
+    if (_closed || seekable == _seekable) return;
+    _seekable = seekable;
+    notifyListeners();
+  }
+
+  /// Seeks this tile alone by [seconds], clamped to its cached range; presses within a second add up.
+  Future<void> nudge(int seconds) async {
+    final range = player.range.value;
+    if (_closed || busy || error != null || range == null) return;
+    final now = DateTime.now();
+    final from = _target != null && now.difference(_targetAt) < const Duration(seconds: 1) ? _target! : player.position;
+    final to = from + Duration(seconds: seconds);
+    final target = _target = to < range.start ? range.start : to > range.end ? range.end : to;
+    _targetAt = now;
+    try { await player.seek(target); } catch (_) { _fail('Could not seek this stream. Retry.'); }
   }
   final LiveEvent event;
   final LiveClient client;
@@ -151,6 +194,7 @@ class LiveTile extends ChangeNotifier {
 
   Future<void> _close() async {
     cancel();
+    player.range.removeListener(_rangeChanged);
     for (final subscription in _subscriptions) { await subscription.cancel(); }
     try { await player.dispose(); }
     finally { try { await _stop; } finally { super.dispose(); } }
