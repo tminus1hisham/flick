@@ -135,21 +135,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
 
   /// One sheet of choices; null result means dismissed, `(value,)` a choice (value may be null = default).
   Future<(T?,)?> _choose<T>(String title, List<(T?, String)> options, T? current) =>
-      showFlickSheet<(T?,)>(context, (sheet) => InitialFocus(child: SingleChildScrollView(child: Padding(
-        padding: const EdgeInsets.all(FlickTokens.pageGutter),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Semantics(header: true, child: Text(title, style: sheet.tv ? FlickTv.railHeading : FlickText.railHeading)),
-          const SizedBox(height: FlickTokens.railGap),
-          for (final (value, label) in options)
-            if (sheet.tv) FocusFrame.button(semanticLabel: label, autofocus: value == current,
-              onActivate: () => Navigator.pop(sheet, (value,)),
-              child: Padding(padding: const EdgeInsets.all(12), child: Text(
-                value == current ? '$label  ✓' : label, style: FlickTv.body)))
-            else TextButton(onPressed: () => Navigator.pop(sheet, (value,)),
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48), alignment: Alignment.centerLeft),
-              child: Text(value == current ? '$label  ✓' : label)),
-        ]),
-      ))));
+      showFlickSheet<(T?,)>(context, (sheet) => _ChoiceSheet<T>(title: title, options: options, current: current,
+        onChoose: (value) => Navigator.pop(sheet, (value,))));
 
   Future<void> _pickLanguage({required bool audio}) async {
     final current = audio ? settings.audioLanguage : settings.subtitleLanguage;
@@ -312,6 +299,75 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
           Unfold(open: !_typing, alignment: Alignment.topCenter, child: SettingsDial(controller: _pages, labels: _stops)),
         ])),
   );
+}
+
+/// A sheet of house rows, the current one marked by the slash and opened in view, so a long language list starts
+/// where the viewer is rather than at the top. The remote starts on it too.
+class _ChoiceSheet<T> extends StatefulWidget {
+  const _ChoiceSheet({required this.title, required this.options, required this.current, required this.onChoose, super.key});
+  final String title;
+  final List<(T?, String)> options;
+  final T? current;
+  final ValueChanged<T?> onChoose;
+
+  @override
+  State<_ChoiceSheet<T>> createState() => _ChoiceSheetState<T>();
+}
+
+class _ChoiceSheetState<T> extends State<_ChoiceSheet<T>> {
+  final _current = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _current.currentContext;
+      if (row != null) Scrollable.ensureVisible(row, alignment: 0.5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => InitialFocus(child: SingleChildScrollView(child: Padding(
+    padding: const EdgeInsets.all(FlickTokens.pageGutter),
+    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Semantics(header: true, child: Text(widget.title, style: context.tv ? FlickTv.railHeading : FlickText.railHeading)),
+      const SizedBox(height: FlickTokens.railGap),
+      for (final (value, label) in widget.options)
+        _Choice(key: value == widget.current ? _current : null, label: label, selected: value == widget.current,
+          onTap: () => widget.onChoose(value)),
+    ]),
+  )));
+}
+
+/// One option: the house slash and bold text when selected, which TalkBack hears as selected in a group.
+class _Choice extends StatelessWidget {
+  const _Choice({required this.label, required this.selected, required this.onTap, super.key});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  // FocusFrame makes its own node, so the state has to be merged into it to be read with the label.
+  Widget build(BuildContext context) => MergeSemantics(child: Semantics(
+    selected: selected,
+    inMutuallyExclusiveGroup: true,
+    child: RevealArea(child: FocusFrame.button(
+      autofocus: selected,
+      semanticLabel: label,
+      onActivate: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: FlickTokens.grid * 2, vertical: FlickTokens.grid * 2),
+          child: ExcludeSemantics(child: Row(children: [
+            if (selected) ...[const SlashMarker(), const SizedBox(width: FlickTokens.grid * 2)],
+            Expanded(child: Text(label, style: (context.tv ? FlickTv.body : FlickText.button)
+              .copyWith(color: FlickTokens.textPrimary, fontWeight: selected ? FontWeight.bold : null))),
+          ])),
+        ),
+      ),
+    )),
+  ));
 }
 
 /// A kept-alive page of rows. Always scrollable: normal text fits, and larger text or an error line may not.

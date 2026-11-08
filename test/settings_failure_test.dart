@@ -41,6 +41,10 @@ Future<void> _stop(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+/// The sheet row carrying the selection slash.
+// The sheet is built last; on TV the selected tab carries a slash too.
+Finder _marked() => find.ancestor(of: find.byType(SlashMarker).last, matching: find.byType(Row)).first;
+
 /// The App stop is past the dial's visible neighbours, so turn the pages as a drag would.
 Future<void> _app(WidgetTester tester) async {
   tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(3);
@@ -184,6 +188,25 @@ void main() {
     expect(find.textContaining('subtitle text size'), findsNothing, reason: 'one failure at a time');
   });
 
+  testWidgets('the language sheet opens on the current language, marked by the slash and announced as selected', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // Japanese sits well down the list, past the first screenful.
+    _Store(tester, {'flutter.subtitleLanguage': 'ja'});
+    await _pump(tester);
+    await _stop(tester, 'Language');
+    await tester.tap(find.text('Subtitle language')); await tester.pumpAndSettle();
+    final japanese = find.text('Japanese').last;
+    expect(japanese.hitTestable(), findsOneWidget, reason: 'opened with the current language in view');
+    expect(find.byType(SlashMarker), findsOneWidget);
+    expect(find.descendant(of: _marked(), matching: find.text('Japanese')), findsOneWidget);
+    expect(tester.getSemantics(find.ancestor(of: japanese, matching: find.byType(MergeSemantics)).first),
+      containsSemantics(label: 'Japanese', isSelected: true, isInMutuallyExclusiveGroup: true, isButton: true, hasTapAction: true));
+    semantics.dispose();
+  });
+
   group('Maximum quality', () {
     testWidgets('App fits it at 360x640; a choice saves, shows, and Automatic clears it', (tester) async {
       tester.view.physicalSize = const Size(360, 640);
@@ -197,7 +220,8 @@ void main() {
       expect(find.text('Automatic'), findsOneWidget);
 
       await tester.tap(find.text('Maximum quality')); await tester.pumpAndSettle();
-      expect(find.text('Automatic  ✓'), findsOneWidget, reason: 'the sheet marks the current choice');
+      expect(find.descendant(of: _marked(), matching: find.text('Automatic')), findsOneWidget,
+        reason: 'the sheet marks the current choice');
       await tester.tap(find.text('720p')); await tester.pumpAndSettle();
       expect(store.values['flutter.maxQuality'], '720p');
       expect(find.text('720p'), findsOneWidget, reason: 'the row shows the saved choice');
@@ -237,9 +261,9 @@ void main() {
       for (var i = 0; i < 3; i++) { await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight); await tester.pumpAndSettle(); }
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.select); await tester.pumpAndSettle();
-      expect(find.text('720p  ✓'), findsOneWidget);
+      expect(find.descendant(of: _marked(), matching: find.text('720p')), findsOneWidget);
       final focused = FocusManager.instance.primaryFocus!.context!;
-      expect(find.descendant(of: find.byWidget(focused.widget), matching: find.text('720p  ✓')), findsOneWidget,
+      expect(find.descendant(of: find.byWidget(focused.widget), matching: find.byType(SlashMarker)), findsOneWidget,
         reason: 'the remote starts on the current choice');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.select); await tester.pumpAndSettle();
