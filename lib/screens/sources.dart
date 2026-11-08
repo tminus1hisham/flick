@@ -320,9 +320,12 @@ class ToggleRow extends StatelessWidget {
 
 /// A flat 64dp ledger row: name over supporting text, a 48dp control at the right.
 class LedgerRow extends StatelessWidget {
-  const LedgerRow({required this.title, this.subtitle, this.leading, this.trailing, super.key});
+  const LedgerRow({required this.title, this.subtitle, this.detail, this.leading, this.trailing, super.key});
   final String title;
   final String? subtitle;
+
+  /// In place of [subtitle], for something other than text, such as a loading skeleton.
+  final Widget? detail;
   final Widget? leading, trailing;
 
   @override
@@ -339,7 +342,9 @@ class LedgerRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(title, style: (context.tv ? FlickTv.card : FlickText.cardTitle).copyWith(color: FlickTokens.textPrimary)),
-              if (subtitle != null)
+              if (detail != null)
+                detail!
+              else if (subtitle != null)
                 Text(subtitle!, style: (context.tv ? FlickTv.body : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
             ],
           ),
@@ -484,30 +489,45 @@ class _FadeIn extends StatelessWidget {
 
 /// Checks GitHub Releases for a newer Flick, then downloads, verifies and opens the installer.
 class UpdateRow extends StatefulWidget {
-  const UpdateRow({super.key});
+  const UpdateRow({super.key, this.ota});
+
+  /// A test seam; the app checks Flick's own GitHub releases.
+  final FlutterOtaUpdate? ota;
 
   @override
   State<UpdateRow> createState() => _UpdateRowState();
 }
 
 class _UpdateRowState extends State<UpdateRow> {
-  final _ota = FlutterOtaUpdate(owner: 'tminus1hisham', repo: 'flick');
+  late final _ota = widget.ota ?? FlutterOtaUpdate(owner: 'tminus1hisham', repo: 'flick');
   bool _busy = false;
   OtaRelease? _release;
   double? _progress;
   String? _status;
-  bool _failed = false;
+
+  /// The last attempt's failure, shown as an inline failure with Retry.
+  String? _error;
+
+  /// The installed version, when the platform can say.
+  String? _version;
+
+  @override
+  void initState() {
+    super.initState();
+    _ota.getAppVersion().then((v) {
+      if (mounted) setState(() => _version = v);
+    }, onError: (Object _) {});
+  }
 
   Future<void> _run(Future<void> Function() job) async {
     setState(() {
       _busy = true;
-      _failed = false;
+      _error = null;
     });
     try {
       await job();
     } on OtaException catch (e) {
-      _failed = true;
-      _status = switch (e.code) {
+      _error = switch (e.code) {
         'HTTP_ERROR' => "Couldn't reach GitHub, or there is no release yet.",
         'NO_ASSET' => 'The latest release has no APK.',
         'NO_CHECKSUM' => "The release can't be verified, so it was not installed.",
@@ -516,8 +536,7 @@ class _UpdateRowState extends State<UpdateRow> {
         _ => "Couldn't update. Try again.",
       };
     } catch (_) {
-      _failed = true;
-      _status = "Couldn't update. Try again.";
+      _error = "Couldn't update. Try again.";
     } finally {
       if (mounted) {
         setState(() {
@@ -547,25 +566,35 @@ class _UpdateRowState extends State<UpdateRow> {
   @override
   Widget build(BuildContext context) {
     final r = _release;
+    final installed = _version == null ? null : 'You have $_version';
     final subtitle = _busy && _progress != null
         ? 'Downloading ${(_progress! * 100).round()}%'
-        : _busy
-        ? (r == null ? 'Checking…' : 'Starting…')
         : r != null && _status == null
-        ? 'Flick ${r.version} is available'
-        : _status ?? 'Get new versions from GitHub';
+        ? ['Flick ${r.version} is available', ?installed].join('. ')
+        : _status ?? installed ?? 'Get new versions from GitHub';
+    final action = r == null ? _check : _install;
+    final error = _error;
     return Semantics(
       liveRegion: true,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LedgerRow(
             title: r == null ? 'Check for updates' : 'Update to ${r.version}',
             subtitle: subtitle,
+            // Before a download reports progress there is nothing to count, so the line waits as a skeleton.
+            detail: _busy && _progress == null ? Semantics(
+              label: r == null ? 'Checking for updates' : 'Starting the download',
+              child: const Padding(padding: EdgeInsets.only(top: 6), child: Skeleton(width: 140, height: 12, radius: 4)),
+            ) : null,
             trailing: TvControl(child: TextButton(
-              onPressed: _busy ? null : (r == null ? _check : _install),
-              child: Text(r == null ? 'Check' : (_failed ? 'Retry' : 'Install')),
+              onPressed: _busy ? null : action,
+              child: Text(r == null ? 'Check' : 'Install'),
             )),
           ),
+          if (error != null && !_busy)
+            InlineFailure(message: error, semanticLabel: '$error Retry available.',
+              action: TvControl(child: TextButton(onPressed: action, child: const Text('Retry')))),
         ],
       ),
     );
