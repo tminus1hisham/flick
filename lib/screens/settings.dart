@@ -154,6 +154,12 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       () => audio ? 'Could not save audio language. Still ${_audioName()}.' : 'Could not save subtitle language. Still ${_subtitleName()}.');
   }
 
+  String _subtitleOptionsSummary() => [
+    if (settings.subtitlesForeignOnly) 'Foreign audio only',
+    if (settings.forcedSubtitles) 'Forced',
+    if (settings.cleanSubtitles) 'No sound descriptions',
+  ].join(' · ').ifEmpty('All off');
+
   String _language(String? code, String fallback) =>
       code == null ? fallback : code == 'off' ? 'Off' : code == originalAudio ? 'Original' : subtitleLanguageName(code);
   String _audioName() => _language(settings.audioLanguage, 'Automatic');
@@ -222,6 +228,11 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       _toggle('Stereo audio', () => settings.stereoAudio, settings.saveStereoAudio,
         subtitle: 'For TV boxes that play video without sound'),
       _slot('subtitles', _link('Subtitle language', value: _subtitleName(), onTap: () => _pickLanguage(audio: false))),
+      // One row for three switches, so Language grows by a row rather than three (the user's choice, 2026-11-08).
+      _link('Subtitle options', value: _subtitleOptionsSummary(), onTap: () async {
+        await showFlickSheet<void>(context, (_) => const _SubtitleOptions());
+        if (mounted) setState(() {});
+      }),
       const SizedBox(height: FlickTokens.railGap),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
@@ -324,6 +335,69 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
 
 /// A sheet of house rows, the current one marked by the slash and opened in view, so a long language list starts
 /// where the viewer is rather than at the top. The remote starts on it too.
+extension on String {
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}
+
+/// The three subtitle switches, in a sheet behind one Language row. Each saves in one tap; a failed save keeps the
+/// confirmed value and shows an inline failure with Retry under its row.
+class _SubtitleOptions extends StatefulWidget {
+  const _SubtitleOptions();
+
+  @override
+  State<_SubtitleOptions> createState() => _SubtitleOptionsState();
+}
+
+class _SubtitleOptionsState extends State<_SubtitleOptions> {
+  ({String title, bool on})? _failure;
+
+  Future<void> _set(String title, bool on, Future<void> Function(bool) save) async {
+    HapticFeedback.selectionClick();
+    setState(() => _failure = null);
+    try {
+      await save(on);
+    } catch (_) {
+      await settings.restoreSaved();
+      if (mounted) setState(() => _failure = (title: title, on: on));
+      return;
+    }
+    if (mounted) setState(() {});
+  }
+
+  Widget _row(String title, String subtitle, bool Function() read, Future<void> Function(bool) save) {
+    final on = read();
+    final failure = _failure;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      ToggleRow(title: title, subtitle: subtitle, on: on, onTap: () => _set(title, !on, save)),
+      if (failure != null && failure.title == title)
+        InlineFailure(
+          message: 'Could not save $title. Still ${on ? 'On' : 'Off'}.',
+          semanticLabel: 'Could not save $title. Still ${on ? 'On' : 'Off'}. Retry available.',
+          action: TvControl(child: TextButton(onPressed: () => _set(title, failure.on, save), child: const Text('Retry'))),
+        ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) => InitialFocus(child: SingleChildScrollView(child: Padding(
+    padding: const EdgeInsets.symmetric(vertical: FlickTokens.pageGutter),
+    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
+        child: Semantics(header: true,
+          child: Text('Subtitle options', style: context.tv ? FlickTv.railHeading : FlickText.railHeading)),
+      ),
+      const SizedBox(height: FlickTokens.railGap),
+      _row('Only when the audio is foreign', 'Off when the audio is already in your subtitle language',
+        () => settings.subtitlesForeignOnly, settings.saveSubtitlesForeignOnly),
+      _row('Forced subtitles', 'Signs and other-language lines, even with subtitles off',
+        () => settings.forcedSubtitles, settings.saveForcedSubtitles),
+      _row('Remove sound descriptions', 'Drops [door slams] and NAME: from text subtitles, from the next video',
+        () => settings.cleanSubtitles, settings.saveCleanSubtitles),
+    ]),
+  )));
+}
+
 class _ChoiceSheet<T> extends StatefulWidget {
   const _ChoiceSheet({required this.title, required this.options, required this.current, required this.onChoose, super.key});
   final String title;

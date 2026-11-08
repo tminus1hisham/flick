@@ -106,6 +106,45 @@ void main() {
       final reloaded = caption('new-id', 'eng', url: addon.url);
       expect(pick([reloaded, stream], preference: 'fr', choice: addon), reloaded);
     });
+    group('foreign-only and forced', () {
+      final forcedEn = caption('7', 'eng');
+      final titledForced = (track: SubtitleTrack('8', 'English (Forced)', 'eng'), url: null, lang: 'en', label: 'English (Forced)', detail: '');
+      Caption? auto(List<Caption> tracks, {String? preference = 'en', String? audio = 'en', String selected = 'no',
+          bool foreignOnly = false, bool forced = true, Caption? choice}) => preferredCaption(tracks,
+        preference: preference, choice: choice, deviceLanguage: 'en-US', audioLanguage: audio, selectedId: selected,
+        foreignOnly: foreignOnly, forced: forced, forcedIds: {'7'});
+
+      test('foreign-only leaves an explicit language off over the same audio, and on over foreign audio', () {
+        expect(auto([embedded], foreignOnly: true, forced: false), isNull);
+        expect(auto([embedded], foreignOnly: true, audio: 'ja'), embedded);
+        expect(auto([embedded], foreignOnly: true, audio: null), embedded, reason: 'unknown audio keeps captions');
+        expect(auto([embedded], foreignOnly: false), embedded);
+      });
+      test('with captions off for same-language audio, a forced track in that language still shows', () {
+        expect(auto([embedded, forcedEn], foreignOnly: true), forcedEn);
+        expect(auto([embedded, titledForced], preference: null), titledForced, reason: 'forced by title, default heuristic');
+        expect(auto([embedded, forcedEn], foreignOnly: true, forced: false), isNull);
+        expect(auto([forcedEn], foreignOnly: true, selected: '1'), isNull, reason: 'the engine already chose a track');
+        expect(auto([caption('9', 'fra')], foreignOnly: true), isNull, reason: 'no forced track in the audio language');
+      });
+      test('wanted captions take a full track before a forced one, and a forced one rather than none', () {
+        expect(auto([forcedEn, embedded], audio: 'ja'), embedded);
+        expect(auto([forcedEn], audio: 'ja'), forcedEn);
+      });
+      test('a manual pick, Off and a saved caption still win', () {
+        expect(auto([embedded, forcedEn], foreignOnly: true, choice: embedded), embedded);
+        expect(auto([embedded, forcedEn], preference: 'off')!.track.id, 'no');
+        final saved = caption('s', 'eng', url: 'file:///saved.srt');
+        expect(preferredCaption([embedded, saved], preference: 'en', deviceLanguage: 'en', audioLanguage: 'en',
+          selectedId: 'no', savedUrl: saved.url, foreignOnly: true, forced: true), saved);
+      });
+      test('forced ids come from mpv track-list JSON, and bad JSON gives none', () {
+        expect(forcedSubtitleIds('[{"id":1,"type":"sub","forced":true},{"id":2,"type":"sub","forced":false},'
+          '{"id":1,"type":"audio","forced":true}]'), {'1'});
+        expect(forcedSubtitleIds('not json'), isEmpty);
+        expect(forcedSubtitleIds('{"id":1}'), isEmpty);
+      });
+    });
     test('manual embedded and Off choices win over stored preferences on Retry', () {
       expect(pick([embedded, stream], preference: 'off', choice: embedded), embedded);
       final off = (track: SubtitleTrack.no(), url: null, lang: 'en', label: 'Off', detail: '');
