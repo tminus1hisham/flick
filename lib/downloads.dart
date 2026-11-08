@@ -14,6 +14,7 @@ import 'playback.dart';
 import 'addons.dart' show Subtitle;
 import 'history.dart';
 import 'offline_subtitles.dart';
+import 'state.dart' show device;
 import 'torrent.dart';
 
 /// Direct streams keep their playback identity, without online Up Next or request headers.
@@ -235,7 +236,7 @@ class Downloads extends ChangeNotifier {
     if (_closed) return;
     final active = _playbacks.isNotEmpty;
     final ids = _playbacks.values.whereType<int>().toList();
-    if (_nativePriority?.$1 != active || !listEquals(_nativePriority?.$2, ids)) {
+    if (device.torrentDownloads && (_nativePriority?.$1 != active || !listEquals(_nativePriority?.$2, ids))) {
       await (await _e).setPlaybackPriority(active, ids);
       _nativePriority = (active, ids);
     }
@@ -459,6 +460,8 @@ class Downloads extends ChangeNotifier {
       _readEnvironment().whenComplete(() => _environmentRead = null);
 
   Future<void> _readEnvironment() async {
+    // Network and storage come from the Android engine; elsewhere downloads run on any network.
+    if (!device.android) return;
     try {
       final m = await (await _e).downloadEnvironment();
       wifiOnly = m['wifiOnly'] == true;
@@ -479,7 +482,7 @@ class Downloads extends ChangeNotifier {
       throw StateError('Could not apply the download network choice');
     }
     try {
-      await (await _e).setDownloadWifiOnly(on);
+      if (device.torrentDownloads) await (await _e).setDownloadWifiOnly(on);
     } catch (_) {
       await _fd.requireWiFi(old ? RequireWiFi.forAllTasks : RequireWiFi.forNoTasks);
       rethrow;
@@ -547,7 +550,7 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> restoreTorrents() async {
-    if (_restoringTorrents) return;
+    if (_restoringTorrents || !device.torrentDownloads) return;
     _restoringTorrents = true;
     try {
       final engine = await torrentEngine();

@@ -6,6 +6,8 @@ import '../kit/focus.dart';
 import '../kit/sheet.dart';
 import '../kit/tv_surface.dart';
 import '../state.dart';
+import '../stream_pick.dart' show maxQualityChoices;
+import '../trailers.dart' show trailerPreviews;
 import '../theme.dart';
 import 'backup.dart';
 import 'history.dart';
@@ -22,9 +24,10 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  static const _stops = ['Playback', 'Language', 'Sources', 'App'];
+  // App holds only the updater, which installs Android APKs.
+  final _stops = ['Playback', 'Language', 'Sources', 'App'];
   final _pages = PageController();
-  final _tabs = [for (final _ in _stops) FocusNode(debugLabel: 'Settings tab')];
+  late final _tabs = [for (final _ in _stops) FocusNode(debugLabel: 'Settings tab')];
   late final AnimationController _fade;
   int _stop = 0;
   bool _typing = false;
@@ -200,13 +203,12 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   }
 
   Widget _playback() => _Panel(children: [
-    _toggle('Autoplay previews', () => settings.autoplayPreviews, settings.saveAutoplayPreviews),
+    if (trailerPreviews) _toggle('Autoplay previews', () => settings.autoplayPreviews, settings.saveAutoplayPreviews),
     _toggle('Autoplay next episode', () => settings.autoplayNext, settings.saveAutoplayNext),
     _toggle('Skip intro button', () => settings.skipSegments, settings.saveSkipSegments),
     // One slot either way, so the rows below keep their state when this one goes.
     _autoSkipRow(),
-    _link('Viewing history', icon: Icons.history,
-      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
+    if (!context.tv) _toggle('Swipe for brightness and volume', () => settings.swipeControls, settings.saveSwipeControls),
     Padding(
       padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, FlickTokens.railGap, FlickTokens.pageGutter, 0),
       child: Text('Intro data provided by IntroDB (introdb.app)',
@@ -277,11 +279,33 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     ]);
   }
 
+  /// Caps automatic stream choice (Watch Now, switches, the next episode); a tapped release still plays.
+  /// In App because Playback has no room at 360x640. Spec: design/settings.md.
+  Widget _qualityRow() => _slot('quality', _link('Maximum quality', icon: Icons.hd_outlined,
+    value: settings.maxQuality ?? 'Automatic', onTap: _pickQuality));
+
+  Future<void> _pickQuality() async {
+    final picked = await _choose<String>('Maximum quality',
+      [(null, 'Automatic'), for (final q in maxQualityChoices) (q, q)], settings.maxQuality);
+    if (picked == null || picked.$1 == settings.maxQuality) return;
+    await _save('quality', () => settings.saveMaxQuality(picked.$1),
+      () => 'Could not save maximum quality. Still ${settings.maxQuality ?? 'Automatic'}.');
+  }
+
   List<Widget> _panels() => [
     _playback(),
     _languagePanel(),
     const SourcesList(),
-    _Panel(children: [const UpdateRow(), BackupRows(onRestored: () { if (mounted) setState(() {}); })]),
+    // History is the app's data, not a playback setting, and Playback has no room for it at 360x640.
+    // The updater installs Android APKs, so only that row is Android-only.
+    _Panel(children: [
+      _qualityRow(),
+      _link('Viewing history', icon: Icons.history,
+        onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
+      if (device.android) const UpdateRow(),
+      // The file picker is native Android, like the updater.
+      if (device.android) BackupRows(onRestored: () { if (mounted) setState(() {}); }),
+    ]),
   ];
 
   @override

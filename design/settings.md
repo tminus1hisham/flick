@@ -16,7 +16,7 @@ Delta to `design/brief.md` and `design/spec.md`. Decided 2026-11-05 by Claude an
 | | Autoplay next episode | switch | On | `saveAutoplayNext` |
 | | Skip intro button | switch | On | `saveSkipSegments` |
 | | Auto-skip intros and recaps | switch, indented, only while the row above is on | Off | `saveAutoSkip` |
-| | Viewing history | navigation | | `HistoryScreen` |
+| | Swipe for brightness and volume | switch, phone only | On | `saveSwipeControls` |
 | | Intro data provided by IntroDB (introdb.app) | text | | |
 | Language | Audio language | opens option sheet | Automatic | `saveAudioLanguage` |
 | | Subtitle language | opens option sheet | Device language | `saveSubtitleLanguage` |
@@ -26,17 +26,21 @@ Delta to `design/brief.md` and `design/spec.md`. Decided 2026-11-05 by Claude an
 | Sources | Add a source | action, expands the existing form inline | collapsed | `addons.add` |
 | | Added by you | Remove, inline Undo | | `addons.remove/restore` |
 | | Built-ins (7) | switch; Cinemeta locked | per addon | `addons.setEnabled` |
-| App | Check for updates | existing `_UpdateRow` state machine | | |
+| App | Maximum quality | opens option sheet: Automatic, 1080p, 720p, 480p | Automatic | `saveMaxQuality` |
+| | Viewing history | navigation | | `HistoryScreen` |
+| | Check for updates | existing `_UpdateRow` state machine, Android only | | |
 
-No stored key changes, so no migration. Downloads' Wi-Fi only stays in Downloads.
+Maximum quality sits in App because Playback is full at 360x640 (the user's choice, 2026-11-08). It caps automatic stream choice only (Watch Now, automatic switches, the next episode): `rankStreams` takes the lower of it and the network's own limit, so metered stays at 720p whatever the cap. Like that limit it orders rather than filters, so a release above the cap still plays when nothing at or under it is left, and a release the viewer taps always plays. Key `maxQuality`; Automatic removes it, and an unknown saved value reads as Automatic.
+
+Otherwise no stored key changes, so no migration. Downloads' Wi-Fi only stays in Downloads.
 
 **Flow**
 ```
 Settings tab ─► last stop this session (Playback on launch)
   swipe panels / drag wheel / tap neighbour label ─► next stop
   toggle ─► saved, one tap
-  language row ─► option sheet ─► back on the row
-  Viewing history ─► its page ─► Back returns to Playback, focus restored
+  language or Maximum quality row ─► option sheet ─► back on the row
+  Viewing history ─► its page ─► Back returns to App, focus restored
   Add a source ─► form inline, keyboard ─► dial hidden, paging locked ─► submit or dismiss keyboard
 ```
 
@@ -103,7 +107,7 @@ y  = 306 − 270·cos θᵢ
 - **Subtitle sample:** fixed 104 dp box on `surface1`, radius `controlRadius`, `Text('Sample subtitle', style: subtitleView(appearance).style.copyWith(fontSize: 18 * size / 100))`, centred, the same scale the player panel uses, with its full background or outline. `TextScaler.noScaling`, because it stands in for video captions. Fixed height so the rows below don't jump; a test renders all six sizes without clipping and without shrinking. `ExcludeSemantics`: the size and background rows state the values.
 - **Text size stepper:** `−`, value in `monoStyle`, `+`; 48 dp each; ends disabled at 75 and 200. For TalkBack it is one adjustable node: label `Subtitle text size`, value `100 percent`, with only the available increase/decrease actions; the visual minus, value and plus are excluded from semantics but stay separate touch and TV focus targets. Failure keeps the old value, inline Retry. On TV `−` and `+` are separate focus targets, so Left/Right moves between them and OK steps; no adjustment mode. This uses existing tile styling, not a new kit component.
 - **Sources:** `SourcesList` extracted from `SourcesScreen`, used by both. `Add a source` is a 48 dp action at the top; pressing it reveals the existing `_form` and focuses the field on phone. On TV the field waits for Down and OK, because focus never lands on a text field unasked. Form text survives collapse, and the form closes on success. "Added by you" sits directly under the action, above the built-ins, so a source just added is seen arriving rather than appearing off screen.
-- **App:** `UpdateRow`.
+- **App:** Maximum quality (choice row), Viewing history, then `UpdateRow` on Android.
 - **Failure text:** `_notice` moves to under the failing control, with Retry re-running the same attempted write, not rereading the displayed value. The existing `_saving` guard serializes writes, including size and background, which share one key. The row shows the attempted value during the write, which takes milliseconds, then the confirmed value if the save fails; there is no pending state, so a failure reads as the value returning. SharedPreferences updates its cache before writing, so `Settings.restoreSaved` reloads from storage after a failure. Each new failure is announced once through a polite live region naming the control, its confirmed value and that Retry is available. Focus stays on the initiating control, and Retry is the next actionable item.
 
 ### Keyboard
@@ -139,7 +143,7 @@ Read from `View.of(context).viewInsets` in `didChangeMetrics`, because the shell
 - `kept: painted rim and ticks, because the wheel is the owner's explicit request and the premium bar`.
 - `kept: live subtitle sample, because a size change has no other visible effect here`.
 - `kept: hiding the dial while typing, because it would otherwise sit on the keyboard and take the form's room`.
-- Panels always permit vertical scrolling; the no-scroll fit at normal text is a tested target, measured after real insets, never a clipping constraint. Arithmetic: Playback 5×64 + credit 40 = 360 of 404. Language 2×64 + 104 + gaps 24 + 2×64 = 384 of 404. TV rows are 88 dp, so TV panels scroll under D-pad reveal. Both fit. App fits. Sources on the allowed list.
+- Panels always permit vertical scrolling; the no-scroll fit at normal text is a tested target, measured after real insets, never a clipping constraint. Arithmetic: Playback 5×64 + credit 40 = 360 of 404. Language 2×64 + 104 + gaps 24 + 2×64 = 384 of 404. TV rows are 88 dp, so TV panels scroll under D-pad reveal. Both fit. App 2×64 + the update row fits (tested at 360x640 with Maximum quality). Sources on the allowed list.
 
 ### Codex review, round 1
 Accepted: three-swipe wording; fixed radius with clipping (not Codex's centred 360 viewport, which would leave the rim ending in mid-air on a 393 dp phone); clipped hit regions; scaled velocity and clamped ends; attempted-value Retry; full caption treatment with a six-size test; TV Left/Right rules; TV panel fade; measured fit.

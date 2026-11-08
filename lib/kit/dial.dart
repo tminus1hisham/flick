@@ -275,7 +275,6 @@ class SettingsStops extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    assert(labels.length == 4);
     final tv = context.tv;
     const tvPadding = EdgeInsets.all(FlickTv.gridPad);
     return LayoutBuilder(
@@ -294,7 +293,8 @@ class SettingsStops extends StatelessWidget {
                   label: labels[i],
                   index: i,
                   selected: selected == i,
-                  minWidth: (constraints.maxWidth - (tv ? tvPadding.horizontal : 0)) / 4,
+                  count: labels.length,
+                  minWidth: (constraints.maxWidth - (tv ? tvPadding.horizontal : 0)) / labels.length,
                   focusNode: focusNodes?[i],
                   onSelect: () => onSelect(i),
                 ),
@@ -310,6 +310,7 @@ class _SettingsStop extends StatefulWidget {
   const _SettingsStop({
     required this.label,
     required this.index,
+    required this.count,
     required this.selected,
     required this.minWidth,
     required this.onSelect,
@@ -318,6 +319,7 @@ class _SettingsStop extends StatefulWidget {
 
   final String label;
   final int index;
+  final int count;
   final bool selected;
   final double minWidth;
   final VoidCallback onSelect;
@@ -428,7 +430,7 @@ class _SettingsStopState extends State<_SettingsStop> {
       container: true,
       button: true,
       selected: widget.selected,
-      label: '${widget.label}, tab ${widget.index + 1} of 4',
+      label: '${widget.label}, tab ${widget.index + 1} of ${widget.count}',
       onTap: widget.onSelect,
       excludeSemantics: true,
       child: tv

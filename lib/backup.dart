@@ -29,6 +29,7 @@ const backupKeys = <String, Type>{
   'subtitleAppearance': String,
   'videoFit': String,
   'swipeControls': bool,
+  'maxQuality': String,
 };
 
 /// Left out on purpose: they describe this device, its files or its network, or a one-time notice a new install repeats.

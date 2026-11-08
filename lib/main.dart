@@ -1,6 +1,8 @@
+import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart' show defaultEnterNativeFullscreen, defaultExitNativeFullscreen;
 
 import 'kit/focus.dart';
 import 'kit/rail.dart';
@@ -26,11 +28,15 @@ Future<void> main() async {
   await saved.load();
   await history.load();
   await movieQueue.load();
-  device.tv = await isTv();
+  // Windows uses the landscape TV shell (rail, two-pane Title) with mouse and keyboard.
+  device.tv = device.desktop || await isTv();
   // The remote is a keyboard: the ring shows from the first frame, even before a key press.
   if (device.tv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   runApp(const FlickApp());
 }
+
+final _navigator = GlobalKey<NavigatorState>();
+var _fullscreen = false;
 
 class FlickApp extends StatelessWidget {
   const FlickApp({super.key});
@@ -38,12 +44,31 @@ class FlickApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Flick',
+        navigatorKey: _navigator,
         navigatorObservers: [homeRouteObserver],
         routes: {'/sources': (_) => const SourcesScreen()},
         debugShowCheckedModeBanner: false,
         theme: flickTheme(tv: device.tv),
         shortcuts: device.tv ? tvShortcuts : null,
-        builder: (_, child) => SplashHandoff(child: child!),
+        actions: device.desktop
+            ? {
+                ...WidgetsApp.defaultActions,
+                BackIntent: CallbackAction<BackIntent>(onInvoke: (_) => _navigator.currentState?.maybePop()),
+                FullscreenIntent: CallbackAction<FullscreenIntent>(
+                  onInvoke: (_) => (_fullscreen = !_fullscreen) ? defaultEnterNativeFullscreen() : defaultExitNativeFullscreen(),
+                ),
+              }
+            : null,
+        scrollBehavior: device.desktop ? const DesktopScroll() : null,
+        builder: (_, child) => device.desktop
+            ? Listener(
+                // The mouse's back button is Back, like Escape.
+                onPointerDown: (e) {
+                  if (e.buttons & kBackMouseButton != 0) _navigator.currentState?.maybePop();
+                },
+                child: TvScale(child: SplashHandoff(child: child!)),
+              )
+            : SplashHandoff(child: child!),
         home: const Shell(),
       );
 }

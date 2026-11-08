@@ -1,5 +1,6 @@
 import 'package:flick/addons.dart';
 import 'package:flick/downloads.dart';
+import 'package:flick/kit/dial.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/rail.dart';
 import 'package:flick/main.dart';
@@ -10,6 +11,8 @@ import 'package:flick/screens/settings.dart';
 import 'package:flick/screens/history.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -125,6 +128,99 @@ void main() {
     }
     expect(find.byKey(const ValueKey('rail-panel')), findsNothing, reason: 'collapsed while content has focus');
     expect(tester.getTopLeft(find.byType(DiscoverScreen)).dx, FlickTv.railColumn + FlickTv.contentGap);
+  });
+
+  testWidgets('k: on Windows the rail opens under the mouse, Escape or the mouse back button is Back, F11 is fullscreen', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      final calls = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await pumpApp(tester);
+      leftmost(tester, DiscoverScreen).requestFocus();
+      await tester.pumpAndSettle();
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(FlickTv.railColumn / 2, 270));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byKey(const ValueKey('rail-panel'))).width, FlickTv.railExpanded);
+      expect(railFocus(), isNull, reason: 'hovering opens the rail without taking focus from the content');
+      // Still over the open panel, past the closed column: it stays open.
+      await mouse.moveTo(const Offset(FlickTv.railExpanded - 8, 270));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rail-panel')), findsOneWidget);
+      await mouse.moveTo(const Offset(700, 270));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rail-panel')), findsNothing);
+
+      await key(tester, LogicalKeyboardKey.escape);
+      expect(railFocus(), 'Discover', reason: 'Escape takes the Back contract: content to the rail');
+      // A click in the content takes focus from the rail, so it closes instead of covering the content.
+      final content = leftmost(tester, DiscoverScreen);
+      // Shows is clear of the open panel; choosing a category opens nothing that Escape would pop.
+      await tester.tapAt(tester.getCenter(find.ancestor(of: find.text('Shows'), matching: find.byType(FocusFrame)).first),
+          kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(railFocus(), isNull);
+      expect(find.byKey(const ValueKey('rail-panel')), findsNothing);
+      content.requestFocus();
+      await key(tester, LogicalKeyboardKey.escape);
+      expect(railFocus(), 'Discover');
+
+      leftmost(tester, DiscoverScreen).requestFocus();
+      await tester.pumpAndSettle();
+      final back = await tester.createGesture(kind: PointerDeviceKind.mouse, buttons: kBackMouseButton);
+      await back.down(const Offset(700, 270));
+      await back.up();
+      await back.removePointer();
+      await tester.pumpAndSettle();
+      expect(railFocus(), 'Discover', reason: 'the mouse back button is Back too');
+      expect(calls, isNot(contains('SystemNavigator.pop')));
+
+      const window = MethodChannel('com.alexmercerind/media_kit_video');
+      final fullscreen = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(window, (call) async {
+        fullscreen.add(call.method);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(window, null));
+      await key(tester, LogicalKeyboardKey.f11);
+      await key(tester, LogicalKeyboardKey.f11);
+      expect(fullscreen, ['Utils.EnterNativeFullscreen', 'Utils.ExitNativeFullscreen']);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('l: on Windows Settings has no previews switch or update row, and Viewing history opens from App', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final semantics = tester.ensureSemantics();
+    try {
+      await pumpApp(tester);
+      await key(tester, LogicalKeyboardKey.escape);
+      for (var i = 0; i < 5; i++) {
+        await key(tester, LogicalKeyboardKey.arrowDown);
+      }
+      await key(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.text('Autoplay previews', skipOffstage: false), findsNothing);
+      expect(find.byType(UpdateRow, skipOffstage: false), findsNothing, reason: 'the updater installs Android APKs');
+      // App stays for Viewing history; only its update row is Android-only.
+      expect(tester.widget<SettingsStops>(find.byType(SettingsStops)).labels, ['Playback', 'Language', 'Sources', 'App']);
+      expect(find.bySemanticsLabel('Playback, tab 1 of 4'), findsOneWidget);
+      await tester.tap(find.text('App'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Viewing history'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HistoryScreen), findsOneWidget);
+    } finally {
+      semantics.dispose();
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('b: Left from the content edge lands on the selected destination and expands the rail', (tester) async {
@@ -263,9 +359,16 @@ void main() {
       final restored = Settings();
       await restored.load();
       expect(restored.autoplayPreviews, isTrue);
-      await tester.scrollUntilVisible(find.text('Viewing history'), 200,
-        scrollable: find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first);
-      await tester.pumpAndSettle();
+      // Viewing history lives in the App stop. TV: Up from the first row to the tabs, Right to App.
+      if (tv) {
+        await key(tester, LogicalKeyboardKey.arrowUp);
+        for (var i = 0; i < 3; i++) {
+          await key(tester, LogicalKeyboardKey.arrowRight);
+        }
+      } else {
+        tester.widget<PageView>(find.descendant(of: find.byType(SettingsScreen), matching: find.byType(PageView))).controller!.jumpToPage(3);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text('Viewing history')); await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsOneWidget);
       await tester.tap(find.text('Back')); await tester.pumpAndSettle();

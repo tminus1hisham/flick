@@ -53,9 +53,9 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
     try {
       final addon = addons.active.where((a) => a.base == item.provider).firstOrNull;
       if (addon == null) throw StateError('The chosen provider is disabled or removed.');
-      final streams = addon.isMoviepire
+      final streams = (addon.isMoviepire
         ? await addons.moviepireStreams('movie', item.id, owner: _moviepireOwner)
-        : await addons.streams(addon, 'movie', item.id);
+        : await addons.streams(addon, 'movie', item.id)).where(playable).toList();
       if (!mounted || token != _generation) return;
       _addon = addon;
       final match = item.match(streams);

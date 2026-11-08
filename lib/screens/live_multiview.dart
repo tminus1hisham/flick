@@ -209,6 +209,10 @@ class _TileState extends State<_Tile> {
             onPressed: widget.onSelect, icon: Icon(widget.selected ? Icons.volume_up : Icons.volume_off)),
           QueueIconButton(tooltip: '${tile.paused ? 'Resume' : 'Pause'} ${tile.event.name}',
             onPressed: tile.busy ? null : tile.toggle, icon: Icon(tile.paused ? Icons.play_arrow : Icons.pause)),
+          for (final back in [true, false]) QueueIconButton(
+            tooltip: '${back ? 'Back' : 'Forward'} 10 seconds in ${tile.event.name}',
+            onPressed: tile.busy || tile.error != null || !tile.seekable ? null : () => tile.nudge(back ? -10 : 10),
+            icon: Icon(back ? Icons.replay_10 : Icons.forward_10)),
           QueueIconButton(focusNode: _serverFocus, tooltip: 'Servers for ${tile.event.name}', onPressed: tile.channels.isEmpty ? null : _openServers,
             icon: const Icon(Icons.dns_outlined)),
           QueueIconButton(tooltip: 'Return ${tile.event.name} to live', onPressed: tile.busy ? null : tile.live, icon: const Icon(Icons.live_tv)),

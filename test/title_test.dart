@@ -9,6 +9,7 @@ import 'package:flick/playback.dart';
 import 'package:flick/screens/title.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -343,6 +344,48 @@ void main() {
     expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'All'), findsOneWidget);
+  });
+
+  testWidgets('on Windows torrent rows play but offer no torrent download; direct links keep Download', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await _open(
+          tester,
+          _Addons(_meta('movie'), sources: [_Addon('Northstar'), _Addon('Open Reel')], results: {
+            'Northstar': [_stream('The.Kid.1921.1080p'), _stream('The.Kid.1921.720p')],
+            'Open Reel': [_stream('The.Kid.direct', infoHash: null, url: 'https://video.example/kid.mp4')],
+          }),
+          'movie');
+
+      expect(find.text('The.Kid.1921.1080p'), findsOneWidget);
+      expect(find.textContaining('need the Android app'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Download torrent')), findsNothing);
+      expect(find.byTooltip('Download torrent'), findsNothing);
+      expect(find.text('The.Kid.direct'), findsOneWidget);
+      expect(find.byTooltip('Download'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('without a torrent engine (iOS), torrent rows give way to a count and direct links stay playable', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await _open(
+          tester,
+          _Addons(_meta('movie'), sources: [_Addon('Northstar'), _Addon('Open Reel')], results: {
+            'Northstar': [_stream('The.Kid.1921.1080p'), _stream('The.Kid.1921.720p')],
+            'Open Reel': [_stream('The.Kid.direct', infoHash: null, url: 'https://video.example/kid.mp4')],
+          }),
+          'movie');
+
+      expect(find.text('The.Kid.1921.1080p'), findsNothing);
+      expect(find.text('2 torrent streams need the Android app'), findsOneWidget);
+      expect(find.text('Nothing found'), findsNothing);
+      expect(find.text('The.Kid.direct'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('quality chips narrow rows, keep Unknown reachable and say when nothing matches', (tester) async {

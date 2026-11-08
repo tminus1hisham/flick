@@ -5,6 +5,7 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -13,14 +14,20 @@ import '../kit/route.dart';
 import '../kit/focus.dart';
 import '../history.dart';
 import '../addons.dart' show Subtitle;
+import '../chapters.dart';
+import '../audio_sync.dart';
+import 'audio_sync_row.dart';
 import '../playback.dart';
 import '../pip.dart';
 import '../live.dart';
 import '../queue.dart';
 import '../kit/sidebar.dart';
 import '../kit/sheet.dart';
+import 'picture_fit.dart';
 import 'player_feedback.dart';
 import 'player_toast.dart';
+import 'lock_layer.dart';
+import 'player_tools.dart';
 import 'torrent_notice.dart';
 import 'live_queue.dart';
 import 'live_player.dart';
@@ -32,10 +39,14 @@ import '../state.dart';
 import '../stream_pick.dart';
 import '../stream_start.dart';
 import '../subtitles.dart';
+import '../swipe_controls.dart';
 import '../offline_subtitles.dart';
 import '../theme.dart';
 import '../torrent.dart';
+import '../touch_lock.dart';
 import '../upnext.dart';
+import '../sleep_timer.dart';
+import 'sleep_row.dart';
 import '../widgets.dart';
 import 'buffering.dart';
 import '../kit/live_loading.dart';
@@ -461,6 +472,7 @@ class PlayerScreen extends StatefulWidget {
     this.hash,
     this.torrent,
     this.next,
+    this.touchLock,
     this.live = false,
     this.resolveLive,
     this.liveEvent,
@@ -494,6 +506,9 @@ class PlayerScreen extends StatefulWidget {
 
   /// The next episode, for Up Next; the route pops with its `resolve()` answer. Null for movies.
   final Future<NextUp?>? next;
+
+  /// Shared by the videos `play` moves through; otherwise this screen's own.
+  final TouchLock? touchLock;
 
   /// An addon stream URL, the local torrent stream server or a downloaded file. Empty with a [starter].
   final String source;
@@ -680,8 +695,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       _opening = true;
       _since = DateTime.now();
     }
+    _openSleep();
     _live++;
     _pagePresentation();
+    screenBrightness.open();
     _pip.addListener(_pipChanged);
     if (_androidPip) _pip.init();
     _subs
@@ -805,6 +822,9 @@ class _PlayerScreenState extends State<PlayerScreen>
           _completed = done;
           _endedEarly = done && _stoppedEarly;
           if (_endedEarly) _fatalError();
+          if (done && !_endedEarly && sleepTimer.videoEnded()) {
+            _showToast(_sleepToast);
+          }
           _upNext();
           if (widget.playback?.type == 'movie' &&
               _queueProgress.completed(
@@ -815,7 +835,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                     _opening ||
                     _error != null ||
                     _lastPlaybackError != null,
-                hasNext: movieQueue.items.isNotEmpty,
+                hasNext:
+                    movieQueue.items.isNotEmpty &&
+                    sleepTimer.allowsAutoplay(true),
                 panelOpen: _queueShowing || _panel,
               )) {
             if (mounted && !_queueShowing) _showQueue(context, automatic: true);
@@ -946,9 +968,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     try {
       await _player.pause();
       if (_video.currentState?.isFullscreen() == true) {
-        await _video.currentState?.exitFullscreen();
+        await _lock.leave(() => _video.currentState?.exitFullscreen());
       }
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        sleepTimer.handOff();
         popForNext(context, MovieNext(choice));
       }
     } catch (e) {
@@ -985,6 +1008,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _added.clear();
       _selected = null;
       _timing.clear();
+      unawaited(_audioSync.newVideo());
       _lastPlaybackError = null;
       setState(() => _error = null);
       await _open(Duration.zero);
@@ -1031,7 +1055,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     duration: _player.state.duration,
     dismissed: _dismissed,
     forced: _forced,
-    autoplay: settings.autoplayNext,
+    autoplay: _autoplay,
     counted: _counted,
     resolving: _resolving,
     outro: outroStart(_segments, _player.state.duration),
@@ -1061,13 +1085,13 @@ class _PlayerScreenState extends State<PlayerScreen>
       // media_kit's fullscreen is a route above this one: leave it so the
       // card (and its stop controls) can be seen while it counts.
       if (_video.currentState?.isFullscreen() == true) {
-        _video.currentState?.exitFullscreen();
+        _lock.leave(() => _video.currentState?.exitFullscreen());
       }
     } else if (!view.visible && _shown?.visible == true) {
       // The card's controls are gone: hand focus back to the player.
       if (!device.tv) _entryFocus.requestFocus();
     }
-    if (view.visible && settings.autoplayNext && !_committed) {
+    if (view.visible && _autoplay && !_committed) {
       _countdown ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     } else {
       _countdown?.cancel();
@@ -1078,7 +1102,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         onCompletion(
               stoppedEarly: _endedEarly,
               visible: view.visible,
-              autoplay: settings.autoplayNext,
+              autoplay: _autoplay,
               dismissed: _dismissed,
               panel: _panel,
             ) ==
@@ -1095,7 +1119,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (next == null || !mounted) return;
     final eligible = countdownEligible(
       visible: _upNextView(next, _player.state.position).visible,
-      autoplay: settings.autoplayNext,
+      autoplay: _autoplay,
       committed: _committed,
       playing: _player.state.playing,
       buffering: _player.state.buffering,
@@ -1142,10 +1166,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     // media_kit's fullscreen is a route of its own above this one.
     if (ok && mounted && _video.currentState?.isFullscreen() == true) {
-      await _video.currentState?.exitFullscreen();
+      await _lock.leave(() => _video.currentState?.exitFullscreen());
     }
     if (!mounted || token != _token) return;
     if (ok && ModalRoute.of(context)?.isCurrent == true) {
+      if (result is! PickStream) sleepTimer.handOff();
       popForNext(context, result);
       return;
     }
@@ -1214,6 +1239,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         _error = 'playback';
         _panel = false;
       });
+      _lock.unlock();
       _syncSkip();
       _endEpisode();
       if (_portraitLive && _video.currentState?.isFullscreen() == true) {
@@ -1401,6 +1427,8 @@ class _PlayerScreenState extends State<PlayerScreen>
           (_failedWhileSwitching || !_started || _player.state.playing);
       await _adopt(next);
       if (!mounted) return;
+      // Drift belongs to a release. Not in _adopt: Retry goes through there too.
+      unawaited(_audioSync.newVideo());
       _added.clear();
       _lastPlaybackError = null;
       setState(() {
@@ -1440,10 +1468,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (ref == null) return;
     skipClient.segments(ref).then((segments) {
       if (!mounted || segments == null) return;
-      _segments = segments;
-      _skips = SkipTracker(segments, auto: settings.autoSkip);
-      _upNext();
-      _syncSkip();
+      _lookup = segments;
+      _applySegments();
     });
   }
 
@@ -2073,6 +2099,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         _liveRange.value = liveSeekRange(cache, _player.state.position);
         if (device.tv) _tvRefresh.value++;
       });
+    } else {
+      await _watchChapters();
     }
     // Buffer hard up front and after a stall instead of stuttering.
     for (final (k, v) in [
@@ -2199,6 +2227,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     _toastTimer?.cancel();
     _toast.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    _swipe.dispose();
+    screenBrightness.close();
     _pip.removeListener(_pipChanged);
     _pip.dispose();
     _entryFocus.dispose();
@@ -2213,12 +2243,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     _countdown?.cancel();
     _seekTimer?.cancel();
     _seek.dispose();
+    _sleepTicker?.cancel();
     _liveRange.dispose();
     _token++;
     _nextBar.dispose();
     _tvRefresh.dispose();
     _skipOffer.dispose();
+    _fit.dispose();
     _controlNotice.dispose();
+    _audioSync.dispose();
     for (final s in _subs) {
       s.cancel();
     }
@@ -2284,10 +2317,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _setVolume(double volume) async {
     if (volume == 0 && _player.state.volume > 0) {
-      _unmutedVolume = _player.state.volume;
+      _unmutedVolume = _sleepFade.base ?? _player.state.volume;
     }
     try {
-      await _player.setVolume(volume);
+      await _player.setVolume(_sleepFade.adjust(volume, sleepTimer.level));
     } catch (e) {
       debugPrint('volume: $e');
     }
@@ -2330,6 +2363,191 @@ class _PlayerScreenState extends State<PlayerScreen>
         _controlNotice.value = 'Could not change playback speed. Try again.';
       }
     }
+  }
+
+  Future<void> _showTools(BuildContext context) => _sheet<void>(
+    context,
+    (_) => PlayerToolsPanel(
+      rows: [
+        ?_fitRow(),
+        ?_sleepRow(),
+        ?_syncRow(),
+        ?_chaptersRow(),
+        ?_lockRow(),
+      ],
+    ),
+  );
+
+  // One stub per item in morefeature.md: each branch replaces only its own.
+  /// Held here, not read from settings on each build: Video re-applies a
+  /// changed `fit`, so a failed save rolling the setting back would move the
+  /// picture. The notifier is shared with media_kit's fullscreen route.
+  late final ValueNotifier<BoxFit> _fit = ValueNotifier(settings.videoFit)
+    ..addListener(() => _video.currentState?.update(fit: _fit.value));
+
+  Future<void> _chooseFit(BoxFit fit) async {
+    if (await choosePictureFit(_fit, fit) || !mounted) return;
+    // Under the open sheet the notice would go unheard, so it waits for the
+    // close, which _sheet reports through _tvRefresh.
+    void show() {
+      if (_sheetShowing) return;
+      _tvRefresh.removeListener(show);
+      _controlNotice.value =
+          'Could not save the picture choice. It applies to this video only.';
+    }
+
+    _tvRefresh.addListener(show);
+    show();
+  }
+
+  Widget? _fitRow() => PictureFitRow(picture: _fit, onChanged: _chooseFit);
+
+  Widget? _sleepRow() => SleepRow(
+    timer: sleepTimer,
+    live: widget.live,
+    onChanged: (choice) {
+      sleepTimer.choose(choice);
+      _syncSleep();
+      _upNext();
+    },
+  );
+
+  static const _sleepToast = 'Paused by sleep timer';
+  final _sleepFade = SleepFade();
+  Timer? _sleepTicker;
+
+  bool get _autoplay => sleepTimer.allowsAutoplay(settings.autoplayNext);
+
+  void _openSleep() {
+    sleepTimer.opened(live: widget.live);
+    _syncSleep();
+  }
+
+  /// Runs the fade and the expiry while a countdown is on. The fade writes the
+  /// volume directly: through _setVolume each step would become the new base.
+  void _syncSleep() {
+    // Leaving for the next video: the next player takes over.
+    if (_committed || _movieAdvancing || sleepTimer.handingOff) return;
+    if (sleepTimer.left == null) {
+      _sleepTicker?.cancel();
+      _sleepTicker = null;
+    } else {
+      _sleepTicker ??= Timer.periodic(
+        const Duration(milliseconds: 250),
+        (_) => _syncSleep(),
+      );
+    }
+    final volume = _sleepFade.step(sleepTimer.level, _player.state.volume);
+    if (volume != null) {
+      _player
+          .setVolume(volume)
+          .catchError((Object e) => debugPrint('sleep fade: $e'));
+    }
+    // A video still opening would start playing after the pause.
+    if (sleepTimer.expired && _started && !_opening) _sleepExpired();
+  }
+
+  Future<void> _sleepExpired() async {
+    sleepTimer.choose(SleepChoice.off);
+    _sleepTicker?.cancel();
+    _sleepTicker = null;
+    try {
+      await _player.pause();
+      // Only once paused, or the volume comes back over a playing video.
+      final volume = _sleepFade.end();
+      if (volume != null) await _player.setVolume(volume);
+    } catch (e) {
+      debugPrint('sleep timer: $e');
+    }
+    if (mounted) _showToast(_sleepToast);
+  }
+
+  late final _audioSync = AudioSync(
+    (seconds) => (_player.platform as NativePlayer).setProperty(
+      'audio-delay',
+      '$seconds',
+    ),
+  );
+
+  Widget? _syncRow() => AudioSyncRow(sync: _audioSync);
+
+  List<Chapter> _chapters = const [];
+  Segments? _lookup;
+
+  /// mpv reports this on every file start, load and end, so a retry or a source
+  /// switch can't keep the last file's chapters.
+  Future<void> _watchChapters() => (_player.platform as NativePlayer)
+      .observeProperty('chapter-list', (list) async {
+        if (!mounted) return;
+        _chapters = parseChapters(list);
+        _applySegments();
+        if (device.tv) _tvRefresh.value++;
+      });
+
+  /// The lookup and this file's chapters arrive in either order, and a retry
+  /// brings the chapters again, so the tracker keeps its history unless the
+  /// segments really changed.
+  void _applySegments() {
+    final segments = settings.skipSegments
+        ? mergeSegments(_lookup, chapterSegments(_chapters))
+        : null;
+    if (segments == _segments) return;
+    _segments = segments;
+    _skips = segments == null
+        ? null
+        : SkipTracker(segments, auto: settings.autoSkip);
+    _upNext();
+    _syncSkip();
+  }
+
+  Widget? _chaptersRow() {
+    if (widget.live || !hasChapterList(_chapters)) return null;
+    final chapters = _chapters;
+    return Builder(
+      builder: (tools) => ChapterRow(
+        chapters: chapters,
+        positions: _player.stream.position,
+        position: _pos,
+        // Over the tools sheet, whose _sheet keeps _sheetShowing true. Back
+        // returns to the tools; choosing a chapter closes both.
+        onTap: () => showFlickSheet<void>(
+          tools,
+          (list) => ChapterPanel(
+            chapters: chapters,
+            positions: _player.stream.position,
+            position: _pos,
+            onSelect: (start) {
+              Navigator.pop(list);
+              Navigator.pop(tools);
+              // A double-tap burst still waiting would seek back over this.
+              _cancelSeek();
+              _seekTo(start);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  late final _lock = widget.touchLock ?? TouchLock();
+
+  Widget? _lockRow() => device.tv
+      ? null
+      : Builder(
+          builder: (sheet) => ToolRow(
+            icon: Icons.lock_outline,
+            label: 'Lock screen',
+            onTap: () {
+              Navigator.pop(sheet);
+              HapticFeedback.mediumImpact();
+              _lock.lock();
+            },
+          ),
+        );
+
+  /// A refused Back still calls this: media_kit's PopScope ignores didPop.
+  Future<void> _exitedFullscreen() async {
+    if (!_lock.holdsBack) await _pagePresentation();
   }
 
   void _cancelSeek() {
@@ -2398,6 +2616,42 @@ class _PlayerScreenState extends State<PlayerScreen>
         : _touchControls(state),
   );
 
+  late final _swipe = SwipeControl(
+    enabled: () =>
+        settings.swipeControls &&
+        !device.tv &&
+        !_panel &&
+        !_sheetShowing &&
+        !_queueShowing &&
+        !_pip.active,
+    read: (kind) async {
+      if (kind == GestureKind.brightness) return screenBrightness.read();
+      _swipeFromVolume = _player.state.volume;
+      return _swipeFromVolume / 100;
+    },
+    write: (kind, level) {
+      if (kind == GestureKind.brightness) {
+        screenBrightness.write(level);
+        return;
+      }
+      _setVolume(level * 100);
+      // Mute's restore level is where the swipe began, not its last step before 0.
+      if (level == 0 && _swipeFromVolume > 0) {
+        _unmutedVolume = _swipeFromVolume;
+      }
+    },
+    announce: (message) {
+      if (!mounted) return;
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        message,
+        TextDirection.ltr,
+      );
+    },
+    onCommit: _taps.cancel,
+  );
+  double _swipeFromVolume = 0;
+
   Widget _touchControls(VideoState state) => Stack(
     children: [
       MaterialVideoControls(state),
@@ -2414,11 +2668,20 @@ class _PlayerScreenState extends State<PlayerScreen>
               final side = size.width / 2 - seekMiddle(size.width, skew: skew);
               return Listener(
                 behavior: HitTestBehavior.translucent,
-                onPointerDown: (e) =>
-                    _taps.down(e.pointer, e.localPosition, e.timeStamp),
-                onPointerMove: (e) => _taps.move(e.pointer, e.localPosition),
-                onPointerCancel: (e) => _taps.cancel(e.pointer),
+                onPointerDown: (e) {
+                  _taps.down(e.pointer, e.localPosition, e.timeStamp);
+                  _swipe.down(e, size, top: top, bottom: bottom);
+                },
+                onPointerMove: (e) {
+                  _taps.move(e.pointer, e.localPosition);
+                  _swipe.move(e);
+                },
+                onPointerCancel: (e) {
+                  _taps.cancel(e.pointer);
+                  _swipe.cancel(e);
+                },
                 onPointerUp: (e) {
+                  _swipe.up(e);
                   final side = _taps.up(
                     e.pointer,
                     e.localPosition,
@@ -2466,9 +2729,18 @@ class _PlayerScreenState extends State<PlayerScreen>
           ),
         ),
       ),
+      Positioned.fill(child: SwipeHud(_swipe)),
       Positioned.fill(child: _skipLayer()),
       Positioned.fill(child: _toastLayer()),
       Positioned.fill(child: _controlFeedback()),
+      // Last, above every other layer. The page has its own, and this route covers it.
+      Positioned.fill(
+        child: Builder(
+          builder: (context) => isFullscreen(context)
+              ? TouchLockLayer(lock: _lock)
+              : const SizedBox.shrink(),
+        ),
+      ),
     ],
   );
 
@@ -2514,6 +2786,14 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
       ),
     ];
+    final tools = Builder(
+      builder: (routeContext) => IconButton(
+        tooltip: 'Player tools',
+        onPressed: () => _showTools(routeContext),
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        icon: const Icon(Icons.tune),
+      ),
+    );
     final theme = MaterialVideoControlsThemeData(
       displaySeekBar: !widget.live,
       topButtonBar: bar,
@@ -2602,6 +2882,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: const Icon(Icons.closed_caption_outlined),
         ),
+        tools,
         if (widget.next != null)
           ListenableBuilder(
             listenable: _nextBar,
@@ -2663,6 +2944,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ),
                 ),
               ],
+              // No room inline; the tools appear once fullscreen.
+              bottomButtonBar: [
+                for (final item in theme.bottomButtonBar)
+                  if (!identical(item, tools)) item,
+              ],
               bottomButtonBarMargin: EdgeInsets.zero,
             )
           : theme,
@@ -2676,13 +2962,14 @@ class _PlayerScreenState extends State<PlayerScreen>
               child: Video(
                 key: _video,
                 controller: _controller,
+                fit: _fit.value,
                 subtitleViewConfiguration: subtitleView(_appearance),
                 // Android onStop pauses playback after PiP is dismissed.
                 pauseUponEnteringBackgroundMode: !_androidPip,
                 controls: _controls,
                 // media_kit's default shows the bars and unlocks rotation.
                 onEnterFullscreen: setPlayerPresentation,
-                onExitFullscreen: _pagePresentation,
+                onExitFullscreen: _exitedFullscreen,
               ),
             ),
           ),
@@ -2841,6 +3128,10 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ),
                 ),
               ),
+            Positioned.fill(
+              key: const ValueKey('touch-lock'),
+              child: TouchLockLayer(lock: _lock, pip: _pip.active),
+            ),
           ],
         ),
       ),
@@ -2904,6 +3195,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         Video(
           key: _video,
           controller: _controller,
+          fit: _fit.value,
           subtitleViewConfiguration: subtitleView(_appearance),
           controls: NoVideoControls,
           onExitFullscreen: setPlayerPresentation,
@@ -2930,6 +3222,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                     ? () => _showQueue(context)
                     : null,
                 onSpeed: widget.live ? null : () => _showSpeed(context),
+                onTools: () => _showTools(context),
+                chapters: _chapters,
                 live: widget.live,
                 liveRange: _liveRange.value,
                 onLive: _retry,

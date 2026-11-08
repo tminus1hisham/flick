@@ -68,18 +68,21 @@ class _DownloadControlsState extends State<DownloadControls> with WidgetsBinding
     return Padding(
       padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 12, FlickTokens.pageGutter, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Download files: ${_size(downloads.storedBytes)} · Free: ${_size(downloads.freeBytes)}', style: text),
-        if (downloads.freeBytes case final free? when free < downloads.remainingBytes || free < (1 << 20))
-          Semantics(liveRegion: true, child: Text('Not enough free storage for downloads. Delete chosen files below, then retry.',
-            style: text.copyWith(color: context.flick.warning))),
-        const SizedBox(height: 8),
-        Semantics(toggled: downloads.wifiOnly, child: context.tv
-          ? FocusFrame.button(semanticLabel: label, onActivate: _busy ? null : _toggle, child: child)
-          : TextButton(onPressed: _busy ? null : _toggle, child: child)),
-        Text('Wi-Fi only uses unmetered networks, including Ethernet. Playback has its own network use.', style: text),
-        if (!downloads.networkAllowed)
-          Semantics(liveRegion: true, child: Text(downloads.wifiOnly ? 'Downloads waiting for Wi-Fi or an unmetered network.'
-            : 'Downloads waiting for a connection.', style: text.copyWith(color: context.flick.warning))),
+        // Storage and network come from the Android engine (Device.android).
+        if (device.android) ...[
+          Text('Download files: ${_size(downloads.storedBytes)} · Free: ${_size(downloads.freeBytes)}', style: text),
+          if (downloads.freeBytes case final free? when free < downloads.remainingBytes || free < (1 << 20))
+            Semantics(liveRegion: true, child: Text('Not enough free storage for downloads. Delete chosen files below, then retry.',
+              style: text.copyWith(color: context.flick.warning))),
+          const SizedBox(height: 8),
+          Semantics(toggled: downloads.wifiOnly, child: context.tv
+            ? FocusFrame.button(semanticLabel: label, onActivate: _busy ? null : _toggle, child: child)
+            : TextButton(onPressed: _busy ? null : _toggle, child: child)),
+          Text('Wi-Fi only uses unmetered networks, including Ethernet. Playback has its own network use.', style: text),
+          if (!downloads.networkAllowed)
+            Semantics(liveRegion: true, child: Text(downloads.wifiOnly ? 'Downloads waiting for Wi-Fi or an unmetered network.'
+              : 'Downloads waiting for a connection.', style: text.copyWith(color: context.flick.warning))),
+        ],
         Text('Unknown sizes may run out of space. Delete chosen files from their download menus to free space.', style: text),
         if (error != null) ...[
           Semantics(liveRegion: true, child: Text(error, style: text.copyWith(color: context.flick.danger))),

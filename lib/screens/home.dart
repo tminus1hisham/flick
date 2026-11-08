@@ -210,7 +210,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
             ? Text('Add a ${_type == 'series' ? 'series' : 'movie'} catalog to discover featured titles.', style: FlickText.body)
             : FeaturedTitles(key: ValueKey(_feature(featured)), candidates: _feature(featured),
                 active: widget.active && _foreground && !_covered && _visible,
-                autoplay: settings.autoplayPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,
+                autoplay: settings.autoplayPreviews && trailerPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,
                 onOpen: (p) => _open(TitleScreen(p)), onWatch: _watch, onRetry: _sourcesChanged); }
           if (index == 2) return const ContinueWatching();
           if (index == 3 || index == 4) {

@@ -42,7 +42,6 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 
 ### 19. Medium priority: playback and catalog controls
 
-- **Max bitrate setting** (WuPlay v0.4.1). Feeds the limit in `lib/stream_pick.dart`, and helps users on slow connections.
 - **Show, hide and reorder catalogs; rename addons; catalog cache** (v0.5.0, v0.6.4). Catalog rows currently always refetch.
 - **Are You Still Watching** (v0.6.5), **"Ends at" time** (v0.3.1) and a **player status line** with resolution and bitrate (v0.9.4).
 - **Upcoming schedule** (v0.5.2), using the `calendar-videos` catalog already in Cinemeta's bundled manifest (`lib/addons.dart`).
@@ -171,6 +170,7 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Implemented:** four stops turned by a rim above the nav bar, linked 1:1 to a row of panels; flat tabs on TV, with TalkBack, in landscape, under 360 dp and above 1.6× text.
 - **Remaining on a phone:** drag and snap feel on the wheel and on the panels, one-handed reach, whether people find the swipe (a first-use hint was cut; add it if they don't), how faint the rim looks (critic 16), the keyboard on Add a source, the subtitle sample against real captions, TalkBack tabs and adjustable text size, Switch Access on the dial's labels.
 - **Remaining on TV:** the D-pad map, Up to the selected tab on all four stops, the stepper, Back, focus ring clearance, the panel fade.
+- **Maximum quality (App stop):** on a phone and a TV, set 720p, then Watch Now on a title with 1080p and 720p releases picks 720p, and the next episode and an automatic switch stay at or under it. On metered, 1080p still gives 720p. A tapped 1080p release still plays it. TalkBack reads the row and its value.
 - **Evidence:** `lib/kit/dial.dart`, `lib/screens/settings.dart`, `test/settings_dial_test.dart`, `test/settings_failure_test.dart`, renders from `test/settings_export_test.dart`.
 
 ### 23. Backup and restore: device acceptance

@@ -10,9 +10,10 @@ AddonStream _s(String quality, {int? seeds, String? size, String? url, String? h
   subtitles: const [], videoSize: null, videoHash: null, bingeGroup: null,
 );
 
-List<String> _order(List<AddonStream> streams, {Duration? runtime, int? speed, bool metered = false, bool tv = false, bool foreignLast = true}) =>
+List<String> _order(List<AddonStream> streams,
+        {Duration? runtime, int? speed, bool metered = false, bool tv = false, bool foreignLast = true, String? maxQuality}) =>
     rankStreams(streams.map((s) => (stream: s, addon: null)),
-        runtime: runtime, speed: speed, metered: metered, tv: tv, foreignLast: foreignLast)
+        runtime: runtime, speed: speed, metered: metered, tv: tv, foreignLast: foreignLast, maxQuality: maxQuality)
       .map((c) => c.stream.name!.split('\n').last + (c.stream.infoHash == null ? ' direct' : ' s${describe(c.stream).seeders}')).toList();
 
 void main() {
@@ -70,6 +71,30 @@ void main() {
         ['720p s40', '480p s40', '1080p s90']);
       expect(_order([_s('1080p', seeds: 90), _s('720p', seeds: 40)], metered: true, speed: 1 << 30),
         ['720p s40', '1080p s90']);
+    });
+
+    group('Maximum quality', () {
+      final streams = [_s('4k', seeds: 90, size: '1 MB'), _s('1080p', seeds: 90), _s('720p', seeds: 40), _s('480p', seeds: 40)];
+
+      test('each cap puts the qualities above it last, smallest first', () {
+        expect(_order(streams, maxQuality: '1080p'), ['1080p s90', '720p s40', '480p s40', '4k s90']);
+        expect(_order(streams, maxQuality: '720p'), ['720p s40', '480p s40', '1080p s90', '4k s90']);
+        expect(_order(streams, maxQuality: '480p'), ['480p s40', '720p s40', '1080p s90', '4k s90']);
+      });
+
+      test('it lowers the automatic limit, never raises it', () {
+        // TV with a fast measured speed would reach 4K by itself.
+        final tv = (tv: true, speed: 1 << 30, runtime: const Duration(minutes: 90));
+        expect(_order(streams, tv: tv.tv, speed: tv.speed, runtime: tv.runtime).first, '4k s90');
+        expect(_order(streams, tv: tv.tv, speed: tv.speed, runtime: tv.runtime, maxQuality: '1080p').first, '1080p s90');
+        // On metered the 720p limit stays, whatever the cap allows: the lower one wins.
+        expect(_order(streams, metered: true, maxQuality: '1080p'), ['720p s40', '480p s40', '1080p s90', '4k s90']);
+        expect(_order(streams, metered: true, maxQuality: '480p').first, '480p s40');
+      });
+
+      test('automatic leaves the ranking as it was', () {
+        expect(_order(streams, maxQuality: null), _order(streams));
+      });
     });
 
     test('a stream too big for the measured speed falls behind', () {

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show BoxFit;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'addons.dart';
@@ -7,6 +9,7 @@ import 'downloads.dart';
 import 'history.dart';
 import 'queue.dart';
 import 'saved.dart';
+import 'stream_pick.dart' show maxQualityChoices;
 import 'subtitles.dart';
 
 final saved = Saved();
@@ -41,6 +44,12 @@ class Settings {
     if (!await _prefs.setBool('autoplayPreviews', on)) throw StateError('Could not save preview preference');
   }
 
+  /// Vertical swipes on the player set brightness (left) and volume (right). Phone only.
+  bool get swipeControls => _prefs.getBool('swipeControls') ?? true;
+  Future<void> saveSwipeControls(bool on) async {
+    if (!await _prefs.setBool('swipeControls', on)) throw StateError('Could not save swipe preference');
+  }
+
   /// The Skip button and Up Next's outro timing, from IntroDB; off, no lookup is made.
   bool get skipSegments => _prefs.getBool('skipSegments') ?? true;
   Future<void> saveSkipSegments(bool on) async {
@@ -51,6 +60,23 @@ class Settings {
   bool get autoSkip => _prefs.getBool('autoSkip') ?? false;
   Future<void> saveAutoSkip(bool on) async {
     if (!await _prefs.setBool('autoSkip', on)) throw StateError('Could not save auto-skip preference');
+  }
+
+  /// How the picture meets the screen: Fit, Fill or Stretch. Anything else saved reads as Fit.
+  BoxFit get videoFit => const {'cover': BoxFit.cover, 'fill': BoxFit.fill}[_prefs.get('videoFit')] ?? BoxFit.contain;
+  Future<void> saveVideoFit(BoxFit fit) async {
+    if (!await _prefs.setString('videoFit', fit.name)) throw StateError('Could not save picture fit');
+  }
+
+  /// The highest quality automatic choice picks, from [maxQualityChoices]; null, or anything else saved, is automatic.
+  String? get maxQuality => switch (_prefs.get('maxQuality')) {
+    final String q when maxQualityChoices.contains(q) => q,
+    _ => null,
+  };
+  Future<void> saveMaxQuality(String? quality) async {
+    if (!await (quality == null ? _prefs.remove('maxQuality') : _prefs.setString('maxQuality', quality))) {
+      throw StateError('Could not save maximum quality');
+    }
   }
 
   /// SharedPreferences updates its cache before writing, so a failed save would otherwise read back as saved.
@@ -101,4 +127,17 @@ class Settings {
 class Device {
   /// An Android TV (UiModeManager television mode): D-pad focus, 10-foot layout. Width never sets it.
   bool tv = false;
+
+  /// Torrents, Wi-Fi-only downloads and app updates are native Kotlin, so Android only for now.
+  bool get android => defaultTargetPlatform == TargetPlatform.android;
+
+  /// Windows: the TV shell driven by mouse and keyboard.
+  bool get desktop => defaultTargetPlatform == TargetPlatform.windows;
+
+  /// Torrent streams play where a torrent engine exists: Kotlin on Android, libtorrent behind the Dart engine on
+  /// Windows.
+  bool get torrents => android || desktop;
+
+  /// Kept torrents, torrent downloads and their native priority/restore are Android only.
+  bool get torrentDownloads => android;
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/live.dart';
 import 'package:flick/multiview.dart';
+import 'package:flick/player_keys.dart';
 import 'package:flick/screens/live_multiview.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -44,6 +45,13 @@ class FakePlayer implements MultiviewPlayer {
   final completeController = StreamController<bool>.broadcast(sync: true);
   int opens = 0, closes = 0;
   double level = 0;
+  final seeks = <Duration>[];
+  @override
+  final ValueNotifier<LiveSeekRange?> range = ValueNotifier(null);
+  @override
+  Duration position = Duration.zero;
+  @override
+  Future<void> seek(Duration to) async { seeks.add(to); }
   @override
   bool playing = false;
   @override
@@ -203,6 +211,51 @@ void main() {
     await flush();
     expect(f.players.first.playing, true);
     await f.view.close();
+  });
+
+  test('each tile seeks alone within its cached range and quick presses add up', () async {
+    final f = Fixture();
+    f.view.add(event(1), 2); f.view.add(event(2), 2);
+    await flush();
+    final first = f.view.tiles.first, second = f.view.tiles.last;
+    await first.nudge(-10);
+    expect(f.players.first.seeks, isEmpty, reason: 'no cached range yet');
+    var rebuilds = 0;
+    first.addListener(() => rebuilds++);
+    f.players.first..position = const Duration(seconds: 100)
+      ..range.value = (start: const Duration(seconds: 85), end: const Duration(seconds: 130));
+    expect(first.seekable, true);
+    expect(rebuilds, 1);
+    f.players.first.range.value = (start: const Duration(seconds: 85), end: const Duration(seconds: 131));
+    expect(rebuilds, 1, reason: 'cache growth alone does not rebuild the tile');
+    await first.nudge(-10); await first.nudge(-10);
+    await first.nudge(10); await first.nudge(10); await first.nudge(10); await first.nudge(10); await first.nudge(10);
+    expect(f.players.first.seeks.map((d) => d.inSeconds), [90, 85, 95, 105, 115, 125, 131]);
+    expect(f.players.last.seeks, isEmpty);
+    expect(second.seekable, false);
+    await f.view.close();
+  });
+
+  testWidgets('tile ±10 buttons enable with a cached range and seek only that tile', (tester) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final f = Fixture();
+    f.view.add(event(1), 4); f.view.add(event(2), 4);
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: LiveMultiviewScreen(controller: f.view, managePriority: false)));
+    await tester.pumpAndSettle();
+    final back = find.byTooltip('Back 10 seconds in Game 2');
+    expect(tester.widget<IconButton>(find.ancestor(of: back, matching: find.byType(IconButton))).onPressed, isNull);
+    f.players.last..position = const Duration(seconds: 60)
+      ..range.value = (start: Duration.zero, end: const Duration(seconds: 70));
+    await tester.pump();
+    await tester.tap(back); await tester.pump();
+    await tester.tap(find.byTooltip('Forward 10 seconds in Game 2')); await tester.pump();
+    expect(f.players.last.seeks.map((d) => d.inSeconds), [50, 60]);
+    expect(f.players.first.seeks, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('choose two games, watch, remove all and return to selection', (tester) async {

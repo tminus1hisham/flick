@@ -5,18 +5,20 @@ import 'package:background_downloader/background_downloader.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/offline_subtitles.dart';
 import 'package:flick/torrent.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Engine implements TorrentEngine {
   final priorities = <(bool, List<int>)>[];
+  var nativeReads = 0;
   @override
   Future<void> setPlaybackPriority(bool active, List<int> ids) async => priorities.add((active, ids));
   @override
-  Future<Map<String, Object?>> downloadEnvironment() async => {'allowed': true};
+  Future<Map<String, Object?>> downloadEnvironment() async { nativeReads++; return {'allowed': true}; }
   @override
-  Future<List<KeptTorrent>> resumeKept() async => [];
+  Future<List<KeptTorrent>> resumeKept() async { nativeReads++; return []; }
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -114,6 +116,22 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'), null);
     await root.delete(recursive: true);
+  });
+
+  test('off Android, downloads start and hold for playback without the native torrent engine', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      downloader.database.rows.add(_row('auto', TaskStatus.running));
+      await manager.init();
+      await manager.beginPlayback(Object());
+      expect(engine.priorities, isEmpty);
+      expect(engine.nativeReads, 0);
+      expect(manager.torrentError, isFalse);
+      expect(manager.environmentError, isNull);
+      expect(downloader.calls, ['pause auto']);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   test('overlapping playback protects its torrents, holds new work and resumes only owned tasks', () async {

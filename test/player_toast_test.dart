@@ -290,7 +290,7 @@ void main() {
       await _size(tester, phone);
       await tester.pumpWidget(_app(const SettingsScreen(), phone));
       await tester.pumpAndSettle();
-      double below() => tester.getTopLeft(find.text('Viewing history')).dy;
+      double below() => tester.getTopLeft(find.text('Swipe for brightness and volume')).dy;
       final open = below();
       // Indented under the row it depends on.
       expect(tester.getTopLeft(find.textContaining('Auto-skip')).dx, greaterThan(tester.getTopLeft(find.text('Skip intro button')).dx));

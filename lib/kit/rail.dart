@@ -53,13 +53,25 @@ class _FlickRailState extends State<FlickRail> with SingleTickerProviderStateMix
     super.dispose();
   }
 
+  bool _hovered = false;
+
   void _focusChanged(bool focused) {
     // Entering from outside (Left from the content, Back at a tab root) always lands on the selected item.
     final selected = _nodes[widget.selected];
     if (focused && !selected.hasPrimaryFocus) selected.requestFocus();
+    _expand(focused || _hovered);
+  }
+
+  /// A mouse over the rail opens it as focus does; it closes once neither holds it.
+  void _hover(bool on) {
+    _hovered = on;
+    _expand(on || widget.scope.hasFocus);
+  }
+
+  void _expand(bool open) {
     if (MediaQuery.disableAnimationsOf(context)) {
-      _t.value = focused ? 1 : 0;
-    } else if (focused) {
+      _t.value = open ? 1 : 0;
+    } else if (open) {
       _t.forward();
     } else {
       _t.reverse();
@@ -120,71 +132,78 @@ class _FlickRailState extends State<FlickRail> with SingleTickerProviderStateMix
       );
     }
 
-    return FocusScope(
-      node: widget.scope,
-      onFocusChange: _focusChanged,
-      child: Actions(
-        actions: {
-          DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(onInvoke: (intent) {
-            if (intent.direction == TraversalDirection.right) {
-              widget.onRight();
-            } else {
-              primaryFocus?.focusInDirection(intent.direction);
-            }
-            return null;
-          }),
-        },
-        child: Stack(children: [
-          const Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: FlickTv.railColumn,
-            child: ColoredBox(color: FlickTokens.surface1),
-          ),
-          if (open)
-            Positioned(
+    // Defers to the painted column and panel, so the content beside a closed rail still takes the mouse.
+    return MouseRegion(
+      opaque: false,
+      hitTestBehavior: HitTestBehavior.deferToChild,
+      onEnter: (_) => _hover(true),
+      onExit: (_) => _hover(false),
+      child: FocusScope(
+        node: widget.scope,
+        onFocusChange: _focusChanged,
+        child: Actions(
+          actions: {
+            DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(onInvoke: (intent) {
+              if (intent.direction == TraversalDirection.right) {
+                widget.onRight();
+              } else {
+                primaryFocus?.focusInDirection(intent.direction);
+              }
+              return null;
+            }),
+          },
+          child: Stack(children: [
+            const Positioned(
               left: 0,
               top: 0,
               bottom: 0,
-              width: FlickTv.railExpanded,
-              // Slides out from behind the column's edge: translate only, never width.
-              child: SlideTransition(
-                position: Tween(
-                  begin: const Offset(-(FlickTv.railExpanded - FlickTv.railColumn) / FlickTv.railExpanded, 0),
-                  end: Offset.zero,
-                ).animate(_curve),
-                child: const ColoredBox(key: ValueKey('rail-panel'), color: FlickTokens.surface1),
+              width: FlickTv.railColumn,
+              child: ColoredBox(color: FlickTokens.surface1),
+            ),
+            if (open)
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: FlickTv.railExpanded,
+                // Slides out from behind the column's edge: translate only, never width.
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(-(FlickTv.railExpanded - FlickTv.railColumn) / FlickTv.railExpanded, 0),
+                    end: Offset.zero,
+                  ).animate(_curve),
+                  child: const ColoredBox(key: ValueKey('rail-panel'), color: FlickTokens.surface1),
+                ),
+              ),
+            // Keyed: the panel above is inserted only while open, and without a key the items would be matched
+            // to its slot and rebuilt, so the focused item's FocusFrame would lose its state (and its ring).
+            Positioned(
+              key: const ValueKey('rail-items'),
+              left: left,
+              top: FlickTv.insetV,
+              bottom: FlickTv.insetV,
+              // Clipped to the sliding panel's right edge, so the focused item's ring (its width is already full)
+              // never paints over the content beyond the panel while it slides in or out.
+              child: AnimatedBuilder(
+                animation: _curve,
+                builder: (_, child) => ClipRect(
+                  clipper: _RailClip(lerpDouble(FlickTv.railColumn, FlickTv.railExpanded, _curve.value)! - left),
+                  child: child,
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const SizedBox.square(dimension: target, child: Center(child: FlickMark())),
+                const SizedBox(height: FlickTokens.sectionGap),
+                for (var i = 0; i < widget.destinations.length; i++) ...[
+                  if (i > 0) const SizedBox(height: FlickTokens.grid * 2),
+                  item(i),
+                ],
+                const Spacer(),
+                item(widget.destinations.length),
+              ]),
               ),
             ),
-          // Keyed: the panel above is inserted only while open, and without a key the items would be matched
-          // to its slot and rebuilt, so the focused item's FocusFrame would lose its state (and its ring).
-          Positioned(
-            key: const ValueKey('rail-items'),
-            left: left,
-            top: FlickTv.insetV,
-            bottom: FlickTv.insetV,
-            // Clipped to the sliding panel's right edge, so the focused item's ring (its width is already full)
-            // never paints over the content beyond the panel while it slides in or out.
-            child: AnimatedBuilder(
-              animation: _curve,
-              builder: (_, child) => ClipRect(
-                clipper: _RailClip(lerpDouble(FlickTv.railColumn, FlickTv.railExpanded, _curve.value)! - left),
-                child: child,
-              ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const SizedBox.square(dimension: target, child: Center(child: FlickMark())),
-              const SizedBox(height: FlickTokens.sectionGap),
-              for (var i = 0; i < widget.destinations.length; i++) ...[
-                if (i > 0) const SizedBox(height: FlickTokens.grid * 2),
-                item(i),
-              ],
-              const Spacer(),
-              item(widget.destinations.length),
-            ]),
-            ),
-          ),
-        ]),
+          ]),
+        ),
       ),
     );
   }
