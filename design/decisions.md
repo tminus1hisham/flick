@@ -163,3 +163,13 @@ Spec: `design/settings.md`. The user asked Claude and Codex to decide on a spinn
 - Found while building: added sources sit above the built-ins, or a new one would land off screen. TV Back goes straight to the rail, the same as every other tab, not the plan's tab first. No version row, because reading the version would need a package.
 - App updates moved from Sources to Settings > App, so the `/sources` route and the TV rail tab no longer show it.
 - Merged 2026-11-06 at the user's request with the critic's FAIL standing: `design/critic/settings.md`.
+
+## Watched state and next episode (2026-11-08)
+
+Spec: `design/watched.md`.
+- Next episode is an ordinary history entry at position zero, not a new store: Continue Watching, Remove, the 100-entry limit and most-recent-first order come with it, and no timestamps are needed to tell which activity is latest.
+- Moving on from the Up Next card counts as finishing, because an anime outro can start the card at 90% and the 95% rule left the old episode in Continue Watching. The bar's Next button doesn't count: that is a skip.
+- Watch Now skips watched episodes and opens the title page when everything is seen, rather than replaying one. Cost: a rewatcher who finishes E1 isn't sent to E2 by Watch Now; autoplay and the row still are.
+- Clear history now clears watched marks too, and stays reachable when only marks remain.
+- Codex hit its usage limit before reviewing the spec or designing the rows. The user chose to let Claude design them this once (2026-11-07); Codex's spec review and visual review are still owed.
+

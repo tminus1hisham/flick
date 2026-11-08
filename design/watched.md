@@ -48,13 +48,19 @@ Everything is local and synchronous after startup, so there is no loading state 
 | History screen entry | None | "No unfinished videos" | The existing Retry | Works | "Next episode" in place of a time |
 | Watch Now | The existing loading title | First episode | The existing error card | The existing error card | Plays, or opens the title page |
 
-## Row states (visual: Codex)
+## Row states
 
 One row shows at most one of these, in this order of precedence:
 1. **In progress:** a progress line on the thumbnail. Spoken "in progress, 12:34 of 40:00".
 2. **Next:** the row Watch Now would open. Spoken "next episode".
 3. **Watched:** the mark. Spoken "watched".
 4. **Unwatched:** nothing.
+
+**Visual** (`lib/screens/watched.dart`). Designed by Claude, because Codex was out of usage; the user approved that on 2026-11-07. Codex reviews it when it is back. One language for the whole row, a line along the thumbnail's bottom edge:
+- In progress: the accent line to how far in, and "27:00 left".
+- Next: the house slash and a bold "Next" in the metadata line.
+- Watched: a full line in `textSecondary`, the thumbnail at 55% opacity and the word "Watched", so it never relies on tone alone.
+- The toggle is an eye: outlined in `textSecondary` to mark as seen, filled in `textPrimary` once seen. It replaces Miruro's chevron.
 
 The toggle sits at the row's trailing edge: 48 dp, spoken "Mark S1 E3 watched" or "Mark S1 E3 unwatched", exposed with a toggled state. Unaired episodes have no toggle. It is a sibling of the row's button so TalkBack reaches both. On TV it is a second `FocusFrame`, Right of the row; the row keeps first focus.
 

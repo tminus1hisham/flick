@@ -22,6 +22,7 @@ import '../widgets.dart';
 import 'torrent.dart';
 import 'discover.dart' show TvChoice;
 import 'watch_now.dart' show videoToWatch;
+import 'watched.dart';
 
 /// Row text for a stream. Tests swap it, since describe() belongs to the addons contract.
 @visibleForTesting
@@ -239,7 +240,10 @@ class _TitleScreenState extends State<TitleScreen> {
               (n) => setState(() => _season = n)),
         ]),
       ),
-      SliverList.list(children: [for (final v in eps) _EpisodeRow(m, v)]),
+      ListenableBuilder(listenable: history, builder: (context, _) {
+        final next = _nextEpisode(m);
+        return SliverList.list(children: [for (final v in eps) _EpisodeRow(m, v, next: v.id == next, key: ValueKey(v.id))]);
+      }),
     ];
   }
 }
@@ -358,11 +362,14 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
           Icons.video_library_outlined, 'No episodes listed yet',
           actions: [OutlinedButton(onPressed: _retry, child: const Text('Refresh'))],
         ))),
-        SliverList.list(children: [for (final video in episodes)
-          Padding(padding: const EdgeInsets.all(FlickTv.gridPad),
-            child: RevealArea(child: _EpisodeRow(meta, video,
-              onSelect: () => setState(() => _video = video)))),
-        ]),
+        ListenableBuilder(listenable: history, builder: (context, _) {
+          final next = _nextEpisode(meta);
+          return SliverList.list(children: [for (final video in episodes)
+            Padding(key: ValueKey(video.id), padding: const EdgeInsets.all(FlickTv.gridPad),
+              child: RevealArea(child: _EpisodeRow(meta, video, next: video.id == next,
+                onSelect: () => setState(() => _video = video)))),
+          ]);
+        }),
       ], key: _episodes),
       if (_video != null) _streams(meta, _video),
     ]);
@@ -1089,46 +1096,117 @@ class _ServiceRowState extends State<_ServiceRow> {
   }
 }
 
-class _EpisodeRow extends StatelessWidget {
-  const _EpisodeRow(this.meta, this.video, {this.onSelect});
+/// The episode Watch Now would open, once the viewer has started the show; a new show marks nothing.
+String? _nextEpisode(Meta m) {
+  final started = m.videos.any((v) =>
+      history.isWatched(m.type, v.id, scope: m.scope) || history.entry(m.type, v.id, scope: m.scope) != null);
+  return started ? videoToWatch(m, history.entries, watched: history.watchedLatestFirst)?.id : null;
+}
+
+/// An episode, with where the viewer is in it: in progress, next, watched or untouched, in that order. Spec:
+/// design/watched.md.
+class _EpisodeRow extends StatefulWidget {
+  const _EpisodeRow(this.meta, this.video, {this.onSelect, this.next = false, super.key});
   final Meta meta;
   final Video video;
   final VoidCallback? onSelect;
+  final bool next;
+
+  @override
+  State<_EpisodeRow> createState() => _EpisodeRowState();
+}
+
+class _EpisodeRowState extends State<_EpisodeRow> {
+  bool _failed = false;
+
+  Future<void> _toggle(bool watched) async {
+    final m = widget.meta, v = widget.video;
+    setState(() => _failed = false);
+    try {
+      await history.setWatched(m.type, v.id, !watched, scope: m.scope, next: watched ? null : nextUpAfter(m, v.id));
+      if (mounted && !context.tv) HapticFeedback.selectionClick();
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final v = video;
+    final meta = widget.meta, v = widget.video, tv = context.tv;
     final released = v.released?.toLocal();
     final future = released != null && released.isAfter(DateTime.now());
     final name = [if (v.episode != null) 'E${v.episode}', if (v.title.isNotEmpty) v.title].join(' · ');
     final date = released == null ? null : (future ? 'Airs ${_day(released)}' : '${_day(released)} ${released.year}');
-    return _Press(
-      label: [name, ?date].join(', '),
-      onTap: future
-          ? null
-          : onSelect ?? () => Navigator.push(context, MaterialPageRoute(builder: (_) => StreamsScreen(meta, v))),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 88),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        child: Row(children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
-            child: SizedBox(
-              width: 96,
-              height: 54,
-              child: v.thumbnail == null ? const Skeleton(radius: 0) : NetImage(v.thumbnail!),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tv ? FlickTv.body : FlickText.body),
-              if (date != null) Text(date, style: (context.tv ? FlickTv.meta : FlickText.metadata).merge(_muted)),
+    final entry = history.entry(meta.type, v.id, scope: meta.scope);
+    final watched = history.isWatched(meta.type, v.id, scope: meta.scope);
+    final playing = entry != null && !entry.isNext && entry.position > Duration.zero ? entry : null;
+    final next = playing == null && widget.next;
+    final seen = playing == null && !next && watched;
+    final left = playing != null && playing.duration > playing.position ? playing.duration - playing.position : null;
+    final status = playing != null
+        ? ['in progress', if (left != null) '${playerTime(playing.position)} of ${playerTime(playing.duration)}'].join(', ')
+        : next ? 'next episode' : seen ? 'watched' : null;
+    final style = (tv ? FlickTv.meta : FlickText.metadata).merge(_muted);
+    final ep = episodeLabel(v.season, v.episode);
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Row(children: [
+        Expanded(child: _Press(
+          label: [name, ?date, ?status].join(', '),
+          onTap: future
+              ? null
+              : widget.onSelect ?? () => Navigator.push(context, MaterialPageRoute(builder: (_) => StreamsScreen(meta, v))),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 88),
+            padding: EdgeInsets.fromLTRB(20, 8, future ? 20 : 4, 8),
+            child: Row(children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
+                child: SizedBox(
+                  width: 96,
+                  height: 54,
+                  child: Stack(fit: StackFit.expand, children: [
+                    // Seen episodes recede, so a long season shows where the viewer is at a glance.
+                    AnimatedOpacity(
+                      opacity: seen ? 0.55 : 1,
+                      duration: still ? Duration.zero : FlickTokens.stateDuration,
+                      curve: FlickTokens.curveIn,
+                      child: v.thumbnail == null ? const Skeleton(radius: 0) : NetImage(v.thumbnail!),
+                    ),
+                    if (playing != null && left != null)
+                      ThumbnailProgress(value: playing.position.inMilliseconds / playing.duration.inMilliseconds)
+                    else if (seen)
+                      const ThumbnailProgress(value: 1, watched: true),
+                  ]),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tv ? FlickTv.body : FlickText.body),
+                  Wrap(spacing: FlickTokens.grid * 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    if (next) const NextMarker(),
+                    if (playing != null) Text(left == null ? 'In progress' : '${playerTime(left)} left', style: style),
+                    if (seen) Text('Watched', style: style),
+                    if (date != null) Text(date, style: style),
+                  ]),
+                ]),
+              ),
             ]),
           ),
-        ]),
+        )),
+        if (!future) Padding(
+          padding: const EdgeInsets.only(right: FlickTokens.grid * 2),
+          child: WatchedToggle(watched: watched, label: 'Mark $ep ${watched ? 'unwatched' : 'watched'}',
+            onPressed: () => _toggle(watched)),
+        ),
+      ]),
+      if (_failed) Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        child: Semantics(liveRegion: true, child: Text("Couldn't save that. Try the eye again.",
+          style: (tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.danger))),
       ),
-    );
+    ]);
   }
 }
 

@@ -10,7 +10,8 @@ import 'saved.dart';
 import 'subtitles.dart';
 
 final saved = Saved();
-final history = ViewingHistory();
+// Not final so tests can swap in a fake.
+ViewingHistory history = ViewingHistory();
 final movieQueue = MovieQueue();
 final liveQueue = LiveQueue();
 
