@@ -197,6 +197,49 @@ void main() {
       }
     });
 
+    testWidgets('the add form opens over time, or at once under reduced motion', (tester) async {
+      for (final reduced in [false, true]) {
+        await _pump(tester, reduced: reduced);
+        tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(2);
+        await tester.pumpAndSettle();
+        double label() => tester.getTopLeft(find.text('Added by you')).dy;
+        final closed = label();
+        await tester.tap(find.text('Add a source'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final mid = label();
+        await tester.pumpAndSettle();
+        final open = label();
+        expect(open, greaterThan(closed));
+        if (reduced) {
+          expect(mid, open, reason: 'reduced motion: open on the next frame');
+        } else {
+          expect(mid, allOf(greaterThan(closed), lessThan(open)), reason: 'the rows below move down with the form');
+        }
+      }
+    });
+
+    testWidgets('the dial sinks away for the keyboard, or goes at once under reduced motion', (tester) async {
+      for (final reduced in [false, true]) {
+        await _pump(tester, reduced: reduced);
+        final full = tester.getSize(find.byType(SettingsDial)).height;
+        // The test's Scaffold lifts the whole screen for the keyboard at once, so measure the dial's own space.
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        if (reduced) {
+          expect(find.byType(SettingsDial), findsNothing);
+        } else {
+          final space = find.ancestor(of: find.byType(SettingsDial), matching: find.byType(AnimatedSize));
+          expect(tester.getSize(space).height, allOf(greaterThan(0), lessThan(full)), reason: 'part way down');
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsDial), findsNothing);
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+      }
+    });
+
     testWidgets('under reduced motion auto-skip leaves on the next frame', (tester) async {
       await _pump(tester, reduced: true, prefs: {'autoSkip': true});
       await tester.tap(find.text('Skip intro button'));

@@ -132,7 +132,7 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
               padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
               child: Semantics(expanded: _adding, child: HomeAction('Add a source', _adding ? Icons.close : Icons.add, _toggleAdding)),
             ),
-            if (_adding) ...[const SizedBox(height: 8), _form()],
+            Unfold(open: _adding, child: Padding(padding: const EdgeInsets.only(top: 8), child: _form())),
             const SizedBox(height: 12),
             // Directly under the action, so a source just added is seen arriving.
             const _Label('Added by you'),
@@ -259,6 +259,33 @@ class _Label extends StatelessWidget {
 EdgeInsets panelPadding(BuildContext context) => context.tv
     ? const EdgeInsets.all(FlickTv.gridPad)
     : EdgeInsets.fromLTRB(0, 8, 0, 8 + MediaQuery.paddingOf(context).bottom);
+
+/// Opens and closes in place: it fades while its space grows or shrinks, and under reduced motion comes and goes at
+/// once. One slot either way, so the rows after it keep their state. [alignment] is the edge that stays put inside the
+/// changing space: the top for a row opening downward, which also makes a bar at the foot of a column sink away.
+class Unfold extends StatelessWidget {
+  const Unfold({required this.open, required this.child, this.alignment = Alignment.topLeft, super.key});
+  final bool open;
+  final Widget child;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final row = AnimatedSwitcher(
+      // AnimatedSwitcher keeps its fade under reduced motion unless the duration itself is zero.
+      duration: still ? Duration.zero : FlickTokens.stateDuration,
+      // The outgoing child takes no space, so the space closes as it fades.
+      layoutBuilder: (current, previous) => Stack(alignment: alignment, children: [
+        for (final row in previous) Positioned(left: 0, right: 0, top: 0, child: row),
+        ?current,
+      ]),
+      child: open ? KeyedSubtree(key: const ValueKey('open'), child: child) : const SizedBox.shrink(),
+    );
+    // A zero-length AnimatedSize asserts on a resize, so reduced motion leaves it out.
+    return still ? row : AnimatedSize(duration: FlickTokens.stateDuration, curve: FlickTokens.curveIn, alignment: alignment, child: row);
+  }
+}
 
 /// How far Material's chevron glyph sits inside its 24 dp box (its path ends at x 16).
 const rowEdgeInset = 8.0;

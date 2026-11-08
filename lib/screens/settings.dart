@@ -182,28 +182,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   );
 
   /// Depends on the row above, so it is indented under it, and it opens and closes rather than jumping the page.
-  Widget _autoSkipRow() {
-    final still = MediaQuery.disableAnimationsOf(context);
-    final row = AnimatedSwitcher(
-      // AnimatedSwitcher keeps its fade under reduced motion unless the duration itself is zero.
-      duration: still ? Duration.zero : FlickTokens.stateDuration,
-      // The outgoing row takes no space, so the page closes up as it fades.
-      layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [for (final row in previous) Positioned(left: 0, right: 0, top: 0, child: row), ?current]),
-      child: settings.skipSegments
-          ? Padding(
-              key: const ValueKey('auto-skip'),
-              padding: const EdgeInsets.only(left: FlickTokens.railGap),
-              child: _toggle('Auto-skip intros and recaps', () => settings.autoSkip, settings.saveAutoSkip))
-          : const SizedBox.shrink(),
-    );
-    // A zero-length AnimatedSize asserts on a resize, so reduced motion leaves it out.
-    return still ? row : AnimatedSize(
-      duration: FlickTokens.stateDuration,
-      curve: FlickTokens.curveIn,
-      alignment: Alignment.topLeft,
-      child: row,
-    );
-  }
+  Widget _autoSkipRow() => Unfold(open: settings.skipSegments, child: Padding(
+    padding: const EdgeInsets.only(left: FlickTokens.railGap),
+    child: _toggle('Auto-skip intros and recaps', () => settings.autoSkip, settings.saveAutoSkip)));
 
   Widget _playback() => _Panel(children: [
     if (trailerPreviews) _toggle('Autoplay previews', () => settings.autoplayPreviews, settings.saveAutoplayPreviews),
@@ -327,7 +308,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
             onPageChanged: (_) => HapticFeedback.selectionClick(),
             children: _panels(),
           )),
-          if (!_typing) SettingsDial(controller: _pages, labels: _stops),
+          // Sinks away for the keyboard rather than vanishing.
+          Unfold(open: !_typing, alignment: Alignment.topCenter, child: SettingsDial(controller: _pages, labels: _stops)),
         ])),
   );
 }
