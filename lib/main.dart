@@ -23,7 +23,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await settings.load();
-  await downloads.init();
+  await downloads.launch();
   await addons.load();
   await saved.load();
   await history.load();
@@ -175,7 +175,13 @@ class _ShellState extends State<Shell> {
         ),
       );
 
-  Widget _phone() => Scaffold(
+  // Back on another tab returns to Discover; Back on Discover leaves the app.
+  Widget _phone() => PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _tab = 0);
+      },
+      child: Scaffold(
         // Discover and Anime draw their own headers.
         appBar: _tab == 3 ? _downloadsBar() : null,
         body: IndexedStack(index: _tab, children: [DiscoverScreen(active: _tab == 0, onAnime: () => _select(1), onLive: () => _select(2)), const AnimeTab(), LiveTab(active: _tab == 2), const DownloadsScreen(), const SettingsScreen()]),
@@ -195,7 +201,7 @@ class _ShellState extends State<Shell> {
                 icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
           ],
         ),
-      );
+      ));
 }
 
 AppBar _downloadsBar() => AppBar(title: const Text('Downloads'), actions: const [MagnetButton()]);
