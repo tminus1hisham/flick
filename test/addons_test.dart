@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flick/addons.dart';
 import 'package:flick/torrent.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -163,6 +164,18 @@ void main() {
       await tester.pump();
       expect(a.all.any((addon) => addon.base == 'https://slow.example'), isFalse);
     });
+  });
+
+  test('Moviepire is offered on Android only: it resolves in an Android WebView', () {
+    final a = Addons(client: MockClient((_) async => http.Response('', 500)));
+    expect(a.all.any((x) => x.isMoviepire), isTrue);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      expect(a.all.any((x) => x.isMoviepire), isFalse);
+      expect(a.streamSources('movie', 'tt0012349').any((x) => x.isMoviepire), isFalse);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   test('serves honours object resources and idPrefixes', () {

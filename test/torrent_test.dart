@@ -1,11 +1,41 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/torrent.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('routable: loopback and self-assigned addresses are not a network', () {
+    expect(routable([]), isFalse);
+    expect(routable([InternetAddress.loopbackIPv4, InternetAddress('169.254.10.2'), InternetAddress('fe80::1')]), isFalse);
+    expect(routable([InternetAddress.loopbackIPv4, InternetAddress('192.168.1.20')]), isTrue);
+  });
+
+  test('off Android the online check never asks the Android channel', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('flick/torrent');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final asked = <String>[];
+    messenger.setMockMethodCallHandler(channel, (c) async {
+      asked.add(c.method);
+      return false;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    expect(await networkOnline(), isFalse);
+    expect(asked, ['online']);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await networkOnline();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+    expect(asked, ['online']);
+  });
+
   const hex = 'dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c';
   const b32 = 'BWBFL3G4PSSV7MF36GASHWDQMLNR63I4';
   final v2 = '1220${'a' * 64}';

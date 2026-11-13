@@ -240,6 +240,8 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(bridge.calls.where((c) => c.method == 'prioritize').every((c) => (c.arguments as Map)['ranges'].isEmpty), isTrue);
     await expectLater(engine.downloadEnvironment(), throwsUnsupportedError);
+    // The stream race asks this of a torrent with details and no peers yet; a throw there dropped the torrent.
+    expect(await engine.downloadStatus(id), isNull);
     await engine.setPlaybackPriority(true, [id]);
   });
 
