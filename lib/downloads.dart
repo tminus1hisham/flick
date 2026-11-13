@@ -502,6 +502,20 @@ class Downloads extends ChangeNotifier {
   // Cancels land asynchronously after delete() and would re-create the record.
   final _deleted = <String>{};
 
+  /// Why [launch] failed; the app opens anyway and Downloads offers Retry.
+  String? startError;
+
+  /// [init] for app launch and its Retry: a downloader fault must not keep the app on its splash.
+  Future<void> launch() async {
+    try {
+      await init();
+      startError = null;
+    } catch (_) {
+      startError = 'Downloads could not start. Try again.';
+    }
+    notifyListeners();
+  }
+
   Future<void> init() async {
     await load();
     _autoPaused.addAll(_prefs.getStringList('playbackPausedDownloads') ?? []);
@@ -526,7 +540,8 @@ class Downloads extends ChangeNotifier {
       throw StateError('Could not restore the download network choice');
     }
     // database.updates fires after the record is stored; _fd.updates fires before.
-    _recordUpdates = _fd.database.updates.listen((r) async {
+    await _recordUpdates?.cancel();
+    _recordUpdates =_fd.database.updates.listen((r) async {
       if (_deleted.contains(r.taskId)) await _fd.database.deleteRecordWithId(r.taskId);
       await refresh();
     });

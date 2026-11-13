@@ -30,10 +30,31 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 
 ### 19. Medium priority: playback and catalog controls
 
-- **Show, hide and reorder catalogs; rename addons; catalog cache** (v0.5.0, v0.6.4). Catalog rows currently always refetch.
+- **Show, hide and reorder catalogs; rename addons** (v0.5.0, v0.6.4). The catalog cache shipped on `foundations` (2026-11-13): Home's rows are kept on disk for six hours and shown offline.
 - **Are You Still Watching** (v0.6.5), **"Ends at" time** (v0.3.1) and a **player status line** with resolution and bitrate (v0.9.4).
 - **Upcoming schedule** (v0.5.2), using the `calendar-videos` catalog already in Cinemeta's bundled manifest (`lib/addons.dart`).
 - **Done when:** each is removed from this list as it ships, with phone and TV coverage.
+
+### 23. High priority: make the player testable
+
+- **Gap:** `_PlayerScreenState` (`lib/screens/player.dart`, about 3,450 lines) builds its own media_kit `Player` in a field initialiser, so `PlayerScreen` can't be pumped in a widget test. `design/status-history.md` records the same limit for `StartSettle`, the early-end check, the retry position capture, `http_persistent=0` and the live seek-range wiring: each has tested logic and untested wiring.
+- **Benefit:** playback regressions are caught by tests instead of on the phone.
+- **Done when:** the screen receives its player behind a narrow interface (media_kit by default, a fake in tests), and those five wirings each have a test that fails with the wiring removed. Move one concern at a time on its own reviewed branch.
+
+### 24. High priority: Windows gaps found by reading the code
+
+- **Gap:** `_race` in `lib/stream_start.dart` calls `downloadStatus`, which throws on `LibtorrentEngine`, so a torrent with metadata and 0 peers for a moment is dropped. `networkOnline` always answers true on Windows (no `flick/torrent` channel), so "Waiting for connection" never shows and the never-switch-offline rule doesn't hold. Moviepire is offered and fails with an Android System WebView message.
+- **Done when:** each has a test, Moviepire is hidden off Android, and a torrent title has played through the Windows app's own screens.
+
+### 25. Medium priority: finish or drop the unmerged branches
+
+- `backup-restore` (`../stremio-backup`), `open-links` and `watched-state` (`../stremio-watched`) were unmerged on 2026-11-13, alongside `continue-watching`, `data-controls` and `splash-redesign`. `backup-restore` needs the `videoFit` and `swipeControls` keys added before it merges.
+
+### 26. Low priority: build tabs on first visit, and the rest of the artwork cache
+
+- The phone shell's `IndexedStack` builds all five tabs at launch (`lib/main.dart`). What each tab fetches then has not been measured; measure before changing it.
+- `CachedImage` (`lib/kit/cached_image.dart`) covers `NetImage` only. The buffering panel's artwork and the Home hero logo still use `Image.network`, because `test/buffering_test.dart` and `test/autostream_export_test.dart` seed `NetworkImage` keys.
+- Artwork is decoded at full size. A `ResizeImage` at the tile's size would cut memory on a 3 GB phone; measure first.
 
 ### 20. Medium priority, optional: Trakt or Simkl sync
 
@@ -154,6 +175,12 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Remaining on TV:** Watch Now, notice focus, Up to undo, toast placement, no focus theft.
 - **Watch:** the foreign-language heuristic is flag-based, so note any wrong-language picks. Check that one bad session doesn't keep quality low for long (`Settings.savedSpeed` blends 50/50). Note the emulator crashes recorded in `CLAUDE.md` if anything similar appears on hardware.
 - **Evidence:** `lib/stream_pick.dart`, `lib/stream_start.dart`, `lib/skip.dart`, `test/stream_start_test.dart`, `test/skip_test.dart`, `test/watch_now_test.dart`, `test/player_toast_test.dart`.
+
+### 27. Foundations: device acceptance
+
+- **Implemented (branch `foundations`, 2026-11-13):** the app opens when the downloader fails to start, with Retry on Downloads; addon answers are reused for ten minutes (streams two) and Home's rows are kept on disk; posters are kept on disk up to 200 MB; phone Back on another tab returns to Discover.
+- **Remaining on a phone:** a cold start with Wi-Fi and data off shows Home's rows and posters; pull-to-refresh brings new rows; Back from each tab; storage used by the image folder after a long browse. Nothing here has run on a device, and cold-start time has not been measured before or after.
+- **Evidence:** `test/startup_test.dart`, `test/cached_image_test.dart`, the recent-answer tests in `test/addons_test.dart`.
 
 ### 14. Settings dial: device acceptance
 
