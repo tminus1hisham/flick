@@ -48,6 +48,7 @@ Future<Addons> loaded(Future<http.Response> Function(http.Request) handler,
 http.Response json(Object body, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), status);
 
 void main() {
+  recentTests();
   const hash = 'ED0AFBC184168FCDD36BBB083C9EB304672B321D';
   const tracker = 'udp://tracker.opentrackr.org:1337/announce';
 
@@ -488,5 +489,97 @@ void main() {
     expect(torrentio.single.bundled, isTrue);
     expect(a.isEnabled(torrentio.single), isTrue);
     expect([for (final s in a.streamSources('movie', 'tt0012349')) s.name], contains('Torrentio'));
+  });
+}
+
+// Recent answers and Home's rows on disk (Addons._recentGet, _keptGet).
+void recentTests() {
+  const base = 'https://v3-cinemeta.strem.io';
+  http.Response metas(String name) => json({'metas': [{'id': 'tt1', 'type': 'movie', 'name': name}]});
+
+  Future<(Addons, Catalog)> client(Future<http.Response> Function(http.Request) handler,
+      {DateTime Function()? now, Directory? dir}) async {
+    SharedPreferences.setMockInitialValues({});
+    final a = Addons(client: MockClient(handler), now: now ?? DateTime.now,
+        cacheDir: () async => dir ?? (throw StateError('no cache directory')));
+    await a.load();
+    return (a, a.catalogs.firstWhere((c) => c.addon.base == base && c.type == 'movie'));
+  }
+
+  test('a title asked for twice makes one request; forget, a failure and ten minutes each make another', () async {
+    var calls = 0, fail = false;
+    var now = DateTime(2026, 11, 13, 12);
+    final (a, _) = await client((r) async {
+      calls++;
+      return fail ? http.Response('', 500) : json({'meta': {'id': 'tt1', 'type': 'movie', 'name': 'The Kid'}});
+    }, now: () => now);
+
+    await a.meta('movie', 'tt1');
+    expect((await a.meta('movie', 'tt1')).name, 'The Kid');
+    expect(calls, 1);
+
+    a.forget();
+    await a.meta('movie', 'tt1');
+    expect(calls, 2);
+
+    now = now.add(const Duration(minutes: 11));
+    await a.meta('movie', 'tt1');
+    expect(calls, 3);
+
+    a.forget();
+    fail = true;
+    await expectLater(a.meta('movie', 'tt1'), throwsA(isA<AddonException>()));
+    fail = false;
+    await a.meta('movie', 'tt1');
+    expect(calls, 5);
+  });
+
+  test('a search is never reused', () async {
+    var calls = 0;
+    final (a, c) = await client((r) async { calls++; return metas('The Kid'); });
+    await a.catalog(c, search: 'kid');
+    await a.catalog(c, search: 'kid');
+    expect(calls, 2);
+  });
+
+  test("Home's rows come from disk on the next launch, from the network after six hours or a refresh, "
+      'and from disk again when the network fails', () async {
+    final dir = await Directory.systemTemp.createTemp('flick-catalogs');
+    addTearDown(() => dir.delete(recursive: true));
+    var calls = 0, fail = false, name = 'The Kid';
+    var now = DateTime(2026, 11, 13, 12);
+    Future<http.Response> handler(http.Request r) async {
+      calls++;
+      return fail ? http.Response('', 500) : metas(name);
+    }
+
+    final (first, c) = await client(handler, now: () => now, dir: dir);
+    expect((await first.catalog(c)).single.name, 'The Kid');
+    expect(calls, 1);
+
+    // A new launch within six hours asks nobody.
+    name = 'Safety Last!';
+    final (second, c2) = await client(handler, now: () => now, dir: dir);
+    expect((await second.catalog(c2)).single.name, 'The Kid');
+    expect(calls, 1);
+
+    // Pull-to-refresh asks the network.
+    now = now.add(const Duration(minutes: 1));
+    second.forget();
+    expect((await second.catalog(c2)).single.name, 'Safety Last!');
+    expect(calls, 2);
+
+    // Past six hours the network is asked; offline, the old rows still show.
+    now = now.add(const Duration(hours: 7));
+    fail = true;
+    final (third, c3) = await client(handler, now: () => now, dir: dir);
+    expect((await third.catalog(c3)).single.name, 'Safety Last!');
+    expect(calls, 3);
+
+    // With no copy at all, the failure is reported.
+    final empty = await Directory.systemTemp.createTemp('flick-catalogs');
+    addTearDown(() => empty.delete(recursive: true));
+    final (fourth, c4) = await client(handler, now: () => now, dir: empty);
+    await expectLater(fourth.catalog(c4), throwsA(isA<AddonException>()));
   });
 }

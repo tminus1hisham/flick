@@ -79,6 +79,7 @@ class _WatchSourcesScreenState extends State<WatchSourcesScreen> {
   void _cancel() => unawaited(_browser.cancel().catchError((Object _) {}));
 
   Future<void> _refresh() async {
+    addons.forget();
     setState(() => _screen = _load());
     await _screen;
   }

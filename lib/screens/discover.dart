@@ -819,6 +819,7 @@ class _CatalogFeedState extends State<CatalogFeed> {
   }
 
   Future<void> _refresh() async {
+    addons.forget();
     setState(() {
       _generation++;
       _items.clear();

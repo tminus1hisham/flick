@@ -62,6 +62,7 @@ class _TitleScreenState extends State<TitleScreen> {
   void _retry() => setState(() { _meta = _load(); });
 
   Future<void> _refresh() async {
+    addons.forget();
     _retry();
     await Future.wait<Object?>([_meta, if (_streams.currentState case final streams?) streams.refresh()]);
   }
@@ -574,6 +575,7 @@ class _StreamListState extends State<_StreamList> {
   }
 
   Future<void> refresh() async {
+    addons.forget();
     // Pull/automatic refresh must never open a provider verification page.
     for (final a in _sources.where((a) => a.isMoviepire)) {
       final owner = _asking.remove(a.id);
