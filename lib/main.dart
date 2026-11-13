@@ -2,8 +2,10 @@ import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:media_kit_video/media_kit_video.dart' show defaultEnterNativeFullscreen, defaultExitNativeFullscreen;
 
+import 'kit/cached_image.dart';
 import 'kit/focus.dart';
 import 'kit/rail.dart';
 import 'screens/discover.dart';
@@ -22,6 +24,8 @@ import 'widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  // Home's rows and artwork are kept on disk for a cold or offline start.
+  addons.cacheDir = CachedImage.directory = getApplicationCacheDirectory;
   await settings.load();
   await downloads.launch();
   await addons.load();

@@ -7,7 +7,6 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 
 /// Network artwork kept on disk: posters survive a restart and show offline. Flutter's own image cache is memory only.
 @immutable
@@ -15,8 +14,10 @@ class CachedImage extends ImageProvider<CachedImage> {
   const CachedImage(this.url);
   final String url;
 
+  /// Where artwork is kept. Null keeps nothing on disk; main() sets it, so tests never touch the real folder.
+  static Future<Directory> Function()? directory;
+
   /// Seams for tests.
-  static Future<Directory> Function() directory = getApplicationCacheDirectory;
   static http.Client client = http.Client();
   static int maxBytes = 200 << 20;
 
@@ -32,7 +33,7 @@ class CachedImage extends ImageProvider<CachedImage> {
   static Future<Uint8List> bytes(String url) async {
     File? file;
     try {
-      final dir = Directory('${(await directory()).path}/images');
+      final dir = Directory('${(await directory!()).path}/images');
       file = File('${dir.path}/${sha1.convert(utf8.encode(url))}');
       if (await file.exists()) return await file.readAsBytes();
       unawaited(_pruned ??= prune(dir));

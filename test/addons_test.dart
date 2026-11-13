@@ -501,7 +501,7 @@ void recentTests() {
       {DateTime Function()? now, Directory? dir}) async {
     SharedPreferences.setMockInitialValues({});
     final a = Addons(client: MockClient(handler), now: now ?? DateTime.now,
-        cacheDir: () async => dir ?? (throw StateError('no cache directory')));
+        cacheDir: dir == null ? null : () async => dir);
     await a.load();
     return (a, a.catalogs.firstWhere((c) => c.addon.base == base && c.type == 'movie'));
   }

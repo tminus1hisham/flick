@@ -6,7 +6,6 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'history.dart';
 import 'skip.dart' show ImdbRef;
@@ -169,14 +168,16 @@ String _fnv(String s) {
 }
 
 class Addons extends ChangeNotifier {
-  /// [now] and [cacheDir] are seams for tests.
-  Addons({http.Client? client, DateTime Function() now = DateTime.now, Future<Directory> Function() cacheDir = getApplicationCacheDirectory})
-      : _http = client ?? http.Client(), _now = now, _cacheDir = cacheDir {
+  /// [now] is a seam for tests.
+  Addons({http.Client? client, DateTime Function() now = DateTime.now, this.cacheDir})
+      : _http = client ?? http.Client(), _now = now {
     moviepire = Moviepire(client: _http);
   }
   final http.Client _http;
   final DateTime Function() _now;
-  final Future<Directory> Function() _cacheDir;
+
+  /// Where Home's rows are kept. Null keeps nothing on disk; main() sets it, so tests never touch the real folder.
+  Future<Directory> Function()? cacheDir;
   late final Moviepire moviepire;
   late SharedPreferences _prefs;
 
@@ -285,7 +286,7 @@ class Addons extends ChangeNotifier {
     File? file;
     ({DateTime at, Map<String, dynamic> body})? kept;
     try {
-      file = File('${(await _cacheDir()).path}/catalogs/${_fnv(url)}.json');
+      file = File('${(await cacheDir!()).path}/catalogs/${_fnv(url)}.json');
       final j = jsonDecode(await file.readAsString()) as Map;
       if (j['url'] == url) {
         kept = (at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int), body: (j['body'] as Map).cast<String, dynamic>());
