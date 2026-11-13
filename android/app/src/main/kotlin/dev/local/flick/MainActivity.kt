@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Rational
 import android.view.WindowManager
+import android.widget.LinearLayout
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -105,6 +106,23 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        // Anti-clone: a repackaged/re-signed mirror is caught here. No-op unless a release build's
+        // signing cert is configured and mismatches (see Integrity.kt, design/hardening.md).
+        if (Integrity.isTampered(this)) window.decorView.post { showTamperNotice() }
+    }
+
+    private fun showTamperNotice() {
+        if (isFinishing || isDestroyed) return
+        val dialog = flickDialog(this)
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        layout.addView(flickMessage(this, "This copy of Flick has been modified and isn't the " +
+            "official build. Install Flick from its official source."))
+        layout.addView(flickButton(this, "Close", primary = true).apply {
+            setOnClickListener { dialog.dismiss(); finishAffinity() }
+        }, flickButtonParams(this))
+        dialog.setContentView(layout)
+        dialog.setCancelable(false)
+        dialog.show()
     }
 
     override fun onUserLeaveHint() {

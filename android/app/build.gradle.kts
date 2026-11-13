@@ -53,6 +53,12 @@ android {
         release {
             // Falls back to the debug key when key.properties is absent.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // R8: obfuscate + shrink Flick's own Kotlin; keep the JNI/reflection libs. See design/hardening.md.
+            isMinifyEnabled = true
+            // Off first: resource shrinking is size-only and can strip dynamically-named assets
+            // (intro WAV, banner). Turn on only after verifying those load on a device.
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 }

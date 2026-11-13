@@ -39,7 +39,19 @@ jobs:
           } > android/key.properties
       - name: Build
         if: steps.check.outputs.skip != 'true'
-        run: flutter build apk --release
+        run: flutter build apk --release --obfuscate --split-debug-info=build/symbols
+      - name: Keep de-obfuscation symbols
+        # Private workflow artifact, NOT a public release asset: these reverse the obfuscation,
+        # so they must not ship with the APK. Needed to symbolicate crash reports later.
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-${{ steps.v.outputs.name }}
+          path: |
+            build/symbols/
+            build/app/outputs/mapping/release/mapping.txt
+          retention-days: 90
+          if-no-files-found: warn
       - name: Publish
         if: steps.check.outputs.skip != 'true'
         env: { GH_TOKEN: "${{ github.token }}" }

@@ -10,6 +10,7 @@
     <application
         android:banner="@drawable/banner"
         android:label="Flick"
+        android:allowBackup="false"
         android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
