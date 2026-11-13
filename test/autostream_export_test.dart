@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flick/kit/cached_image.dart';
 import 'package:flick/addons.dart';
 import 'package:flick/history.dart';
 import 'package:flick/screens/buffering.dart';
@@ -50,7 +51,7 @@ void main() {
         final recorder = ui.PictureRecorder();
         paint(Canvas(recorder));
         final image = await recorder.endRecording().toImage(size.width.toInt(), size.height.toInt());
-        imageCache.putIfAbsent(NetworkImage(url), () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: image))));
+        imageCache.putIfAbsent(CachedImage(url), () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: image))));
       }
       await cache(_poster, const Size(200, 300), (canvas) => canvas.drawRect(const Rect.fromLTWH(0, 0, 200, 300),
         Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(200, 300), [FlickTokens.accent, FlickTokens.surface2])));

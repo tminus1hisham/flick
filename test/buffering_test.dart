@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flick/kit/cached_image.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/live_loading.dart';
 import 'package:flick/screens/buffering.dart';
@@ -67,11 +68,11 @@ void main() {
     await pump(tester, view(BufferPhase.starting), settle: false,
       logo: 'https://images.example/logo.png', poster: 'https://images.example/cover.jpg');
     final image = tester.widgetList<Image>(find.byType(Image)).first;
-    expect((image.image as NetworkImage).url, 'https://images.example/logo.png');
+    expect((image.image as CachedImage).url, 'https://images.example/logo.png');
     expect(image.fit, BoxFit.contain);
     final context = tester.element(find.byType(Image).first);
     final cover = image.errorBuilder!(context, Exception('logo unavailable'), null) as Image;
-    expect((cover.image as NetworkImage).url, 'https://images.example/cover.jpg');
+    expect((cover.image as CachedImage).url, 'https://images.example/cover.jpg');
     final fallback = cover.errorBuilder!(context, Exception('cover unavailable'), null) as Stack;
     expect((fallback.children.first as Text).data, 'The Movie');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -88,8 +89,8 @@ void main() {
       logoImage.dispose();
     });
     final slow = _Slow();
-    imageCache.putIfAbsent(const NetworkImage(posterUrl), () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: posterImage.clone()))));
-    imageCache.putIfAbsent(const NetworkImage(logoUrl), () => slow);
+    imageCache.putIfAbsent(const CachedImage(posterUrl), () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: posterImage.clone()))));
+    imageCache.putIfAbsent(const CachedImage(logoUrl), () => slow);
     Iterable<ui.Image> painted() => tester.widgetList<RawImage>(find.byType(RawImage)).map((r) => r.image!);
     bool showing(ui.Image image) => painted().any(image.isCloneOf);
 
