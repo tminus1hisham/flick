@@ -31,7 +31,7 @@ abstract final class FlickTokens {
   static const stateDuration = Duration(milliseconds: 120);
   static const artworkFadeDuration = Duration(milliseconds: 180);
   static const sheetDuration = Duration(milliseconds: 280);
-  static const introDuration = Duration(milliseconds: 1800);
+  static const introDuration = Duration(milliseconds: 1450);
   static const liveLoadingDuration = Duration(milliseconds: 1400);
   static const curveIn = Curves.easeOutCubic;
   static const curveOut = Curves.easeInCubic;

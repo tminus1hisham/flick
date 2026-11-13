@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' show ClientException;
 
 import 'addons.dart';
+import 'kit/intro.dart';
 import 'theme.dart';
 
 /// A sentence a viewer can act on, instead of an exception dump.
@@ -109,7 +109,7 @@ class GridSkeleton extends StatelessWidget {
       );
 }
 
-/// The Light Cut intro, mounted once at engine startup. Home keeps its state and
+/// The Through the Cut intro (design/splash.md), mounted once at engine startup. Home keeps its state and
 /// focus beneath the overlay; touch, remote Select or accessibility can skip it.
 class SplashHandoff extends StatefulWidget {
   const SplashHandoff({super.key, required this.child});
@@ -134,7 +134,6 @@ class _SplashHandoffState extends State<SplashHandoff> with SingleTickerProvider
         setState(() {});
       }
     });
-  late final _content = CurvedAnimation(parent: _c, curve: const Interval(.75, 1, curve: FlickTokens.curveIn));
   bool _started = false;
   LogicalKeyboardKey? _skipKey;
 
@@ -204,7 +203,6 @@ class _SplashHandoffState extends State<SplashHandoff> with SingleTickerProvider
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeEarlyKeyEventHandler(_earlyKey);
     if (!_c.isCompleted) unawaited(_audio('stop'));
-    _content.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -218,7 +216,7 @@ class _SplashHandoffState extends State<SplashHandoff> with SingleTickerProvider
             ignoring: !_c.isCompleted,
             child: ExcludeSemantics(
               excluding: !_c.isCompleted,
-              child: FadeTransition(opacity: _content, child: widget.child),
+              child: widget.child,
             ),
           ),
           if (!_c.isCompleted)
@@ -231,63 +229,10 @@ class _SplashHandoffState extends State<SplashHandoff> with SingleTickerProvider
                 behavior: HitTestBehavior.opaque,
                 onTap: _finish,
                 child: RepaintBoundary(
-                  child: CustomPaint(painter: _IntroPainter(_c)),
+                  child: CustomPaint(painter: IntroPainter(_c)),
                 ),
               ),
             ),
         ]),
       );
-}
-
-class _IntroPainter extends CustomPainter {
-  _IntroPainter(this.animation) : super(repaint: animation);
-  final Animation<double> animation;
-
-  double _phase(double ms, double start, double end) =>
-      FlickTokens.curveIn.transform(((ms - start) / (end - start)).clamp(0.0, 1.0));
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final ms = animation.value * SplashHandoff.duration.inMilliseconds;
-    final trace = _phase(ms, 250, 850);
-    final open = _phase(ms, 850, 1350);
-    final fade = 1 - _phase(ms, 1350, 1800);
-    if (fade == 0) return;
-    canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    final scale = SplashHandoff.markSize / 108 * (1 + .06 * trace + .12 * open);
-    canvas.scale(scale);
-    canvas.translate(-54, -54);
-    final mark = FlickMark.masterPath;
-    canvas.drawPath(mark, Paint()..color = FlickTokens.flickMark.withValues(alpha: fade));
-    if (trace > 0) {
-      final extent = math.sqrt(size.width * size.width + size.height * size.height) / scale;
-      final start = Offset(45, 65) + Offset(-18, 22) * open * extent / 28;
-      final end = Offset.lerp(const Offset(45, 65), const Offset(63, 43), trace)! +
-          Offset(18, -22) * open * extent / 28;
-      final beam = Path()..moveTo(start.dx, start.dy)..lineTo(end.dx, end.dy);
-      canvas.drawPath(beam, Paint()
-        ..color = FlickTokens.accent.withValues(alpha: .30 * trace * fade)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 12 + 50 * open
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
-      // The initial beam stays inside the actual logo cut before opening out.
-      canvas.save();
-      if (open == 0) canvas.clipPath(FlickMark.masterCutPath);
-      canvas.drawPath(beam, Paint()
-        ..color = FlickTokens.warning.withValues(alpha: .65 * trace * fade)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3 + 20 * open
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
-      canvas.drawPath(beam, Paint()
-        ..color = FlickTokens.textPrimary.withValues(alpha: trace * fade)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = .8 + 2 * open);
-      canvas.restore();
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _IntroPainter oldDelegate) => oldDelegate.animation != animation;
 }

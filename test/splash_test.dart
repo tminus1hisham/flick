@@ -39,7 +39,7 @@ class _ProbeState extends State<_Probe> {
       );
 }
 
-Widget _app({bool reduceMotion = false, Key? probe}) => MaterialApp(
+Widget _app({bool reduceMotion = false, Key? probe, Widget? home}) => MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: flickTheme(),
       shortcuts: tvShortcuts,
@@ -47,8 +47,35 @@ Widget _app({bool reduceMotion = false, Key? probe}) => MaterialApp(
         data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
         child: SplashHandoff(child: child!),
       ),
-      home: _Probe(key: probe),
+      home: home ?? _Probe(key: probe),
     );
+
+/// A stand-in home for the renders: a lit hero and two rows, so the reveal shows.
+class _MockHome extends StatelessWidget {
+  const _MockHome();
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: FlickTokens.background,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Expanded(flex: 5, child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.topRight, end: Alignment.bottomLeft,
+            colors: [FlickTokens.warning, FlickTokens.accent, FlickTokens.background],
+          )))),
+          for (var row = 0; row < 2; row++)
+            Expanded(flex: 2, child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 0, 0),
+              child: Row(children: [
+                for (var i = 0; i < 6; i++)
+                  const Expanded(child: Padding(
+                    padding: EdgeInsets.only(right: 8),
+                    child: ColoredBox(color: FlickTokens.surface1, child: SizedBox.expand()),
+                  )),
+              ]),
+            )),
+          const SizedBox(height: 16),
+        ]),
+      );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -180,16 +207,16 @@ void main() {
     ('landscape', const Size(640, 360)),
     ('tv', const Size(1280, 720)),
   ]) {
-    testWidgets('Light Cut renders its phases on $name', (tester) async {
+    testWidgets('Through the Cut renders its phases on $name', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final capture = GlobalKey();
-      await tester.pumpWidget(RepaintBoundary(key: capture, child: _app()));
+      await tester.pumpWidget(RepaintBoundary(key: capture, child: _app(home: const _MockHome())));
       await tester.pump();
       var elapsed = 0;
-      for (final ms in [0, 550, 1050, 1550]) {
+      for (final ms in [0, 660, 950, 1100, 1250, 1380]) {
         await tester.pump(Duration(milliseconds: ms - elapsed));
         elapsed = ms;
         expect(_intro, findsOneWidget);
