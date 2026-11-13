@@ -1,0 +1,92 @@
+import 'package:flutter/widgets.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+
+/// What `PlayerScreen` needs of a player. media_kit's in the app; a fake in tests, where libmpv can't load.
+abstract interface class PlayerEngine {
+  PlayerState get state;
+  PlayerStream get stream;
+  Future<void> open(Media media, {bool play = true});
+  Future<void> pause();
+  Future<void> playOrPause();
+  Future<void> seek(Duration position);
+  Future<void> setRate(double rate);
+  Future<void> setVolume(double volume);
+  Future<void> setAudioTrack(AudioTrack track);
+  Future<void> setSubtitleTrack(SubtitleTrack track);
+
+  /// mpv properties, by name.
+  Future<String> getProperty(String name);
+  Future<void> setProperty(String name, String value);
+  Future<void> observeProperty(String name, Future<void> Function(String) listener);
+
+  /// The picture, with [controls] over it. Null callbacks keep media_kit's defaults.
+  Widget video({
+    Key? key,
+    required BoxFit fit,
+    required SubtitleViewConfiguration subtitleViewConfiguration,
+    bool pauseUponEnteringBackgroundMode = true,
+    VideoControlsBuilder? controls,
+    Future<void> Function()? onEnterFullscreen,
+    Future<void> Function()? onExitFullscreen,
+  });
+  Future<void> dispose();
+}
+
+/// Tests swap in a fake, as with `addons` and `downloads`.
+PlayerEngine Function() newPlayerEngine = MediaKitEngine.new;
+
+class MediaKitEngine implements PlayerEngine {
+  final _player = Player(configuration: const PlayerConfiguration(bufferSize: 400 * 1024 * 1024));
+  late final _controller = VideoController(_player);
+  NativePlayer get _mpv => _player.platform as NativePlayer;
+
+  @override
+  PlayerState get state => _player.state;
+  @override
+  PlayerStream get stream => _player.stream;
+  @override
+  Future<void> open(Media media, {bool play = true}) => _player.open(media, play: play);
+  @override
+  Future<void> pause() => _player.pause();
+  @override
+  Future<void> playOrPause() => _player.playOrPause();
+  @override
+  Future<void> seek(Duration position) => _player.seek(position);
+  @override
+  Future<void> setRate(double rate) => _player.setRate(rate);
+  @override
+  Future<void> setVolume(double volume) => _player.setVolume(volume);
+  @override
+  Future<void> setAudioTrack(AudioTrack track) => _player.setAudioTrack(track);
+  @override
+  Future<void> setSubtitleTrack(SubtitleTrack track) => _player.setSubtitleTrack(track);
+  @override
+  Future<String> getProperty(String name) => _mpv.getProperty(name);
+  @override
+  Future<void> setProperty(String name, String value) => _mpv.setProperty(name, value);
+  @override
+  Future<void> observeProperty(String name, Future<void> Function(String) listener) =>
+      _mpv.observeProperty(name, listener);
+  @override
+  Widget video({
+    Key? key,
+    required BoxFit fit,
+    required SubtitleViewConfiguration subtitleViewConfiguration,
+    bool pauseUponEnteringBackgroundMode = true,
+    VideoControlsBuilder? controls,
+    Future<void> Function()? onEnterFullscreen,
+    Future<void> Function()? onExitFullscreen,
+  }) => Video(
+        key: key,
+        controller: _controller,
+        fit: fit,
+        subtitleViewConfiguration: subtitleViewConfiguration,
+        pauseUponEnteringBackgroundMode: pauseUponEnteringBackgroundMode,
+        controls: controls ?? AdaptiveVideoControls,
+        onEnterFullscreen: onEnterFullscreen ?? defaultEnterNativeFullscreen,
+        onExitFullscreen: onExitFullscreen ?? defaultExitNativeFullscreen,
+      );
+  @override
+  Future<void> dispose() => _player.dispose();
+}

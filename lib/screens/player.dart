@@ -18,6 +18,7 @@ import '../chapters.dart';
 import '../audio_sync.dart';
 import 'audio_sync_row.dart';
 import '../playback.dart';
+import '../player_engine.dart';
 import '../pip.dart';
 import '../live.dart';
 import '../queue.dart';
@@ -616,10 +617,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   Timer? _toastTimer;
   final _openedScreenAt = DateTime.now();
   bool _firstFrameLogged = false;
-  final _player = Player(
-    configuration: const PlayerConfiguration(bufferSize: 400 * 1024 * 1024),
-  );
-  late final _controller = VideoController(_player);
+  final PlayerEngine _player = newPlayerEngine();
   final _pauseWait = PauseWait();
   final _settle = StartSettle();
   final _earlyEnd = EarlyEndCheck();
@@ -666,8 +664,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   final _added = <String, String>{};
   late SubtitleAppearance _appearance = settings.subtitleAppearance;
   late final _timing = SubtitleTiming(
-    (seconds) =>
-        (_player.platform as NativePlayer).setProperty('sub-delay', '$seconds'),
+    (seconds) => _player.setProperty('sub-delay', '$seconds'),
   );
   // open() resets state.position to 0 until mpv reports time-pos; Retry and the stop check use this instead.
   Duration _pos = Duration.zero;
@@ -1419,7 +1416,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _streamSubtitles = next.subtitles;
     _quality = next.quality;
     _bitrateSent = false;
-    await (_player.platform as NativePlayer)
+    await _player
         .setProperty('network-timeout', next.torrent != null ? '120' : '30')
         .catchError((Object e) => debugPrint('network-timeout: $e'));
     if (_downloadPriority) {
@@ -1625,7 +1622,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// media_kit runs mpv with keep-open, so a stream that ends early pauses at eof-reached and never goes idle. A failed
   /// load goes idle. A transient end of file during a seek has cleared by the time this is asked.
   Future<bool> _mpvStopped() async {
-    final mpv = _player.platform as NativePlayer;
+    final mpv = _player;
     return await mpv.getProperty('idle-active') == 'yes' ||
         await mpv.getProperty('eof-reached') == 'yes';
   }
@@ -1819,7 +1816,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       }
       if (!mounted || generation != _trackGeneration) return;
       // An unreadable track list means no forced tracks, not no automatic pick.
-      _forcedIds = await (_player.platform as NativePlayer)
+      _forcedIds = await _player
           .getProperty('track-list')
           .then(forcedSubtitleIds, onError: (Object _) => const <String>{});
       if (!mounted || generation != _trackGeneration) return;
@@ -1901,7 +1898,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             language: track.language,
           ),
         );
-        final mpv = _player.platform as NativePlayer;
+        final mpv = _player;
         final sid = addedSubtitle(
           await mpv.getProperty('track-list'),
           await mpv.getProperty('sid'),
@@ -2157,7 +2154,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       }
     }
     if (!mounted) return;
-    final mpv = _player.platform as NativePlayer;
+    final mpv = _player;
     if (widget.live) {
       await mpv.observeProperty('demuxer-cache-state', (cache) async {
         if (!mounted) return;
@@ -2272,12 +2269,12 @@ class _PlayerScreenState extends State<PlayerScreen>
     final seconds = _pauseWait.seconds;
     if (_appliedPauseWait != seconds) {
       _appliedPauseWait = seconds;
-      (_player.platform as NativePlayer)
-          .setProperty('cache-pause-wait', '$seconds')
-          .catchError((Object e) {
-            _appliedPauseWait = null;
-            debugPrint('cache-pause-wait: $e');
-          });
+      _player.setProperty('cache-pause-wait', '$seconds').catchError((
+        Object e,
+      ) {
+        _appliedPauseWait = null;
+        debugPrint('cache-pause-wait: $e');
+      });
     }
   }
 
@@ -2531,10 +2528,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   late final _audioSync = AudioSync(
-    (seconds) => (_player.platform as NativePlayer).setProperty(
-      'audio-delay',
-      '$seconds',
-    ),
+    (seconds) => _player.setProperty('audio-delay', '$seconds'),
   );
 
   Widget? _syncRow() => AudioSyncRow(sync: _audioSync);
@@ -2544,8 +2538,8 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// mpv reports this on every file start, load and end, so a retry or a source
   /// switch can't keep the last file's chapters.
-  Future<void> _watchChapters() => (_player.platform as NativePlayer)
-      .observeProperty('chapter-list', (list) async {
+  Future<void> _watchChapters() =>
+      _player.observeProperty('chapter-list', (list) async {
         if (!mounted) return;
         _chapters = parseChapters(list);
         _applySegments();
@@ -3027,9 +3021,8 @@ class _PlayerScreenState extends State<PlayerScreen>
             excluding: _panel,
             child: ExcludeSemantics(
               excluding: _panel,
-              child: Video(
+              child: _player.video(
                 key: _video,
-                controller: _controller,
                 fit: _fit.value,
                 subtitleViewConfiguration: subtitleView(_appearance),
                 // Android onStop pauses playback after PiP is dismissed.
@@ -3260,9 +3253,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     backgroundColor: FlickTokens.background,
     body: Stack(
       children: [
-        Video(
+        _player.video(
           key: _video,
-          controller: _controller,
           fit: _fit.value,
           subtitleViewConfiguration: subtitleView(_appearance),
           controls: NoVideoControls,
@@ -4027,7 +4019,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 class _SeekButton extends StatelessWidget {
   const _SeekButton(this.player, {required this.back, required this.onPressed});
 
-  final Player player;
+  final PlayerEngine player;
   final bool back;
   final VoidCallback? onPressed;
 
@@ -4057,7 +4049,7 @@ class _SeekButton extends StatelessWidget {
 /// How far the buffer runs ahead of the playhead.
 class _BufferAhead extends StatelessWidget {
   const _BufferAhead(this.player);
-  final Player player;
+  final PlayerEngine player;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<Duration>(
