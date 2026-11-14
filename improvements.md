@@ -67,6 +67,39 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 - Hide a title everywhere (v0.6.5) and play a random episode (v0.5.4).
 - Cast, Similar and Collections (v0.4.0). These need a TMDB key, and `Meta` has no cast field.
 
+### 28. High priority: faster starts
+
+Ideas from a review of the stream and download code on 2026-11-13. "No match" means a search of `lib/` found nothing.
+
+- **Look up streams when the title opens.** Lookup starts when Watch Now is pressed, and movies wait for meta before querying. Stream answers are already reused for 2 minutes (`_recentGet` in `lib/addons.dart`), so a lookup begun on opening the title is ready at the press. Check first how much the movie Title screen already does by listing streams inline. **Done when:** a test shows Watch Now within 2 minutes of opening a title makes no new stream request.
+- **Warm the next episode's torrent earlier.** `_prefetch` in `lib/screens/player.dart` runs only when the Up Next card shows, 30 s before the end. **Done when:** the next episode's torrent has metadata and its first pieces from about 80% of the current one, at low priority, and is released if the viewer leaves.
+- **Source health.** Every lookup waits for every source, up to the 15 s timeout. **Done when:** a source that failed or answered slowly over the last few days is ranked lower and not waited for, and its row in Sources says so.
+
+### 29. High priority: downloads with less tapping
+
+- **Download a season,** or the next five episodes, in one action. `Downloads.start` takes one file; no match for a season download. For a season pack, add the torrent once and select several files. **Done when:** one action queues every chosen episode on phone and TV, and a season pack uses one torrent.
+- **Smart downloads.** No match. **Done when:** with the show's switch on, finishing a downloaded episode deletes it and fetches the next one on an allowed network, and turning the switch off stops both.
+- **Download quality preference** (Smallest, Balanced, Best) applied by `rankStreams`, with the size shown before the download starts. **Done when:** a download can start from the title without choosing a stream row.
+- **Watch while it downloads, from the same torrent.** Playback pauses unrelated downloads; `add` in `Torrents.kt` already reuses a live entry with the same info-hash. Check first whether a `downloadOnly` entry can be streamed. **Done when:** playing an episode that is downloading opens no second torrent and the download continues.
+
+### 30. Medium priority: data, storage and notices
+
+- **Data saver:** one switch for a 480p or 720p ceiling on mobile data, one torrent at a time instead of a race of three, no trailer previews and no upload.
+- **Keep a watched torrent's data for a day** (capped at about 2 GB, with a row in Settings to clear it) instead of removing it 60 s after leaving (`release` in `Torrents.kt`), so a film paused in the morning resumes from disk.
+- **Download notifications:** finished and failed, with Play and Retry, and one summary line for a batch. `POST_NOTIFICATIONS` is declared; the service notification only offers Resume.
+- **Download schedule:** only between chosen hours, and only while charging.
+- **Storage helper:** "Watched, 6.2 GB: Delete" in Downloads, and delete watched downloads after a chosen number of days.
+- **Done when:** each is removed from this list as it ships, with phone and TV coverage.
+
+### 31. Medium priority: new features
+
+- **New episode alerts:** a daily background check of saved series against Cinemeta, a notification and a "New" mark on the poster. Pairs with item 19's Upcoming schedule. Needs a native periodic job; check WorkManager is already on the classpath before treating it as no new package.
+- **Search every source at once,** with recent searches and results as you type. Search runs on submit today.
+- **Because you watched** rows on Discover, built on the device from likes, favourites and history genres.
+- **Send to TV:** the phone shows a code, and a TV on the same Wi-Fi opens that title at the same position. Local network only. The largest item here.
+- **Safe mode:** hide adult catalogs and titles above a chosen certificate behind a switch. A PIN to turn it off would conflict with the no-accounts decision, so that is the user's call.
+- **Audio-only playback** with the screen off and a media notification. Check what media_kit exposes first.
+
 ### Reviewed and excluded
 
 - **Debrid services and scraper addons:** the user chose free options only. Free HTTP scrapers also break often: WebStreamr is deprecated, and the Stremify and Nuvio URLs tried on 2026-11-04 returned HTML rather than manifests.
@@ -181,6 +214,12 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Implemented (branch `foundations`, 2026-11-13):** the app opens when the downloader fails to start, with Retry on Downloads; addon answers are reused for ten minutes (streams two) and Home's rows are kept on disk; posters are kept on disk up to 200 MB; phone Back on another tab returns to Discover.
 - **Remaining on a phone:** a cold start with Wi-Fi and data off shows Home's rows and posters; pull-to-refresh brings new rows; Back from each tab; storage used by the image folder after a long browse. Nothing here has run on a device, and cold-start time has not been measured before or after.
 - **Evidence:** `test/startup_test.dart`, `test/cached_image_test.dart`, the recent-answer tests in `test/addons_test.dart`.
+
+### 32. Remembered release: device acceptance
+
+- **Implemented (branch `stream-memory`, 2026-11-13):** a release that stays the player's stream for two minutes is saved for its film or show (`lib/stream_memory.dart`, kept in `Settings`, 200 titles). The title's next start tries it alone before any race: the same torrent first (a season pack), otherwise the same release group from the same source. One that fails is forgotten and the normal race follows. It is not promoted above today's quality limit.
+- **Remaining on a phone and a TV:** time from Watch Now to first frame for episode 2 of a show, three runs with and without a saved release; Continue Watching resuming the same film; a remembered release with no peers left costing no more than the 20 s window; Wi-Fi to mobile data not promoting a 1080p release. The time saved has not been measured.
+- **Evidence:** the "release that worked" group in `test/stream_start_test.dart`; three of its tests fail with the starter change removed.
 
 ### 14. Settings dial: device acceptance
 

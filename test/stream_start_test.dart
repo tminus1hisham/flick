@@ -4,6 +4,7 @@ import 'package:flick/addons.dart';
 import 'package:flick/moviepire.dart';
 import 'package:flick/playback.dart' show Playback;
 import 'package:flick/state.dart';
+import 'package:flick/stream_memory.dart';
 import 'package:flick/stream_pick.dart';
 import 'package:flick/stream_start.dart';
 import 'package:flick/torrent.dart';
@@ -135,9 +136,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Engine engine;
 
+  var clock = DateTime(2026);
   StreamStarter starter({Playback playback = _movie, AddonStream? first, Duration window = const Duration(milliseconds: 15)}) =>
       StreamStarter(playback, first: first, addon: first == null ? null : _addon, engine: () async => engine,
-          dir: () async => (path: 'dir', delete: () async {}), window: window, poll: const Duration(milliseconds: 1));
+          dir: () async => (path: 'dir', delete: () async {}), window: window, poll: const Duration(milliseconds: 1),
+          now: () => clock);
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -204,6 +207,71 @@ void main() {
     expect(engine.streamed, ['ok:0']);
     expect(started, isNotNull);
     expect(engine.live, 1);
+  });
+
+  group('the release that worked', () {
+    const next = (title: 'Show', subtitle: 'S1 E3', logo: null, poster: null, type: 'series', videoId: 'tt1:1:3',
+        season: 1, episode: 3, scope: null, meta: null);
+
+    test('held for two minutes, it goes alone first on the next episode of the show', () async {
+      addons = _Addons([_torrent('a', seeds: 300), _torrent('pack', seeds: 100, fileIdx: 1)]);
+      engine.ready.add('pack');
+      final first = starter(playback: _episode, window: const Duration(seconds: 5));
+      expect((await first.start())!.stream.infoHash, 'pack');
+      clock = clock.add(rememberAfter);
+      await first.close();
+
+      engine = _Engine()..ready.addAll(['a', 'pack']);
+      addons = _Addons([_torrent('a', seeds: 300), _torrent('b', seeds: 200), _torrent('pack', seeds: 100, fileIdx: 2)]);
+      final started = await starter(playback: next, window: const Duration(seconds: 5)).start();
+      expect(engine.added, ['pack'], reason: 'no race');
+      expect(started!.stream.fileIdx, 2);
+    });
+
+    test('a stream left sooner is not remembered', () async {
+      addons = _Addons([_torrent('a', seeds: 300), _torrent('pack', seeds: 100)]);
+      engine.ready.add('pack');
+      final first = starter(playback: _episode, window: const Duration(seconds: 5));
+      await first.start();
+      clock = clock.add(rememberAfter - const Duration(seconds: 1));
+      await first.close();
+      expect(settings.streamMark(titleKey(_episode)), isNull);
+    });
+
+    test('the same release group from the same source is recognised under a new torrent', () async {
+      await settings.saveStreamMark(titleKey(next), markOf(_torrent('e2', group: 'g|1080p|NTb'), _addon));
+      addons = _Addons([_torrent('a', seeds: 300), _torrent('e3', seeds: 20, group: 'g|1080p|NTb')]);
+      engine.ready.addAll(['a', 'e3']);
+      await starter(playback: next, window: const Duration(seconds: 5)).start();
+      expect(engine.added, ['e3']);
+    });
+
+    test('when it fails it is forgotten, and the full race still runs', () async {
+      await settings.saveStreamMark(titleKey(_movie), (hash: 'dead', group: null, source: null));
+      addons = _Addons([for (final h in ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']) _torrent(h), _torrent('dead', seeds: 20)]);
+      engine.ready.add('i');
+      final started = await starter().start();
+      expect(engine.added.first, 'dead');
+      expect(started!.stream.infoHash, 'i', reason: 'three rounds of three after the remembered one');
+      expect(settings.streamMark(titleKey(_movie)), isNull);
+    });
+
+    test('above the Maximum quality it is not promoted', () async {
+      await settings.saveStreamMark(titleKey(_movie), (hash: 'big', group: null, source: null));
+      await settings.saveMaxQuality('720p');
+      addons = _Addons([_torrent('big'), _torrent('small', quality: '720p')]);
+      engine.ready.addAll(['big', 'small']);
+      final started = await starter(window: const Duration(seconds: 5)).start();
+      expect(started!.stream.infoHash, 'small');
+    });
+
+    test('titleKey gives every episode its show, and keeps providers apart', () {
+      expect(titleKey(_episode), titleKey(next));
+      expect(titleKey(_episode), isNot(titleKey(_movie)));
+      const kitsu = (title: 'A', subtitle: null, logo: null, poster: null, type: 'series', videoId: 'kitsu:12:4',
+          season: null, episode: 4, scope: null, meta: null);
+      expect(titleKey(kitsu), '|series|kitsu:12');
+    });
   });
 
   test('a tapped stream goes alone first, without any lookup', () async {

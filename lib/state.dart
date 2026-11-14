@@ -9,6 +9,7 @@ import 'downloads.dart';
 import 'history.dart';
 import 'queue.dart';
 import 'saved.dart';
+import 'stream_memory.dart';
 import 'stream_pick.dart' show maxQualityChoices;
 import 'subtitles.dart';
 
@@ -94,6 +95,31 @@ class Settings {
   int? savedSpeed({required bool metered}) => _prefs.getInt(metered ? 'speedMetered' : 'speedWifi');
   Future<void> saveSpeed(int bytesPerSec, {required bool metered}) =>
       _prefs.setInt(metered ? 'speedMetered' : 'speedWifi', bytesPerSec);
+
+  /// The release each title last played from, newest last; the oldest are dropped past [_marksKept].
+  static const _marksKept = 200;
+  Map<String, dynamic> get _marks {
+    try {
+      return jsonDecode(_prefs.getString('streamMarks') ?? '{}') as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  StreamMark? streamMark(String title) {
+    final m = _marks[title];
+    return m is Map ? (hash: m['hash'] as String?, group: m['group'] as String?, source: m['source'] as String?) : null;
+  }
+
+  /// Null forgets the title's mark.
+  Future<bool> saveStreamMark(String title, StreamMark? mark) {
+    final marks = _marks..remove(title);
+    if (mark != null) marks[title] = {'hash': mark.hash, 'group': mark.group, 'source': mark.source};
+    while (marks.length > _marksKept) {
+      marks.remove(marks.keys.first);
+    }
+    return _prefs.setString('streamMarks', jsonEncode(marks));
+  }
 
   /// A language code, 'original' for the release's own default track, or null for the engine's choice.
   String? get audioLanguage => _prefs.getString('audioLanguage');

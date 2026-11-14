@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'addons.dart';
 import 'playback.dart' show Playback;
 import 'state.dart';
+import 'stream_memory.dart';
 import 'stream_pick.dart';
 import 'torrent.dart';
 
@@ -28,8 +30,9 @@ typedef StartedStream = ({
 /// streams move on to the next stream. See design/autostream.md.
 class StreamStarter {
   StreamStarter(this.playback, {this.first, this.addon, Future<TorrentEngine> Function()? engine,
-      Future<SessionDir> Function()? dir, Duration? window, Duration? poll})
+      Future<SessionDir> Function()? dir, Duration? window, Duration? poll, DateTime Function()? now})
       : _engineOf = engine ?? torrentEngine,
+        _now = now ?? DateTime.now,
         _dirOf = dir ?? _torrentPath,
         _window = window ?? raceWindow,
         _poll = poll ?? const Duration(seconds: 1);
@@ -40,6 +43,7 @@ class StreamStarter {
   final Future<TorrentEngine> Function() _engineOf;
   final Future<SessionDir> Function() _dirOf;
   final Duration _window, _poll;
+  final DateTime Function() _now;
 
   /// Asked before the first torrent connects; false stops starting.
   Future<bool> Function() confirmTorrents = () async => true;
@@ -53,6 +57,9 @@ class StreamStarter {
   bool _firstTried = false, _closed = false, _firstExpired = false;
   int _generation = 0;
   final _moviepireOwner = Object();
+  // The release this title last played from, when this lookup offers it again, and when [current] became current.
+  Object? _remembered;
+  DateTime? _since;
 
   // The engine lowercases info-hashes; an addon may not.
   static Object _identity(AddonStream s) => s.infoHash?.toLowerCase() ?? s.url ?? s;
@@ -78,13 +85,24 @@ class StreamStarter {
       await done.future;
       settle?.cancel();
       final metered = await networkMetered();
-      return rankStreams(found.toList(),
+      final speed = settings.savedSpeed(metered: metered);
+      final ranked = rankStreams(found.toList(),
           runtime: duration != null && duration > Duration.zero ? duration : parseRuntime(playback.meta?.runtime),
-          speed: settings.savedSpeed(metered: metered),
+          speed: speed,
           metered: metered,
           tv: device.tv,
           maxQuality: settings.maxQuality,
           foreignLast: settings.audioLanguage == null || settings.audioLanguage!.startsWith('en'));
+      final mark = settings.streamMark(titleKey(playback));
+      final again = mark == null ? null : remembered(ranked, mark);
+      if (again == null) return ranked;
+      // A release remembered on Wi-Fi stays within today's limit on a metered connection.
+      final auto = qualityLimit(metered: metered, tv: device.tv, speed: speed);
+      final limit = settings.maxQuality == null ? auto : min(auto, qualityRank(settings.maxQuality!));
+      if (qualityRank(describe(again.stream).quality) > limit) return ranked;
+      _remembered = _identity(again.stream);
+      final at = ranked.indexOf(again);
+      return [again, ...ranked.take(at), ...ranked.skip(at + 1)];
     }();
   }
 
@@ -102,7 +120,8 @@ class StreamStarter {
     }
     final ranked = await _lookup(duration);
     if (stale()) return null;
-    for (var round = 0; round < raceRounds; round++) {
+    var rounds = raceRounds;
+    while (rounds > 0) {
       final left = [
         for (final c in ranked)
           if (!_tried.contains(_identity(c.stream)) &&
@@ -110,9 +129,14 @@ class StreamStarter {
       ];
       if (left.isEmpty) return null;
       // A direct link is ready at once, so it never waits on a race.
-      final group = left.first.stream.url != null ? [left.first] : left.where((c) => c.stream.url == null).take(raceSize).toList();
+      // So is the release this title last played from, and trying it costs no round.
+      final again = _identity(left.first.stream) == _remembered;
+      if (!again) rounds--;
+      final group = again || left.first.stream.url != null ? [left.first] : left.where((c) => c.stream.url == null).take(raceSize).toList();
       final started = await _try(group, stale);
       if (started != null || stale() || declined) return started;
+      // It no longer works, so the next start goes straight to the race.
+      if (again) await settings.saveStreamMark(titleKey(playback), null);
     }
     return null;
   }
@@ -147,6 +171,7 @@ class StreamStarter {
     // Retry can win with the torrent already playing: the engine gives back the same id, so there's nothing to retire.
     if (!_sameTorrent(current, started)) _previous = current;
     current = started;
+    _since = _now();
     return started;
   }
 
@@ -250,6 +275,7 @@ class StreamStarter {
     if (previous == null) return;
     final replacement = current;
     current = previous;
+    _since = _now();
     _previous = null;
     // It just proved it works, so it stays available if this one stalls again.
     if (replacement != null) _tried.remove(_identity(replacement.stream));
@@ -273,6 +299,11 @@ class StreamStarter {
     await retirePrevious();
     final owned = current;
     current = null;
+    // Held to the end without a switch: the title's next start tries this release first.
+    final mark = owned == null ? null : markOf(owned.stream, owned.addon);
+    if (mark != null && _since != null && _now().difference(_since!) >= rememberAfter) {
+      await settings.saveStreamMark(titleKey(playback), mark).catchError((Object _) => false);
+    }
     await _release(owned);
   }
 }
