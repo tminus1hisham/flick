@@ -154,11 +154,30 @@ String _seg(String s) => Uri.encodeComponent(s).replaceAll('%3A', ':');
 
 const _timeout = Duration(seconds: 15);
 
+// How long an answer is reused: titles and catalogs, stream lists (their links expire), and Home's rows on disk.
+const _life = Duration(minutes: 10);
+const _streamLife = Duration(minutes: 2);
+const _keptLife = Duration(hours: 6);
+
+String _fnv(String s) {
+  var h = 0x811c9dc5;
+  for (final c in s.codeUnits) {
+    h = ((h ^ c) * 0x01000193) & 0xffffffff;
+  }
+  return h.toRadixString(16);
+}
+
 class Addons extends ChangeNotifier {
-  Addons({http.Client? client}) : _http = client ?? http.Client() {
+  /// [now] is a seam for tests.
+  Addons({http.Client? client, DateTime Function() now = DateTime.now, this.cacheDir})
+      : _http = client ?? http.Client(), _now = now {
     moviepire = Moviepire(client: _http);
   }
   final http.Client _http;
+  final DateTime Function() _now;
+
+  /// Where Home's rows are kept. Null keeps nothing on disk; main() sets it, so tests never touch the real folder.
+  Future<Directory> Function()? cacheDir;
   late final Moviepire moviepire;
   late SharedPreferences _prefs;
 
@@ -240,6 +259,60 @@ class Addons extends ChangeNotifier {
     }
   }
 
+  // Recent answers by URL: the hero, Watch Now and the title page share one request. A failure is never kept.
+  final _recent = <String, ({DateTime at, Future<Map<String, dynamic>> body})>{};
+  DateTime? _forgotten;
+
+  /// Drops every remembered answer, for pull-to-refresh.
+  void forget() {
+    _recent.clear();
+    _forgotten = _now();
+  }
+
+  Future<Map<String, dynamic>> _recentGet(String url, Duration life, {bool kept = false}) {
+    final hit = _recent[url];
+    if (hit != null && _now().difference(hit.at) < life) return hit.body;
+    if (_recent.length > 200) _recent.removeWhere((_, r) => _now().difference(r.at) > _life);
+    final body = kept ? _keptGet(url) : _get(url);
+    _recent[url] = (at: _now(), body: body);
+    body.then<void>((_) {}, onError: (Object _) {
+      if (identical(_recent[url]?.body, body)) _recent.remove(url);
+    });
+    return body;
+  }
+
+  /// Home's rows: a copy on disk answers a cold start for [_keptLife], and an offline start for as long as it exists.
+  Future<Map<String, dynamic>> _keptGet(String url) async {
+    File? file;
+    ({DateTime at, Map<String, dynamic> body})? kept;
+    try {
+      file = File('${(await cacheDir!()).path}/catalogs/${_fnv(url)}.json');
+      final j = jsonDecode(await file.readAsString()) as Map;
+      if (j['url'] == url) {
+        kept = (at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int), body: (j['body'] as Map).cast<String, dynamic>());
+      }
+    } catch (_) { /* No copy, or no cache directory: the network answers. */ }
+    final forgotten = _forgotten;
+    if (kept != null && _now().difference(kept.at) < _keptLife && (forgotten == null || kept.at.isAfter(forgotten))) {
+      return kept.body;
+    }
+    final Map<String, dynamic> body;
+    try {
+      body = await _get(url);
+    } on AddonException {
+      if (kept != null) return kept.body;
+      rethrow;
+    }
+    try {
+      // An empty answer isn't worth six hours of an empty row.
+      if (file != null && ((body['metas'] as List?)?.isNotEmpty ?? false)) {
+        await file.create(recursive: true);
+        await file.writeAsString(jsonEncode({'url': url, 'at': _now().millisecondsSinceEpoch, 'body': body}));
+      }
+    } catch (_) { /* The copy is a convenience. */ }
+    return body;
+  }
+
   /// Accepts `stremio://host/...`, a base URL or a manifest URL.
   Future<Addon> add(String input) async {
     var s = input.trim();
@@ -284,8 +357,8 @@ class Addons extends ChangeNotifier {
       if (genre != null) 'genre=${Uri.encodeComponent(genre)}',
       if (skip > 0) 'skip=$skip',
     ].join('&');
-    final body = await _get(
-        '${c.addon.base}/catalog/${_seg(c.type)}/${_seg(c.id)}${extra.isEmpty ? '' : '/$extra'}.json');
+    final url = '${c.addon.base}/catalog/${_seg(c.type)}/${_seg(c.id)}${extra.isEmpty ? '' : '/$extra'}.json';
+    final body = await (search != null ? _get(url) : _recentGet(url, _life, kept: extra.isEmpty));
     return [
       for (final m in (body['metas'] as List?) ?? const [])
         if (m is Map && m['id'] is String)
@@ -316,7 +389,7 @@ class Addons extends ChangeNotifier {
   }
 
   Future<Meta> _metaFrom(Addon a, String type, String id) async {
-    final m = (await _get('${a.base}/meta/${_seg(type)}/${_seg(id)}.json'))['meta'];
+    final m = (await _recentGet('${a.base}/meta/${_seg(type)}/${_seg(id)}.json', _life))['meta'];
     if (m is! Map) throw AddonException(AddonError.invalid);
     return (
       id: _str(m['id']) ?? id,
@@ -360,7 +433,7 @@ class Addons extends ChangeNotifier {
   /// Streams Flick can open; `ytId`-only (and other unplayable) entries are dropped.
   Future<List<AddonStream>> streams(Addon a, String type, String videoId) async {
     if (a.isMoviepire) return moviepireStreams(type, videoId, owner: Object());
-    final body = await _get('${a.base}/stream/${_seg(type)}/${_seg(videoId)}.json');
+    final body = await _recentGet('${a.base}/stream/${_seg(type)}/${_seg(videoId)}.json', _streamLife);
     return [
       for (final s in (body['streams'] as List?) ?? const [])
         if (s is Map && (s['infoHash'] is String || s['url'] is String || s['externalUrl'] is String))

@@ -78,6 +78,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
 
   Future<void> _refresh() async {
     final loaded = addons.catalogs.where((c) => _pages.containsKey((c.addon.scopeId, c.type, c.id))).toList();
+    addons.forget();
     _sourcesChanged();
     await Future.wait(loaded.map(_page));
   }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' show ClientException;
 
 import 'addons.dart';
+import 'kit/cached_image.dart';
 import 'kit/intro.dart';
 import 'theme.dart';
 
@@ -37,8 +38,8 @@ class NetImage extends StatelessWidget {
   final bool icon;
 
   @override
-  Widget build(BuildContext context) => Image.network(
-        url,
+  Widget build(BuildContext context) => Image(
+        image: CachedImage(url),
         fit: BoxFit.cover,
         frameBuilder: (_, child, frame, sync) => sync
             ? child
