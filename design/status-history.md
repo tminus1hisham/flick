@@ -2,6 +2,14 @@
 
 Moved out of `CLAUDE.md` on 2026-11-13 so it is not loaded into every session. Each section records what was built, how it was verified and what was not. Read the section for an area before changing it. Add new entries at the top, newest first. Text is unchanged from `CLAUDE.md`, including notes later sections supersede.
 
+## Status as of 2026-11-14
+
+### Startup intro: Through the Cut (branch `splash-redesign`, merged into `main` 2026-11-14 at the user's request)
+
+The user called the Light Cut beam intro "appalling" and chose direction 2 of three Codex directions (`design/directions/splash/`; brief `design/splash.md`). `IntroPainter` (`lib/kit/intro.dart`, by Codex) replaces `_IntroPainter`: home is opaque underneath from the first frame and shows through the slit (0-660 ms, warm glint), holds, then the mark scales about the slit centre from 900 ms until the slit contains every viewport corner (end scale computed from the size). Red planes travel with the cut, clipped to a slit-aligned band capped at 12% of the screen, so there is no red flash; nothing is ever half-transparent. `introDuration` is 1450 ms. The cue (`tool/generate_intro.py`) is 1.45 s with its accent peaking at 900 ms. Skip, reduced motion, backgrounding and semantics are unchanged.
+
+Verification: full Flutter run 1099 pass after merging `main` (`build/splash-merged-full.log` in `../stremio-splash`), `flutter analyze lib test` clean, both design gates zero. Renders from `test/splash_test.dart` over a stand-in home: `build/intro/`. No Kotlin run (only the WAV changed on Android), no APK, no QA critic round, nothing on a device, and the retimed cue has not been listened to. To watch on a phone: about 50 ms into the push the area cap trims the slab's corners, so the mark briefly reads as a slanted ring.
+
 ## Status as of 2026-11-08
 
 ### Windows matches Android TV; multiview seeking (branch `xplat-parity`, merged into `main` 2026-11-08 at the user's request)
