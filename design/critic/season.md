@@ -21,3 +21,22 @@ Findings, most severe first, and what was done:
 Also after round 1: the "Download quality" row was removed from Settings. It pushed "Check for updates" off the TV App panel, and the sheet already holds the same saved choice at the moment it matters (`design/decisions.md`).
 
 Not judged in round 1, for lack of evidence: motion on screen, device feel, TalkBack output, contrast, the row in place on the Title page. Added since: `07` (nothing left to download) and `08` (TV row with the focus ring).
+
+## Round 2, 2026-11-14: FAIL
+
+Scores: distinct 7, hierarchy 7, motion 8, craft 7, states 7, theme 5, a11y 7, space 7. Round 1's fixes 1, 2, 4, 5, 6, 7, 10 and 11 hold; 3, 8 and 9 hold in part. Second failure, so the next step is the user's call.
+
+Open findings, most severe first:
+
+1. **theme, a11y:** the idle "Download" label is accent red text at 14 dp on the background: 3.96:1, under the 4.5:1 text needs. Round 1's "accent when idle" introduced it. Fix: label in primary text, with the red carried by a non-text mark (the slash, or a 2 dp bar).
+2. **hierarchy, TV:** the TV action is 14 dp beside a 16 dp status. Fix: TV body size, bold.
+3. **space:** inside the page's 20 dp gutters at 360 dp the status column is about 188 dp, so every phase reserves two lines and idle wraps with an orphan word; "Season 2" repeats the chip above. Fix: idle "8 episodes to download", partial "6 queued · 2 not found"; export inside the gutter.
+4. **distinct:** leading icon, title, trailing text button with stock glyphs. Fix: while searching, the leading glyph is the kit download ring filled to found/total (the episode rows' progress language), no linear track; counts in the mono data voice.
+5. **craft, states:** the nothing-left sheet says "already downloaded" when some are still downloading, keeps the quality choice, and shows "Download 0 episodes". Fix: hide quality and the closing line, say "Nothing left to download", offer Open Downloads or Cancel only.
+6. **states, a11y:** the save-failure line is violet text with no icon (the palette rule is icon and label); neither it nor the announcement has a test or render.
+7. **motion, TV:** the TV action shifts sideways between phases and count ticks. Fix: size the status slot to the longest sample.
+8. **craft:** the busy glyph (three dots) reads as an overflow menu.
+9. **states:** "Downloads" now pops the Title page, so the spec's "stopped, Continue" state after storage full cannot be reached. Fix: amend the spec to say the row returns to idle, and delete the leftover flag.
+10. **craft, minor:** phone action labels are centred in their slot, so the trailing edge is ragged; align to the end.
+
+Not judged: motion on screen, the row in place on the Title page, TalkBack, device feel.
