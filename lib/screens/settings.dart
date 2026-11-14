@@ -9,6 +9,7 @@ import '../state.dart';
 import '../stream_pick.dart' show maxQualityChoices;
 import '../trailers.dart' show trailerPreviews;
 import '../theme.dart';
+import 'backup.dart';
 import 'history.dart';
 import 'player.dart' show originalAudio, subtitleLanguageChoices, subtitleLanguageName;
 import 'sources.dart';
@@ -291,6 +292,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       _link('Viewing history', icon: Icons.history,
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
       if (device.android) const UpdateRow(),
+      // The file picker is native Android, like the updater.
+      if (device.android) BackupRows(onRestored: () { if (mounted) setState(() {}); }),
     ]),
   ];
 

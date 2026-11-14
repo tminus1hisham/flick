@@ -191,6 +191,12 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Maximum quality (App stop):** on a phone and a TV, set 720p, then Watch Now on a title with 1080p and 720p releases picks 720p, and the next episode and an automatic switch stay at or under it. On metered, 1080p still gives 720p. A tapped 1080p release still plays it. TalkBack reads the row and its value.
 - **Evidence:** `lib/kit/dial.dart`, `lib/screens/settings.dart`, `test/settings_dial_test.dart`, `test/settings_failure_test.dart`, renders from `test/settings_export_test.dart`.
 
+### 23. Backup and restore: device acceptance
+
+- **Implemented:** Settings > App backs up My List, Favourites, likes, unfinished history, the movie queue, settings and (only if chosen each time) added sources to a file through the system picker, and restores with a preview sheet and Undo. Typed key table; a test fails on unclassified preference keys. Spec: `design/backup.md`.
+- **Remaining:** the real picker on phone (local storage, Downloads, Drive), cancelling it, a backup surviving uninstall and reinstall, restoring on a second device, Leave out versus Include with a real configured source, a cloud provider failing offline, and a 16 MiB+ file. On TV: whether the picker exists at all (`noHandler` message if not), remote focus on Restore and Leave out, Back. TalkBack, 1.3x text and reduced motion on both. Kotlin compile/unit test: see `CLAUDE.md`.
+- **Evidence:** `lib/backup.dart`, `lib/screens/backup.dart`, `lib/screens/backup_sheet.dart`, native `BackupFiles.kt`, `test/backup_test.dart`, `test/backup_failure_test.dart`, `test/backup_ui_test.dart`, renders from `test/backup_export_test.dart` in `build/backup/`.
+
 ## Scope notes
 
 Live multiview, movie playback queues and the live Queue/Server sidebar, favourites/watchlist, movie/series filtering, basic subtitle/audio selection, Up Next/autoplay, buffering feedback/source-switch guidance, download pause/resume/retry and picture-in-picture already exist and are intentionally absent as new-feature suggestions. The items above describe specific remaining gaps. Do not reintroduce removed accounts or Jellyfin based on obsolete handoff entries.
