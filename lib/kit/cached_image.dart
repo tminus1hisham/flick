@@ -20,6 +20,7 @@ class CachedImage extends ImageProvider<CachedImage> {
   /// Seams for tests.
   static http.Client client = http.Client();
   static int maxBytes = 200 << 20;
+  static Duration timeout = const Duration(seconds: 15);
 
   static Future<void>? _pruned;
 
@@ -38,7 +39,8 @@ class CachedImage extends ImageProvider<CachedImage> {
       if (await file.exists()) return await file.readAsBytes();
       unawaited(_pruned ??= prune(dir));
     } catch (_) { /* No cache directory: the network answers. */ }
-    final r = await client.get(Uri.parse(url));
+    // A stalled connection fails like any other, so the tile shows its fallback instead of staying empty.
+    final r = await client.get(Uri.parse(url)).timeout(timeout);
     if (r.statusCode != 200) throw http.ClientException('HTTP ${r.statusCode}', Uri.parse(url));
     try {
       // Renamed into place, so a write cut short never leaves half a picture behind.

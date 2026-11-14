@@ -44,6 +44,13 @@ class _Moviepire extends _Addon {
   bool get bundled => true;
 }
 
+class _SlowMeta extends _Addons {
+  _SlowMeta(this.pending, {super.sources, super.results}) : super(_meta('movie'));
+  final Future<Meta> pending;
+  @override
+  Future<Meta> meta(String type, String id) => pending;
+}
+
 /// Answers from [results] by addon name: a stream list, or an error to throw.
 class _Addons extends Addons {
   _Addons(this.m, {this.sources = const [], this.results = const {}});
@@ -155,6 +162,20 @@ void main() {
     addons = originalAddons;
     downloads = originalDownloads;
     describeStream = originalDescribe;
+  });
+
+  testWidgets('a movie asks its sources for streams while the meta is still loading; a series waits', (tester) async {
+    for (final type in ['movie', 'series']) {
+      final pending = Completer<Meta>();
+      final fake = _SlowMeta(pending.future, sources: [_Addon('One')], results: {'One': [_stream('First')]});
+      addons = fake;
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: TitleScreen(
+        key: ValueKey(type), (id: 'tt1', type: type, name: 'Rick and Morty', poster: null, scope: null, releaseInfo: null))));
+      await tester.pump();
+      expect(fake.streamRequests, type == 'movie' ? ['One'] : isEmpty);
+      pending.complete(_meta(type));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('movie refresh reloads metadata and all stream providers', (tester) async {
@@ -423,7 +444,8 @@ void main() {
     fake.results['Open Reel'] = [_stream('Recovered movie')];
     await tester.ensureVisible(find.text('Retry')); await tester.pumpAndSettle();
     await tester.tap(find.text('Retry')); await tester.pumpAndSettle();
-    expect(fake.streamRequests, ['Northstar', 'Open Reel', 'Open Reel']);
+    // This fake counts calls to streams(); the real client joins the early request and the list's into one.
+    expect(fake.streamRequests, ['Northstar', 'Open Reel', 'Northstar', 'Open Reel', 'Open Reel']);
     expect(find.text('Recovered movie'), findsOneWidget);
     expect(find.text('This addon took too long to respond. Try again.'), findsNothing);
   });

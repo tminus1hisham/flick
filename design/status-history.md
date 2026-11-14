@@ -31,6 +31,16 @@ From a review of the stream and download code that also added `improvements.md` 
 - **Early stream lookup.** Watch Now asks the stream sources (`Addons.warmStreams`) at the tap, beside the title's details instead of after them: for a film, and for a show whose unfinished episode is in history. The player's own lookup then reuses those answers (`_recentGet`, 2 minutes). A show with no history still waits for its details, because the episode isn't known before them. The Title page's episode list is unchanged.
 
 Verification: full Flutter run 1108 pass (`build/stream-memory-full.log`); `flutter analyze lib test` clean. With each change set aside its tests fail (season pack, release group and forgotten on failure; the film and history lookups before details). The design gates, Kotlin tests and an APK were not run (no layout or Android code changed). Nothing has run on a device and the time saved is unmeasured (`improvements.md` item 32).
+### UI polish, first round (branch `ui-polish`, worktree `../stremio-polish`, unmerged, not pushed)
+
+Six small changes chosen by reading the code; nothing was measured or run on a device.
+- **Startup:** after `settings.load()`, `main()` loads downloads, addons, saved titles, history, the movie queue and `isTv()` side by side. Debug builds print each loader's time (`startup <name>: N ms`).
+- **Movie streams:** `warmStreams` (title.dart) asks a movie's sources when the Title opens, alongside its meta. The stream list's own requests join them through the addon client's recent answers. Once per open, not on refresh (refresh forgets recent answers, so warming there would ask twice). Never Moviepire, never a series. If the meta's id differs from the preview's, the early request is wasted.
+- **Posters:** `CachedImage` gives up after 15 s (`CachedImage.timeout`), so a stalled download shows the fallback. `NetImage` draws the skeleton colour until its artwork arrives.
+- **Home:** a loading catalog row is a row of poster-sized skeletons at the real row's height (`HomeRow.tile` / `HomeRow.height`). Geometry by Claude; Codex has not reviewed it.
+- **Phone tabs:** a second tap on the current tab scrolls its first vertical list to the top (`scrollToTop` in main.dart). It does not close Discover's search.
+
+Verification: `flutter analyze lib test` clean, both design gates zero. Full Flutter run 1099 pass and 5 fail (`build/polish-full.log`); the 5 asserted how many times a fake's `streams()` was called, were changed to compare the ids asked for, and pass on a rerun of their two files. The full suite was not rerun after that. Three other count assertions (title_test, tv_title_test) now include the early request; these fakes replace `streams()`, so they count two calls where the real client sends one. Each new test fails with its fix disabled (timeout, skeleton colour, row height, early streams). `scrollToTop` is tested on its own; its wiring to the navigation bar is not. No Kotlin run or APK (no Android code changed).
 
 ## Status as of 2026-11-08
 

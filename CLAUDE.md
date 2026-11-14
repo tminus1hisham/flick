@@ -96,6 +96,10 @@ The dated record of finished work (what was built, verified and not verified, wi
 - **Branches (25):** `watched-state`, `backup-restore` and `open-links` merged here. Backup now carries `watchedVideos` and the three subtitle options, leaves `stereoAudio` on the device, and strips source links from watched marks. The Open with Flick listener cancels its splash wait on dispose (it left a timer pending in other tests). `splash-redesign` was left alone: it got a commit on 2026-11-13.
 - **Launch and artwork (26):** the phone shell builds a tab on its first visit (`test/launch_test.dart`); the buffering panel and Home hero logo use `CachedImage`.
 - **Verification:** full Flutter run 1210 pass (`build/backlog-23-27-full.log`), `flutter analyze lib test` clean, both design gates zero, 74 Kotlin tests pass (`build/backlog-23-27-kotlin.log`), debug APK builds (`build/backlog-23-27-apk.log`). No review or critic ran on any of it, no Windows build, and nothing ran on a device (none was attached), so item 27 is untouched. What remains: `improvements.md` items 23 to 27.
+### UI polish (branch `ui-polish`, worktree `../stremio-polish`, 2026-11-14, unmerged, not pushed)
+
+- Parallel startup loaders, early movie stream requests (`warmStreams`), a 15 s poster timeout with a skeleton-coloured placeholder, poster-shaped loading rows on Home, and re-tap to scroll a phone tab to the top. Details and verification: `design/status-history.md`. Device checks and the ideas not built: `improvements.md` item 28.
+- Test fakes that replace `Addons.streams()` see a movie Title ask twice (early, then the list); the real client joins them into one request.
 
 ## Next
 - **Season continuation (`season-continue`, worktree `stremio/.worktrees/season-continue`):** continued the interrupted `season-download` work from `7991929`, preserving its unfinished UI edit. Round 2's visual fixes, shared ring, actual-Title renders and the native review's delete/recheck fixes are implemented. See the newest `design/status-history.md` entry for final validation. The critic verdict remains FAIL pending review; physical phone/TV and real season-pack acceptance remain in `improvements.md` item 29. Smart downloads is still unstarted. No merge or push.
@@ -152,7 +156,6 @@ The dated record of finished work (what was built, verified and not verified, wi
 3. **P2, deferred by the user:** YouTube (Stremio's YouTube addon `https://v3-channels.strem.io`, `ytId` streams, Cinemeta trailers; Claude and Codex both recommend handing off to the YouTube app via the `openExternal` intent, not embedding). ("Up next" is done, see Status.)
 4. **Known gaps and follow-ups:**
    - WatchHub loading skeleton rows and the "No services listed" state aren't built.
-   - Movie streams wait for meta before querying.
    - Discover search runs on submit, not as you type.
    - Sources can't show "You're offline" separately (needs a connectivity signal).
    - The player overlay copy is generic.

@@ -119,7 +119,8 @@ void main() {
     response.complete([_stream]);
     await tester.pumpAndSettle();
     expect(focused(), contains('1080p'));
-    expect(fake.requests, ['kitsu:1']);
+    // This fake counts calls to streams(); the real client joins the early request and the list's into one.
+    expect(fake.requests, ['kitsu:1', 'kitsu:1']);
     await key(tester, LogicalKeyboardKey.arrowRight);
     expect(focused(), 'Download torrent');
   });
@@ -200,7 +201,8 @@ void main() {
     fake.response = Future.value([_stream]);
     await key(tester, LogicalKeyboardKey.select);
     expect(focused(), contains('1080p'));
-    expect(fake.requests.length, 2);
+    // The early request, the list's and the retry (the fake counts calls; the real client joins the first two).
+    expect(fake.requests.length, 3);
   });
 
   for (final size in [const Size(960, 540), const Size(900, 500)]) {

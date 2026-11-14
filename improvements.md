@@ -220,6 +220,12 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Implemented (branch `stream-memory`, 2026-11-13):** a release that stays the player's stream for two minutes is saved for its film or show (`lib/stream_memory.dart`, kept in `Settings`, 200 titles). The title's next start tries it alone before any race: the same torrent first (a season pack), otherwise the same release group from the same source. One that fails is forgotten and the normal race follows. It is not promoted above today's quality limit.
 - **Remaining on a phone and a TV:** time from Watch Now to first frame for episode 2 of a show, three runs with and without a saved release; Continue Watching resuming the same film; a remembered release with no peers left costing no more than the 20 s window; Wi-Fi to mobile data not promoting a 1080p release. The time saved has not been measured.
 - **Evidence:** the "release that worked" group in `test/stream_start_test.dart`; three of its tests fail with the starter change removed.
+### 28. UI polish, first round: device acceptance and what is left
+
+- **Implemented (branch `ui-polish`, 2026-11-14):** startup loaders run side by side, a movie's streams are asked for while its meta loads, posters time out after 15 s and show the skeleton colour while loading, Home's loading rows are poster-shaped, and a second tap on the current phone tab scrolls it to the top.
+- **Remaining on a phone:** cold-start time before and after (debug builds print each loader's time), time from opening a movie to its first stream row, the loading rows and posters on a slow connection, re-tap on each tab. Codex has not reviewed the loading row's geometry.
+- **Not built, from the same review:** a fade between phone tabs; re-tap closing Discover's search; preloading the next Home hero's artwork (`FeaturedTitles` swaps with no `precacheImage`); WatchHub loading rows and "No services listed". Tabs on first visit, tile-size decoding and the last two `Image.network` uses are item 26.
+- **Evidence:** `test/cached_image_test.dart`, `test/title_test.dart`, `test/home_test.dart`, `test/startup_test.dart`.
 
 ### 14. Settings dial: device acceptance
 
