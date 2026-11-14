@@ -110,6 +110,8 @@ class _ShellState extends State<Shell> {
   }
 
   /// Into the selected tab: its remembered item, else its [InitialFocus]; with neither, focus stays on the rail.
+  final _visited = <int>{};
+
   void _enter() => enterScope(_tabs[_tab]);
 
   void _select(int i) {
@@ -188,7 +190,12 @@ class _ShellState extends State<Shell> {
       child: Scaffold(
         // Discover and Anime draw their own headers.
         appBar: _tab == 3 ? _downloadsBar() : null,
-        body: IndexedStack(index: _tab, children: [DiscoverScreen(active: _tab == 0, onAnime: () => _select(1), onLive: () => _select(2)), const AnimeTab(), LiveTab(active: _tab == 2), const DownloadsScreen(), const SettingsScreen()]),
+        // A tab is built on its first visit and kept after: at launch Anime asked for a catalog and Downloads for its
+        // storage figures before anyone opened them.
+        body: IndexedStack(index: _tab, children: [
+          for (final (i, tab) in [DiscoverScreen(active: _tab == 0, onAnime: () => _select(1), onLive: () => _select(2)), const AnimeTab(), LiveTab(active: _tab == 2), const DownloadsScreen(), const SettingsScreen()].indexed)
+            (_visited..add(_tab)).contains(i) ? tab : const SizedBox.shrink(),
+        ]),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: (i) => setState(() => _tab = i),
