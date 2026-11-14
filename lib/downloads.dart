@@ -342,8 +342,14 @@ class Downloads extends ChangeNotifier {
     }
   }
 
+  // libtorrent pauses a torrent, not a file: pausing or resuming one file of a season pack does the same to the
+  // pack's other unfinished files, so their rows change with it. Network and playback waits are per torrent
+  // too, and reach every row of it through that row's own progress poll.
   Future<void> pauseNative(Download d) async {
     await (await _e).pause(_ids[d.hash]!);
+    for (final o in items) {
+      if (o.hash == d.hash && _active(o)) o.state = DownloadState.paused;
+    }
     d.state = DownloadState.paused;
     await _changed();
   }
@@ -353,6 +359,9 @@ class Downloads extends ChangeNotifier {
     final id = _ids[d.hash];
     if (d.state == DownloadState.paused && id != null) {
       await (await _e).resume(id);
+      for (final o in items) {
+        if (o.hash == d.hash && o.state == DownloadState.paused) o.state = DownloadState.queued;
+      }
     } else {
       await _register(d);
     }
@@ -363,8 +372,18 @@ class Downloads extends ChangeNotifier {
 
   Future<void> deleteNative(Download d) async {
     _deleted.add(d.taskId);
-    // ponytail: one torrent per hash; another file of the same torrent keeps the data until it goes too.
-    if (!items.any((o) => o != d && o.hash == d.hash)) {
+    if (items.any((o) => o != d && o.hash == d.hash)) {
+      // Only this file goes; the torrent and the other files' data stay.
+      final id = _ids[d.hash];
+      if (id != null) {
+        if (await (await _e).deleteFile(id, d.file)) _ids.remove(d.hash);
+      } else if (File(d.path).absolute.path.startsWith('${Directory(await dirFor(d.hash)).absolute.path}${Platform.pathSeparator}')) {
+        // A finished file with no torrent behind it.
+        try {
+          await File(d.path).delete();
+        } on FileSystemException catch (_) {} // already gone
+      }
+    } else {
       final id = _ids.remove(d.hash);
       if (id != null) {
         await (await _e).delete(id);
@@ -414,7 +433,7 @@ class Downloads extends ChangeNotifier {
       for (final d in [...items.where(_active)]) {
         final id = _ids[d.hash];
         if (id == null) continue;
-        final p = await e.progress(id);
+        final p = await e.progress(id, d.file);
         final state = p == null ? DownloadState.failed : downloadState(p.state);
         if (state == DownloadState.done) HapticFeedback.lightImpact();
         persist |= state != d.state || (p != null && (p.total != d.total || (p.path ?? d.path) != d.path));

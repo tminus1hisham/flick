@@ -171,9 +171,9 @@ class TorrentEngine {
   /// Downloads only [file], fully, and pins the torrent so release and the 60 s timer leave it alone.
   Future<void> download(int id, int file) => _ch.invokeMethod('download', {'id': id, 'file': file});
 
-  /// The pinned file's progress; null once the torrent is gone.
-  Future<NativeTorrentProgress?> progress(int id) async {
-    final m = await _ch.invokeMapMethod<String, Object?>('progress', {'id': id});
+  /// Progress of pinned [file]; null once the torrent is gone or [file] is no longer pinned.
+  Future<NativeTorrentProgress?> progress(int id, int file) async {
+    final m = await _ch.invokeMapMethod<String, Object?>('progress', {'id': id, 'file': file});
     return m == null
         ? null
         : (
@@ -192,6 +192,11 @@ class TorrentEngine {
 
   /// Removes a download and deletes its files.
   Future<void> delete(int id) => _ch.invokeMethod('delete', {'id': id});
+
+  /// Removes one file's download and its data; the torrent and its other files stay. True when it was the
+  /// torrent's last pinned file and the torrent went too (keeping the other files' data).
+  Future<bool> deleteFile(int id, int file) async =>
+      await _ch.invokeMethod<bool>('deleteFile', {'id': id, 'file': file}) ?? true;
 
   /// Asks for the notification permission (Android 13+); true when granted.
   Future<bool> requestNotifications() async => await _ch.invokeMethod<bool>('requestNotifications') ?? false;
