@@ -22,7 +22,6 @@ import '../state.dart';
 import '../theme.dart';
 import '../upnext.dart';
 import '../widgets.dart';
-import 'downloads.dart';
 import 'season_action.dart';
 import 'torrent.dart';
 import 'discover.dart' show TvChoice;
@@ -37,10 +36,12 @@ const _seasonKey = ValueKey('season-action');
 @visibleForTesting
 SeasonDownload Function(Meta, List<Video>) seasonDownloadFor = SeasonDownload.new;
 
-/// Seam: "Open Downloads". The shell has no way to switch its tab from a pushed page, so this shows the screen itself.
+/// Seam: "Open Downloads". Back to the shell, on its Downloads tab.
 @visibleForTesting
-Future<void> Function(BuildContext) openDownloads = (context) => Navigator.push(context, MaterialPageRoute<void>(
-    builder: (_) => Scaffold(appBar: context.tv ? null : AppBar(title: const Text('Downloads')), body: const DownloadsScreen())));
+Future<void> Function(BuildContext) openDownloads = (context) async {
+  Navigator.popUntil(context, (route) => route.isFirst);
+  shellTab.value = downloadsTab;
+};
 
 bool _episodeDone(Downloads d, Playback p) {
   bool same(Playback q) => q.videoId == p.videoId && q.scope == p.scope;
@@ -101,11 +102,8 @@ class _SeasonHostState extends State<_SeasonHost> {
   Future<void> _sheet() async {
     final eligible = _eligible().length;
     final q = await showSeasonSheet(context,
-        season: _season, episodes: widget.episodes.length, eligible: eligible, quality: settings.downloadQuality);
+        season: _season, episodes: widget.episodes.length, eligible: eligible, quality: settings.downloadQuality, save: settings.saveDownloadQuality);
     if (q == null || !mounted || _run?.running == true) return;
-    try {
-      if (q != settings.downloadQuality) await settings.saveDownloadQuality(q);
-    } catch (_) {} // the run then uses the saved choice
     if (!mounted || _run?.running == true || _eligible().isEmpty) return;
     _run?.removeListener(_changed);
     _run = seasonDownloadFor(widget.meta, widget.episodes)..addListener(_changed);

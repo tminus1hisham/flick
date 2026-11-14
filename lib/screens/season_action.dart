@@ -36,8 +36,13 @@ typedef SeasonView = ({
 String _seasonName(int season) =>
     season == 0 ? 'Specials' : 'season $season';
 
+String _episodeCount(int count) =>
+    '$count ${count == 1 ? 'episode' : 'episodes'}';
+
 String seasonStatus(SeasonView view) => switch (view.phase) {
-      SeasonPhase.idle => 'Download ${_seasonName(view.season)}',
+      SeasonPhase.idle =>
+        '${view.season == 0 ? 'Specials' : 'Season ${view.season}'}'
+            ' · ${_episodeCount(view.eligible)} to download',
       SeasonPhase.searching =>
         'Finding releases · ${view.found} of ${view.total}',
       SeasonPhase.waiting => 'Waiting for connection',
@@ -66,9 +71,6 @@ String? seasonActionLabel(SeasonView view) => switch (view.phase) {
       SeasonPhase.downloaded || SeasonPhase.busy => null,
     };
 
-String _episodeCount(int count) =>
-    '$count ${count == 1 ? 'episode' : 'episodes'}';
-
 String? seasonActionSemantics(SeasonView view) => switch (view.phase) {
       SeasonPhase.idle =>
         'Download ${_seasonName(view.season)}, ${_episodeCount(view.eligible)}',
@@ -96,6 +98,56 @@ bool _terminal(SeasonPhase phase) => switch (phase) {
       _ => false,
     };
 
+bool _failure(SeasonPhase phase) =>
+    phase == SeasonPhase.partial || phase == SeasonPhase.storageFull;
+
+Duration _duration(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : FlickTokens.stateDuration;
+
+TextPainter _measure(
+  BuildContext context,
+  String text,
+  TextStyle style, {
+  double maxWidth = double.infinity,
+}) {
+  return TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    locale: Localizations.maybeLocaleOf(context),
+  )..layout(maxWidth: maxWidth);
+}
+
+/// Includes every phase so swapping states never changes the reserved height.
+/// Counts use the season's upper bound, rather than the current search tick.
+List<String> _statusSamples(SeasonView view) {
+  final count = [
+    view.eligible,
+    view.total,
+    view.found,
+    view.queued,
+    view.failed,
+  ].reduce((a, b) => math.max(a, b));
+
+  return [
+    seasonStatus(view),
+    "Couldn't add this season",
+    for (final phase in SeasonPhase.values)
+      seasonStatus((
+        phase: phase,
+        season: view.season,
+        eligible: count,
+        found: count,
+        total: count,
+        queued: count,
+        failed: count,
+        busySeason: view.busySeason,
+      )),
+  ];
+}
+
 class SeasonAction extends StatelessWidget {
   const SeasonAction(this.view, {required this.onAction, super.key});
 
@@ -118,39 +170,180 @@ class _SeasonRow extends StatefulWidget {
 }
 
 class _SeasonRowState extends State<_SeasonRow> {
-  bool _announce = false;
+  late bool _announce = widget.view.phase == SeasonPhase.searching;
 
   @override
   void didUpdateWidget(covariant _SeasonRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.view.season != widget.view.season) {
-      _announce = false;
-    } else if (oldWidget.view.phase != widget.view.phase) {
-      _announce = _running(oldWidget.view.phase) &&
-          _terminal(widget.view.phase);
-    }
+    final previous = oldWidget.view;
+    final next = widget.view;
+    final changed = previous.phase != next.phase ||
+        previous.season != next.season;
+
+    _announce = changed &&
+        ((next.phase == SeasonPhase.searching &&
+                (!_running(previous.phase) ||
+                    previous.season != next.season)) ||
+            (_running(previous.phase) && _terminal(next.phase)) ||
+            _failure(next.phase));
   }
 
   @override
   Widget build(BuildContext context) {
     final view = widget.view;
     final tv = context.tv;
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final style = tv ? FlickTv.body : FlickText.body;
-    final textHeight = MediaQuery.textScalerOf(context)
-            .scale(style.fontSize!) *
-        style.height!;
-    final height = math.max(
-      FlickTokens.minTouchTarget + FlickTokens.grid * 2,
-      textHeight * 2 + FlickTokens.railGap * 2 + FlickTokens.grid * 2,
+    final style = (tv ? FlickTv.body : FlickText.body).copyWith(
+      color: FlickTokens.textPrimary,
+    );
+    final actionStyle = FlickText.button.copyWith(
+      color: FlickTokens.textPrimary,
     );
     final label = seasonActionLabel(view);
-    final spoken = seasonActionSemantics(view);
     final action = label == null ? null : widget.onAction;
+
+    var actionWidth = FlickTokens.minTouchTarget;
+    for (final text in ['Downloads', 'Try again', 'Continue', 'Download']) {
+      final painter = _measure(context, text, actionStyle);
+      actionWidth = math.max(
+        actionWidth,
+        painter.width + FlickTokens.grid * 4,
+      );
+      painter.dispose();
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const iconWidth = FlickTokens.grid * 6;
+        const iconGap = FlickTokens.grid * 2;
+        final actionGap = FlickTokens.grid * (tv ? 4 : 2);
+        final fixedWidth = iconWidth + iconGap + actionGap + actionWidth;
+        final availableStatus = math.max(
+          FlickTokens.grid,
+          constraints.maxWidth - fixedWidth,
+        );
+
+        var longestWidth = 0.0;
+        var tallestStatus = 0.0;
+        for (final text in _statusSamples(view)) {
+          final natural = _measure(context, text, style);
+          longestWidth = math.max(longestWidth, natural.width);
+          natural.dispose();
+
+          final wrapped = _measure(
+            context,
+            text,
+            style,
+            maxWidth: availableStatus,
+          );
+          tallestStatus = math.max(tallestStatus, wrapped.height);
+          wrapped.dispose();
+        }
+
+        final height = math.max(
+          FlickTokens.minTouchTarget + FlickTokens.grid * 2,
+          tallestStatus + FlickTokens.grid * 6,
+        );
+        final width = tv
+            ? math.min(
+                constraints.maxWidth,
+                fixedWidth + longestWidth.ceilToDouble(),
+              )
+            : constraints.maxWidth;
+
+        final content = SizedBox(
+          width: width,
+          height: height,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: FlickTokens.outline,
+                  width: 0,
+                ),
+              ),
+            ),
+            child: AnimatedSwitcher(
+              duration: _duration(context),
+              switchInCurve: FlickTokens.curveIn,
+              switchOutCurve: FlickTokens.curveOut,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: child,
+              ),
+              layoutBuilder: (current, previous) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final child in previous)
+                    IgnorePointer(
+                      child: ExcludeFocus(
+                        child: ExcludeSemantics(child: child),
+                      ),
+                    ),
+                  ?current,
+                ],
+              ),
+              child: _PhaseContent(
+                key: ValueKey(view.phase),
+                view: view,
+                onAction: action,
+                actionWidth: actionWidth,
+                statusWidth: width - fixedWidth,
+                style: style,
+              ),
+            ),
+          ),
+        );
+
+        final control = tv
+            ? ExcludeFocus(
+                excluding: action == null,
+                child: FocusFrame.button(
+                  semanticLabel: seasonActionSemantics(view),
+                  onActivate: action,
+                  child: ExcludeSemantics(child: content),
+                ),
+              )
+            : content;
+
+        return Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: seasonStatus(view),
+            liveRegion: _announce,
+            child: control,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PhaseContent extends StatelessWidget {
+  const _PhaseContent({
+    required this.view,
+    required this.onAction,
+    required this.actionWidth,
+    required this.statusWidth,
+    required this.style,
+    super.key,
+  });
+
+  final SeasonView view;
+  final VoidCallback? onAction;
+  final double actionWidth;
+  final double statusWidth;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final tv = context.tv;
+    final label = seasonActionLabel(view);
+    final searching = view.phase == SeasonPhase.searching;
     final color = switch (view.phase) {
       SeasonPhase.done || SeasonPhase.downloaded => context.flick.success,
       SeasonPhase.partial || SeasonPhase.storageFull => context.flick.warning,
-      SeasonPhase.idle || SeasonPhase.searching => context.flick.progress,
       _ => FlickTokens.textSecondary,
     };
     final icon = switch (view.phase) {
@@ -164,171 +357,157 @@ class _SeasonRowState extends State<_SeasonRow> {
       SeasonPhase.idle => Icons.file_download_outlined,
     };
 
-    final content = DecoratedBox(
-      decoration: BoxDecoration(
-        color: FlickTokens.surface1,
-        borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-        border: Border.all(
-          color: FlickTokens.outline.withValues(alpha: 0.55),
-        ),
-      ),
-      child: SizedBox(
-        height: height,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: FlickTokens.railGap,
-          ),
-          child: Row(
-            children: [
-              ExcludeSemantics(
-                child: Icon(
-                  icon,
-                  size: FlickTokens.grid * 6,
-                  color: color,
-                ),
-              ),
-              const SizedBox(width: FlickTokens.grid * 2),
-              Expanded(
-                child: ExcludeSemantics(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (view.phase == SeasonPhase.searching)
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: FlickTokens.grid * 2,
-                          child: FlickProgress(
-                            value: view.total <= 0
-                                ? 0
-                                : (view.found / view.total)
-                                    .clamp(0.0, 1.0)
-                                    .toDouble(),
-                            color: context.flick.progress,
-                          ),
-                        ),
-                      Center(
-                        child: AnimatedSwitcher(
-                          duration: reduced
-                              ? Duration.zero
-                              : FlickTokens.stateDuration,
-                          switchInCurve: FlickTokens.curveIn,
-                          switchOutCurve: FlickTokens.curveOut,
-                          layoutBuilder: (current, previous) => Stack(
-                            alignment: Alignment.centerLeft,
-                            children: [
-                              for (final child in previous)
-                                ExcludeSemantics(child: child),
-                              ?current,
-                            ],
-                          ),
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                            opacity: animation,
-                            child: child,
-                          ),
-                          child: SizedBox(
-                            key: ValueKey(view.phase),
-                            width: double.infinity,
-                            child: Text(
-                              seasonStatus(view),
-                              style: style.copyWith(
-                                color: view.phase == SeasonPhase.busy
-                                    ? FlickTokens.textSecondary
-                                    : FlickTokens.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (label != null) ...[
-                const SizedBox(width: FlickTokens.grid * 2),
-                if (tv)
-                  ExcludeSemantics(
-                    child: _ActionFace(label: label, enabled: action != null),
-                  )
-                else
-                  _PressButton(
-                    label: label,
-                    semanticsLabel: spoken!,
-                    onPressed: action,
-                  ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
+    var textWidth = statusWidth;
+    if (tv) {
+      final painter = _measure(context, seasonStatus(view), style);
+      textWidth = math.min(statusWidth, painter.width.ceilToDouble());
+      painter.dispose();
+    }
 
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: seasonStatus(view),
-      // The status owns this node; actions have separate semantics below.
-      // Count updates keep this false throughout a running search.
-      liveRegion: _announce,
-      child: tv
-          ? FocusFrame.button(
-              semanticLabel: spoken,
-              onActivate: action,
-              child: content,
-            )
-          : content,
+    return Row(
+      children: [
+        ExcludeSemantics(
+          child: Icon(
+            icon,
+            size: FlickTokens.grid * 6,
+            color: color,
+          ),
+        ),
+        const SizedBox(width: FlickTokens.grid * 2),
+        SizedBox(
+          width: textWidth,
+          height: double.infinity,
+          child: ExcludeSemantics(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: FlickTokens.grid * 2,
+                  child: AnimatedOpacity(
+                    opacity: searching ? 1 : 0,
+                    duration: _duration(context),
+                    curve: searching
+                        ? FlickTokens.curveIn
+                        : FlickTokens.curveOut,
+                    child: FlickProgress(
+                      value: view.total <= 0
+                          ? 0
+                          : (view.found / view.total)
+                              .clamp(0.0, 1.0)
+                              .toDouble(),
+                      color: context.flick.progress,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: FlickTokens.grid),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      seasonStatus(view),
+                      style: style.copyWith(
+                        color: view.phase == SeasonPhase.busy
+                            ? FlickTokens.textSecondary
+                            : FlickTokens.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SizedBox(width: FlickTokens.grid * (tv ? 4 : 2)),
+        SizedBox(
+          width: actionWidth,
+          child: label == null
+              ? null
+              : tv
+                  ? _ButtonFace(
+                      label: label,
+                      enabled: onAction != null,
+                      textOnly: true,
+                      accent: view.phase == SeasonPhase.idle,
+                    )
+                  : _PressButton(
+                      label: label,
+                      semanticsLabel: seasonActionSemantics(view),
+                      onPressed: onAction,
+                      textOnly: true,
+                      accent: view.phase == SeasonPhase.idle,
+                    ),
+        ),
+      ],
     );
   }
 }
 
-class _ActionFace extends StatelessWidget {
-  const _ActionFace({
+class _ButtonFace extends StatelessWidget {
+  const _ButtonFace({
     required this.label,
     required this.enabled,
     this.primary = false,
+    this.textOnly = false,
+    this.accent = false,
   });
 
   final String label;
   final bool enabled;
   final bool primary;
+  final bool textOnly;
+  final bool accent;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: primary && enabled
-              ? FlickTokens.accent
-              : FlickTokens.surface2,
-          borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
+  Widget build(BuildContext context) {
+    final text = ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: FlickTokens.minTouchTarget,
+        minWidth: FlickTokens.minTouchTarget,
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal:
+              textOnly ? FlickTokens.grid * 2 : FlickTokens.railGap,
+          vertical: FlickTokens.grid * 2,
         ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: FlickTokens.minTouchTarget,
-            minWidth: FlickTokens.minTouchTarget,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: FlickTokens.railGap,
-              vertical: FlickTokens.grid * 2,
-            ),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: (context.tv ? FlickTv.body : FlickText.button).copyWith(
-                  color: !enabled
-                      ? FlickTokens.textSecondary
-                      : primary
-                          ? FlickTokens.onAccent
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: (textOnly
+                    ? FlickText.button
+                    : context.tv
+                        ? FlickTv.body
+                        : FlickText.button)
+                .copyWith(
+              color: !enabled
+                  ? FlickTokens.textSecondary
+                  : primary
+                      ? FlickTokens.onAccent
+                      : accent
+                          ? FlickTokens.accent
                           : FlickTokens.textPrimary,
-                ),
-              ),
             ),
           ),
         ),
-      );
+      ),
+    );
+
+    if (textOnly) return text;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: primary && enabled
+            ? FlickTokens.accent
+            : FlickTokens.surface2,
+        borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
+      ),
+      child: text,
+    );
+  }
 }
 
 class _PressButton extends StatefulWidget {
@@ -337,12 +516,16 @@ class _PressButton extends StatefulWidget {
     required this.onPressed,
     this.semanticsLabel,
     this.primary = false,
+    this.textOnly = false,
+    this.accent = false,
   });
 
   final String label;
   final String? semanticsLabel;
   final VoidCallback? onPressed;
   final bool primary;
+  final bool textOnly;
+  final bool accent;
 
   @override
   State<_PressButton> createState() => _PressButtonState();
@@ -358,33 +541,77 @@ class _PressButtonState extends State<_PressButton> {
   }
 
   @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        button: true,
+        enabled: widget.onPressed != null,
+        label: widget.semanticsLabel ?? widget.label,
+        onTap: widget.onPressed,
+        excludeSemantics: true,
+        child: AnimatedScale(
+          scale: _down && !MediaQuery.disableAnimationsOf(context) ? 0.97 : 1,
+          duration: _duration(context),
+          curve: FlickTokens.curveIn,
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              excludeFromSemantics: true,
+              onTap: widget.onPressed,
+              onHighlightChanged: (down) {
+                if (_down != down) setState(() => _down = down);
+              },
+              child: _ButtonFace(
+                label: widget.label,
+                enabled: widget.onPressed != null,
+                primary: widget.primary,
+                textOnly: widget.textOnly,
+                accent: widget.accent,
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _SheetButton extends StatelessWidget {
+  const _SheetButton({
+    required this.label,
+    required this.onPressed,
+    this.primary = false,
+    this.autofocus = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool primary;
+  final bool autofocus;
+
+  @override
   Widget build(BuildContext context) {
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    return Semantics(
-      container: true,
-      button: true,
-      enabled: widget.onPressed != null,
-      label: widget.semanticsLabel ?? widget.label,
-      onTap: widget.onPressed,
-      excludeSemantics: true,
-      child: AnimatedScale(
-        scale: _down && !reduced ? 0.97 : 1,
-        duration: reduced ? Duration.zero : FlickTokens.stateDuration,
-        curve: FlickTokens.curveIn,
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            excludeFromSemantics: true,
-            onTap: widget.onPressed,
-            onHighlightChanged: (down) {
-              if (_down != down) setState(() => _down = down);
-            },
-            child: _ActionFace(
-              label: widget.label,
-              enabled: widget.onPressed != null,
-              primary: widget.primary,
+    if (!context.tv) {
+      return _PressButton(
+        label: label,
+        onPressed: onPressed,
+        primary: primary,
+      );
+    }
+
+    return ExcludeFocus(
+      excluding: onPressed == null,
+      child: Semantics(
+        button: true,
+        enabled: onPressed != null,
+        child: FocusFrame.button(
+          semanticLabel: label,
+          onActivate: onPressed,
+          autofocus: autofocus && onPressed != null,
+          child: ExcludeSemantics(
+            child: _ButtonFace(
+              label: label,
+              enabled: onPressed != null,
+              primary: primary,
             ),
           ),
         ),
@@ -399,6 +626,7 @@ Future<DownloadQuality?> showSeasonSheet(
   required int episodes,
   required int eligible,
   required DownloadQuality quality,
+  required Future<void> Function(DownloadQuality) save,
 }) async {
   final returnFocus = FocusManager.instance.primaryFocus;
   try {
@@ -409,12 +637,14 @@ Future<DownloadQuality?> showSeasonSheet(
         episodes: episodes,
         eligible: eligible,
         quality: quality,
+        save: save,
       ),
     );
   } finally {
     if (context.mounted &&
-        returnFocus?.context != null &&
-        returnFocus!.canRequestFocus) {
+        returnFocus != null &&
+        returnFocus.context != null &&
+        returnFocus.canRequestFocus) {
       returnFocus.requestFocus();
     }
   }
@@ -426,12 +656,14 @@ class _SeasonSheet extends StatefulWidget {
     required this.episodes,
     required this.eligible,
     required this.quality,
+    required this.save,
   });
 
   final int season;
   final int episodes;
   final int eligible;
   final DownloadQuality quality;
+  final Future<void> Function(DownloadQuality) save;
 
   @override
   State<_SeasonSheet> createState() => _SeasonSheetState();
@@ -439,9 +671,34 @@ class _SeasonSheet extends StatefulWidget {
 
 class _SeasonSheetState extends State<_SeasonSheet> {
   late DownloadQuality _quality = widget.quality;
+  bool _saving = false;
+  String? _saveError;
+
+  Future<void> _choose(DownloadQuality quality) async {
+    if (_saving || quality == _quality) return;
+    final previous = _quality;
+    setState(() {
+      _quality = quality;
+      _saving = true;
+      _saveError = null;
+    });
+
+    try {
+      await widget.save(quality);
+      if (!mounted) return;
+      setState(() => _saving = false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _quality = previous;
+        _saving = false;
+        _saveError = "Couldn't save quality. Still ${previous.label}.";
+      });
+    }
+  }
 
   void _confirm() {
-    if (widget.eligible <= 0) return;
+    if (widget.eligible <= 0 || _saving) return;
     HapticFeedback.lightImpact();
     Navigator.of(context).pop(_quality);
   }
@@ -451,41 +708,15 @@ class _SeasonSheetState extends State<_SeasonSheet> {
     final tv = context.tv;
     final skipped =
         (widget.episodes - widget.eligible).clamp(0, widget.episodes);
-    final canConfirm = widget.eligible > 0;
-    final buttonLabel = 'Download ${_episodeCount(widget.eligible)}';
+    final hasEligible = widget.eligible > 0;
+    final canConfirm = hasEligible && !_saving;
+    final meta = (tv ? FlickTv.meta : FlickText.metadata).copyWith(
+      color: FlickTokens.textSecondary,
+    );
     final countLine = skipped == 0
         ? _episodeCount(widget.episodes)
         : '${_episodeCount(widget.episodes)} · '
             '$skipped already here or downloading';
-
-    Widget confirm;
-    if (tv) {
-      confirm = canConfirm
-          ? TvActionButton(
-              buttonLabel,
-              onActivate: _confirm,
-              primary: true,
-              autofocus: true,
-            )
-          : FocusFrame.button(
-              semanticLabel: buttonLabel,
-              onActivate: null,
-              autofocus: true,
-              child: ExcludeSemantics(
-                child: _ActionFace(
-                  label: buttonLabel,
-                  enabled: false,
-                  primary: true,
-                ),
-              ),
-            );
-    } else {
-      confirm = _PressButton(
-        label: buttonLabel,
-        onPressed: canConfirm ? _confirm : null,
-        primary: true,
-      );
-    }
 
     return SafeArea(
       top: false,
@@ -506,12 +737,7 @@ class _SeasonSheetState extends State<_SeasonSheet> {
                 ),
               ),
               const SizedBox(height: FlickTokens.grid * 2),
-              Text(
-                countLine,
-                style: (tv ? FlickTv.meta : FlickText.metadata).copyWith(
-                  color: FlickTokens.textSecondary,
-                ),
-              ),
+              Text(countLine, style: meta),
               const SizedBox(height: FlickTokens.grid * 4),
               Text(
                 'Quality',
@@ -521,46 +747,51 @@ class _SeasonSheetState extends State<_SeasonSheet> {
               ),
               const SizedBox(height: FlickTokens.grid * 2),
               for (final quality in DownloadQuality.values)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: FlickTokens.grid),
-                  child: _QualityOption(
-                    quality: quality,
-                    selected: quality == _quality,
-                    onSelect: () => setState(() => _quality = quality),
+                _QualityOption(
+                  quality: quality,
+                  selected: quality == _quality,
+                  onSelect: _saving ? null : () => _choose(quality),
+                ),
+              if (_saveError != null) ...[
+                const SizedBox(height: FlickTokens.grid * 2),
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Text(
+                    _saveError!,
+                    style: meta.copyWith(color: context.flick.danger),
                   ),
                 ),
-              const SizedBox(height: FlickTokens.grid * 2),
+              ],
+              const SizedBox(height: FlickTokens.railGap),
               Text(
                 'Closing this page stops the search',
-                style: (tv ? FlickTv.meta : FlickText.metadata).copyWith(
-                  color: FlickTokens.textSecondary,
-                ),
+                style: meta,
               ),
-              if (!canConfirm) ...[
+              if (!hasEligible) ...[
                 const SizedBox(height: FlickTokens.grid * 2),
                 Text(
                   'Every episode is already downloaded',
-                  style: (tv ? FlickTv.meta : FlickText.metadata).copyWith(
-                    color: context.flick.success,
-                  ),
+                  style: meta.copyWith(color: context.flick.success),
                 ),
               ],
               const SizedBox(height: FlickTokens.grid * 4),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Expanded(child: confirm),
-                  const SizedBox(width: FlickTokens.grid * 2),
-                  if (tv)
-                    TvActionButton(
-                      'Cancel',
-                      onActivate: () => Navigator.of(context).pop(),
-                    )
-                  else
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Cancel'),
+                  Expanded(
+                    child: _SheetButton(
+                      label: 'Download ${_episodeCount(widget.eligible)}',
+                      onPressed: canConfirm ? _confirm : null,
+                      primary: true,
+                      autofocus: hasEligible,
                     ),
+                  ),
+                  const SizedBox(width: FlickTokens.grid * 2),
+                  _SheetButton(
+                    label: 'Cancel',
+                    onPressed: () => Navigator.of(context).pop(),
+                    autofocus: !hasEligible,
+                  ),
                 ],
               ),
             ],
@@ -580,23 +811,14 @@ class _QualityOption extends StatelessWidget {
 
   final DownloadQuality quality;
   final bool selected;
-  final VoidCallback onSelect;
+  final VoidCallback? onSelect;
 
   @override
   Widget build(BuildContext context) {
     final tv = context.tv;
-    final label = quality.full;
     final style = tv ? FlickTv.body : FlickText.body;
-    final face = DecoratedBox(
-      decoration: BoxDecoration(
-        color: selected ? FlickTokens.surface2 : FlickTokens.surface1,
-        borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-        border: Border.all(
-          color: selected
-              ? FlickTokens.activeMarker
-              : FlickTokens.outline.withValues(alpha: 0.55),
-        ),
-      ),
+    final face = ColoredBox(
+      color: selected ? FlickTokens.surface2 : FlickTokens.surface1,
       child: ConstrainedBox(
         constraints: const BoxConstraints(
           minHeight: FlickTokens.minTouchTarget,
@@ -611,13 +833,7 @@ class _QualityOption extends StatelessWidget {
               SizedBox(
                 width: FlickTokens.grid * 4,
                 child: selected
-                    ? tv
-                        ? const Center(child: SlashMarker())
-                        : Icon(
-                            Icons.check_rounded,
-                            size: FlickTokens.grid * 4,
-                            color: FlickTokens.activeMarker,
-                          )
+                    ? const Center(child: SlashMarker())
                     : null,
               ),
               const SizedBox(width: FlickTokens.grid * 2),
@@ -629,7 +845,9 @@ class _QualityOption extends StatelessWidget {
                         text: quality.label,
                         style: style.copyWith(
                           color: FlickTokens.textPrimary,
-                          fontWeight: FlickText.button.fontWeight,
+                          fontWeight: selected
+                              ? FlickText.button.fontWeight
+                              : style.fontWeight,
                         ),
                       ),
                       TextSpan(
@@ -651,23 +869,22 @@ class _QualityOption extends StatelessWidget {
     return Semantics(
       container: true,
       selected: selected,
+      enabled: onSelect != null,
       inMutuallyExclusiveGroup: true,
       child: tv
           ? FocusFrame.button(
-              semanticLabel: label,
+              radius: 0,
+              semanticLabel: quality.full,
               onActivate: onSelect,
               child: ExcludeSemantics(child: face),
             )
           : Semantics(
               button: true,
-              label: label,
+              label: quality.full,
               onTap: onSelect,
               excludeSemantics: true,
               child: Material(
                 type: MaterialType.transparency,
-                borderRadius:
-                    BorderRadius.circular(FlickTokens.controlRadius),
-                clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   excludeFromSemantics: true,
                   onTap: onSelect,

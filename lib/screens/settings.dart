@@ -5,7 +5,6 @@ import '../kit/dial.dart';
 import '../kit/focus.dart';
 import '../kit/sheet.dart';
 import '../kit/tv_surface.dart';
-import '../season_download.dart' show DownloadQuality;
 import '../state.dart';
 import '../stream_pick.dart' show maxQualityChoices;
 import '../trailers.dart' show trailerPreviews;
@@ -281,18 +280,6 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       () => 'Could not save maximum quality. Still ${settings.maxQuality ?? 'Automatic'}.');
   }
 
-  /// How big a release "Download a season" may pick. Spec: design/season-download.md.
-  Widget _downloadQualityRow() => _slot('downloadQuality', _link('Download quality', icon: Icons.download_outlined,
-    value: settings.downloadQuality.full, onTap: _pickDownloadQuality));
-
-  Future<void> _pickDownloadQuality() async {
-    final picked = await _choose<DownloadQuality>('Download quality',
-      [for (final q in DownloadQuality.values) (q, q.full)], settings.downloadQuality);
-    if (picked == null || picked.$1 == null || picked.$1 == settings.downloadQuality) return;
-    await _save('downloadQuality', () => settings.saveDownloadQuality(picked.$1!),
-      () => 'Could not save download quality. Still ${settings.downloadQuality.full}.');
-  }
-
   List<Widget> _panels() => [
     _playback(),
     _languagePanel(),
@@ -301,7 +288,6 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     // The updater installs Android APKs, so only that row is Android-only.
     _Panel(children: [
       _qualityRow(),
-      _downloadQualityRow(),
       _link('Viewing history', icon: Icons.history,
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
       if (device.android) const UpdateRow(),

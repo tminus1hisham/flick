@@ -37,6 +37,7 @@ void main() {
     Future<void> export(String name, Widget Function(BuildContext) body,
         {Size size = const Size(360, 640), double scale = 1, bool tv = false, Future<void> Function()? then}) async {
       device.tv = tv;
+      FocusManager.instance.highlightStrategy = tv ? FocusHighlightStrategy.alwaysTraditional : FocusHighlightStrategy.automatic;
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       final boundary = GlobalKey();
@@ -79,7 +80,7 @@ void main() {
     await export('03-tv-phases', rows, size: const Size(960, 900), tv: true);
 
     Widget opener(BuildContext context) => Center(child: TextButton(
-      onPressed: () => showSeasonSheet(context, season: 2, episodes: 10, eligible: 8, quality: DownloadQuality.balanced),
+      onPressed: () => showSeasonSheet(context, season: 2, episodes: 10, eligible: 8, quality: DownloadQuality.balanced, save: (_) async {}),
       child: const Text('open')));
     Future<void> open() async {
       await tester.tap(find.text('open'));
@@ -89,5 +90,11 @@ void main() {
     await export('04-phone-sheet', opener, then: open);
     await export('05-phone-sheet-1.3x', opener, scale: 1.3, then: open);
     await export('06-tv-sheet', opener, size: const Size(960, 540), tv: true, then: open);
+    Widget none(BuildContext context) => Center(child: TextButton(
+      onPressed: () => showSeasonSheet(context, season: 2, episodes: 10, eligible: 0, quality: DownloadQuality.balanced, save: (_) async {}),
+      child: const Text('open')));
+    await export('07-phone-sheet-nothing-left', none, then: open);
+    await export('08-tv-row-focused', (context) => Center(child: SeasonAction(view(SeasonPhase.idle), onAction: () {})),
+        size: const Size(960, 200), tv: true, then: () async { await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); });
   });
 }

@@ -96,12 +96,14 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    shellTab.addListener(_asked);
     // Launch is the first entry into Discover.
     if (device.tv) WidgetsBinding.instance.addPostFrameCallback((_) => _enter());
   }
 
   @override
   void dispose() {
+    shellTab.removeListener(_asked);
     _rail.dispose();
     for (final t in _tabs) {
       t.dispose();
@@ -111,6 +113,14 @@ class _ShellState extends State<Shell> {
 
   /// Into the selected tab: its remembered item, else its [InitialFocus]; with neither, focus stays on the rail.
   void _enter() => enterScope(_tabs[_tab]);
+
+  /// A page above the shell asked for a tab (Title's "Downloads").
+  void _asked() {
+    final tab = shellTab.value;
+    if (tab == null || !mounted) return;
+    shellTab.value = null;
+    device.tv ? _select(tab) : setState(() => _tab = tab);
+  }
 
   void _select(int i) {
     setState(() => _tab = i);

@@ -22,6 +22,12 @@ final liveQueue = LiveQueue();
 /// Device settings.
 final settings = Settings();
 
+/// A pushed page asks the shell to show one of its tabs; the shell takes the value and clears it.
+final shellTab = ValueNotifier<int?>(null);
+
+/// Downloads is the fourth tab on phone and TV.
+const downloadsTab = 3;
+
 /// What the app runs on, read once in main(). Tests set its fields.
 final device = Device();
 

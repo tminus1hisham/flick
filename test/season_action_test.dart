@@ -61,6 +61,8 @@ Future<void> _row(WidgetTester tester, SeasonView view, {bool tv = false, double
     home: Scaffold(body: Center(child: SeasonAction(view, onAction: () {}))),
   ));
   await tester.pump();
+  // Past the state cross-fade: a child fading in at opacity 0 has no semantics yet.
+  await tester.pump(const Duration(seconds: 1));
 }
 
 void main() {
@@ -143,7 +145,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: Builder(builder: (context) => Scaffold(
           body: TextButton(
               onPressed: () => showSeasonSheet(context, season: 2, episodes: 10, eligible: eligible,
-                  quality: DownloadQuality.balanced).then((q) => out?.complete(q)),
+                  quality: DownloadQuality.balanced, save: (_) async {}).then((q) => out?.complete(q)),
               child: const Text('open'))))));
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
@@ -194,13 +196,13 @@ void main() {
     testWidgets('no automatic source, no row', (tester) async {
       addons = _NoSources();
       await page(tester);
-      expect(find.textContaining('Download season'), findsNothing);
+      expect(find.textContaining('to download'), findsNothing);
     });
 
     testWidgets('confirm starts a search; another season shows it as busy and off; Stop ends it', (tester) async {
       gates['tt1:1:1'] = Completer();
       await page(tester);
-      expect(find.text('Download season 1'), findsOneWidget);
+      expect(find.textContaining('Season 1 ·'), findsOneWidget);
       await confirm(tester);
       expect(find.text('Finding releases · 0 of 2'), findsOneWidget);
       expect(asked, ['tt1:1:1']);
@@ -243,6 +245,7 @@ void main() {
       gates['tt1:1:1'] = Completer();
       await page(tester);
       await confirm(tester);
+      await tester.pump(const Duration(seconds: 1)); // the idle action fades out with its state
       expect(find.text('Download'), findsNothing);
       expect(find.text('Stop'), findsOneWidget);
       expect(asked, ['tt1:1:1']);
@@ -256,7 +259,7 @@ void main() {
       await tester.tap(find.text('Download 2 episodes'));
       await tester.pump();
       await tester.pump();
-      expect(find.text('Download season 1'), findsNothing);
+      expect(find.textContaining('Season 1 ·'), findsNothing);
       expect(find.text('Finding releases · 0 of 2'), findsOneWidget);
     });
 

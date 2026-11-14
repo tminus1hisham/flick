@@ -483,4 +483,12 @@ void main() {
     final panel = find.ancestor(of: find.byKey(const ValueKey('rail-panel')), matching: find.byType(SlideTransition)).first;
     expect(tester.widget<SlideTransition>(panel).position.status, AnimationStatus.completed);
   });
+
+  testWidgets('a page above the shell can ask for the Downloads tab', (tester) async {
+    await pumpApp(tester, tv: false);
+    shellTab.value = downloadsTab;
+    await tester.pump();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, downloadsTab);
+    expect(shellTab.value, isNull);
+  });
 }
