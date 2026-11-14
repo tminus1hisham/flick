@@ -43,12 +43,11 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 ### 24. Medium priority: Windows, by hand
 
 - **Done 2026-11-14:** a torrent with details and no peers yet stays in the race (`LibtorrentEngine.downloadStatus` answers null), `networkOnline` works off Android, and Moviepire is offered on Android only. Each has a test.
-- **Remaining:** a torrent title played through the Windows app's own screens; nothing here ran in a Windows build. Off Android "online" means "has an address that isn't loopback or self-assigned", so a virtual adapter (Hyper-V, WSL) or a router with no internet reads as online; a native check in the runner would fix that.
+- **Remaining:** a torrent title played through the Windows app's own screens; the integrated Windows release built and launched on 2026-11-15, but playback through the app screens remains unverified. Off Android "online" means "has an address that isn't loopback or self-assigned", so a virtual adapter (Hyper-V, WSL) or a router with no internet reads as online; a native check in the runner would fix that.
 
-### 25. Low priority: branches and worktrees left over
+### 25. Low priority: worktrees left over
 
-- **Done 2026-11-14:** `watched-state`, `backup-restore` and `open-links` are merged into `backlog-23-27`. `continue-watching`, `data-controls` and `cross-platform` were already in `main`.
-- **Remaining:** `splash-redesign` (`../stremio-splash`) had a new commit on 2026-11-13 and belongs to whoever is working on it. The `open-links` worktree (`.claude/worktrees/agent-afa3b5bcde86448e2`) holds someone's half-finished merge of `main`. The worktrees of the merged branches can be removed once this branch is in `main`. Backup's critic verdict is still FAIL (round 2), and Codex has reviewed none of the three.
+- **Remaining:** committed feature branches are all integrated into `main` as of 2026-11-15. Preserve unfinished edits in `continue-watching`, `data-controls`, `cross-platform` and the interrupted `open-links` merge until reconciled with main; inspect them before removing any worktree. The original season UI edit is already included through `season-continue`. Backup's critic verdict remains FAIL (round 2), and its independent visual review is still owed.
 
 ### 26. Low priority: artwork memory, and the TV shell's tabs
 
@@ -71,6 +70,7 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 Ideas from a review of the stream and download code on 2026-11-13. "No match" means a search of `lib/` found nothing.
 
 - **Look up streams earlier, the rest.** Watch Now already asks at the tap for a film and for a show's unfinished episode in history (`Addons.warmStreams`, 2026-11-13). Still waiting for the title's details: a show with no history, and the Title page, where an episode's streams are asked for only when its row is opened. **Done when:** opening a show's Title page asks for the episode Watch Now would play (`videoToWatch`), and a test shows opening that episode within 2 minutes makes no new stream request.
+- **Other UI polish:** preloading the next Home hero's artwork (`FeaturedTitles` has no `precacheImage`), WatchHub loading rows and "No services listed", a fade between phone tabs and re-tap closing Discover's search remain unimplemented. First-visit tabs and the remaining direct image loads are already fixed; tile-size decoding remains in item 26.
 - **Warm the next episode's torrent earlier.** `_prefetch` in `lib/screens/player.dart` runs only when the Up Next card shows, 30 s before the end. **Done when:** the next episode's torrent has metadata and its first pieces from about 80% of the current one, at low priority, and is released if the viewer leaves.
 - **Source health.** Every lookup waits for every source, up to the 15 s timeout. **Done when:** a source that failed or answered slowly over the last few days is ranked lower and not waited for, and its row in Sources says so.
 
@@ -220,11 +220,10 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Implemented (branch `stream-memory`, 2026-11-13):** a release that stays the player's stream for two minutes is saved for its film or show (`lib/stream_memory.dart`, kept in `Settings`, 200 titles). The title's next start tries it alone before any race: the same torrent first (a season pack), otherwise the same release group from the same source. One that fails is forgotten and the normal race follows. It is not promoted above today's quality limit.
 - **Remaining on a phone and a TV:** time from Watch Now to first frame for episode 2 of a show, three runs with and without a saved release; Continue Watching resuming the same film; a remembered release with no peers left costing no more than the 20 s window; Wi-Fi to mobile data not promoting a 1080p release. The time saved has not been measured.
 - **Evidence:** the "release that worked" group in `test/stream_start_test.dart`; three of its tests fail with the starter change removed.
-### 28. UI polish, first round: device acceptance and what is left
+### UI polish: device acceptance (item 28)
 
 - **Implemented (branch `ui-polish`, 2026-11-14):** startup loaders run side by side, a movie's streams are asked for while its meta loads, posters time out after 15 s and show the skeleton colour while loading, Home's loading rows are poster-shaped, and a second tap on the current phone tab scrolls it to the top.
 - **Remaining on a phone:** cold-start time before and after (debug builds print each loader's time), time from opening a movie to its first stream row, the loading rows and posters on a slow connection, re-tap on each tab. Codex has not reviewed the loading row's geometry.
-- **Not built, from the same review:** a fade between phone tabs; re-tap closing Discover's search; preloading the next Home hero's artwork (`FeaturedTitles` swaps with no `precacheImage`); WatchHub loading rows and "No services listed". Tabs on first visit, tile-size decoding and the last two `Image.network` uses are item 26.
 - **Evidence:** `test/cached_image_test.dart`, `test/title_test.dart`, `test/home_test.dart`, `test/startup_test.dart`.
 
 ### 14. Settings dial: device acceptance

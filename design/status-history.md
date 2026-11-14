@@ -2,6 +2,40 @@
 
 Moved out of `CLAUDE.md` on 2026-11-13 so it is not loaded into every session. Each section records what was built, how it was verified and what was not. Read the section for an area before changing it. Add new entries at the top, newest first. Text is unchanged from `CLAUDE.md`, including notes later sections supersede.
 
+## Main integration and desktop launch (2026-11-15)
+
+At the user's request, merged every outstanding local branch tip into `main`: `season-continue` (including season-download/native and stream-memory), `backlog-23-27` (including watched-state, backup-restore and open-links), and `ui-polish`. The existing startup redesign remains. `git rev-list main..<branch>` is zero for every local branch. No push or worktree deletion.
+
+Resolved the Title conflict by keeping the season action plus history-driven, keyed episode rows. Kept lazy phone tabs and added UI polish's keyed subtrees so re-tapping still scrolls the current tab. Preserved both sides of documentation conflicts. New preference keys are classified by backup: `downloadQuality` travels with settings; `streamMarks` stays with the device's sources/connection. The existing backup round-trip test now verifies both.
+
+Validation: final `flutter analyze --no-pub lib test` has no issues (`build/main-integration-analyze-final.log`). The full serial Flutter run covered 1,308 tests: 1,306 passed and two backup checks failed while their source was being updated (`build/main-integration-tests.log`). After the fix, all 19 backup tests pass (`build/main-integration-backup-final.log`); no other failures occurred. All 78 Kotlin tests pass, zero failures/errors/skips (`build/main-integration-kotlin.log` and `build/app/test-results/testDebugUnitTest/`). Both design gates pass with zero violations/suppressions (`build/main-integration-gates.log`). Final Windows release and debug APK build successfully (`build/main-integration-windows-final.log`, `build/main-integration-apk.log`). The redundant concurrent analyzer was stopped to reduce memory contention, then the final analysis above passed.
+
+Closed the old installed Flick gracefully and launched `build/windows/x64/runner/Release/flick.exe`; the final process has window title Flick and responds. Playback and visual/device acceptance were not exercised. No phone was controlled. Unfinished edits in older worktrees, including the interrupted open-links merge, are untouched. Root editor/handoff edits were preserved in stash `Preserve local editor and handoff edits before main integration`; the editor setting was restored. The obsolete continuation note remains recoverable from that stash, with current integration status here and in CLAUDE.md.
+
+## Prior branch handoffs, integrated into main 2026-11-15
+
+### Foundations (branch `foundations`, worktree `../stremio-foundations`, 2026-11-13, unmerged, not pushed)
+
+- **Startup:** `main()` calls `downloads.launch()`, which catches an `init()` failure, so the app opens and Downloads shows "Downloads could not start" with Retry. Phone Back on another tab returns to Discover; on Discover it leaves the app.
+- **Addon answers:** reused for 10 min (stream lists 2 min; searches, failures and Moviepire never). A catalog's first page is kept on disk for 6 h and served stale when the network fails. Every pull-to-refresh calls `addons.forget()`.
+- **Artwork:** `NetImage` loads through `CachedImage` (disk, 200 MB, oldest download out first).
+- **Disk caches are off unless `main()` sets `addons.cacheDir` and `CachedImage.directory`.** `path_provider` works inside tests on Windows (FFI), so a default-on cache did real I/O in widget tests and hung two of them.
+- **History moved** from this file to `design/status-history.md` (this file went from 151 KB to about 32 KB). Branches that edited the old Status sections will conflict here when merged: put their text in `design/status-history.md`.
+- **Verification:** full Flutter run 1099 pass (`build/foundations-full2.log`), `flutter analyze lib test` clean, both design gates zero. Each new test failed with its fix disabled (Back, launch, the memo, the disk copy, the image disk read, `NetImage`'s provider). No Kotlin run or APK (no Android code changed). Nothing has run on a device, and cold-start time was not measured before or after. Device checks: `improvements.md` item 27.
+
+### Backlog items 23 to 26 (branch `backlog-23-27`, off `main`, 2026-11-14, unmerged, not pushed)
+
+- **Player under test (23):** `PlayerScreen` takes its player from `newPlayerEngine` (`lib/player_engine.dart`). `test/player_screen_test.dart` pumps the real screen with a fake and covers the settle hold, the early-end check, the retry position, `http_persistent=0` and the live seek range; each test failed with its wiring removed. In a widget test an unanswered platform call completes outside the test clock, so that file answers `flick/torrent`'s `online`.
+- **Windows (24):** `LibtorrentEngine.downloadStatus` answers null instead of throwing; `networkOnline` off Android reads the machine's addresses (`routable`); `Addons.all` leaves Moviepire out off Android. Nothing ran in a Windows build.
+- **Branches (25):** `watched-state`, `backup-restore` and `open-links` merged here. Backup now carries `watchedVideos` and the three subtitle options, leaves `stereoAudio` on the device, and strips source links from watched marks. The Open with Flick listener cancels its splash wait on dispose (it left a timer pending in other tests). `splash-redesign` was left alone: it got a commit on 2026-11-13.
+- **Launch and artwork (26):** the phone shell builds a tab on its first visit (`test/launch_test.dart`); the buffering panel and Home hero logo use `CachedImage`.
+- **Verification:** full Flutter run 1210 pass (`build/backlog-23-27-full.log`), `flutter analyze lib test` clean, both design gates zero, 74 Kotlin tests pass (`build/backlog-23-27-kotlin.log`), debug APK builds (`build/backlog-23-27-apk.log`). No review or critic ran on any of it, no Windows build, and nothing ran on a device (none was attached), so item 27 is untouched. What remains: `improvements.md` items 23 to 27.
+### UI polish (branch `ui-polish`, worktree `../stremio-polish`, 2026-11-14, unmerged, not pushed)
+
+- Parallel startup loaders, early movie stream requests (`warmStreams`), a 15 s poster timeout with a skeleton-coloured placeholder, poster-shaped loading rows on Home, and re-tap to scroll a phone tab to the top. Details and verification: `design/status-history.md`. Device checks and the ideas not built: `improvements.md` item 28.
+- Test fakes that replace `Addons.streams()` see a movie Title ask twice (early, then the list); the real client joins them into one request.
+
+
 ## Status as of 2026-11-14
 
 ### Startup intro: Through the Cut (branch `splash-redesign`, merged into `main` 2026-11-14 at the user's request)

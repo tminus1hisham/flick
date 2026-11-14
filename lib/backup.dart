@@ -31,6 +31,7 @@ const backupKeys = <String, Type>{
   'videoFit': String,
   'swipeControls': bool,
   'maxQuality': String,
+  'downloadQuality': String,
   'subtitlesForeignOnly': bool,
   'forcedSubtitles': bool,
   'cleanSubtitles': bool,
@@ -45,6 +46,8 @@ const deviceOnlyKeys = <String>{
   'torrentNoticeSeen',
   'speedMetered',
   'speedWifi',
+  // Remembered releases belong to this device's sources and connection.
+  'streamMarks',
   // Set for a box that plays surround silently: true of that box, not of the next one.
   'stereoAudio',
 };

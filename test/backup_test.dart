@@ -184,6 +184,8 @@ void main() {
       'addons': jsonEncode([_source('old', url: 'https://old.example/manifest.json')]),
       'autoplayNext': false,
       'audioLanguage': 'fr',
+      'downloadQuality': 'best',
+      'streamMarks': '{}',
       'viewingHistory': jsonEncode([{'type': 'movie', 'videoId': 'tt9', 'title': 'Half seen', 'position': 1000, 'duration': 9000}]),
       'movieQueue': jsonEncode([{'id': 'tt8', 'title': 'Next', 'provider': 'https://old.example'}]),
       'likesV2': ['["tt7"]'],
@@ -203,12 +205,14 @@ void main() {
       expect([for (final a in addons.all) if (!a.bundled) a.id], ['old']);
       expect(settings.autoplayNext, isFalse);
       expect(settings.audioLanguage, 'fr');
+      expect(settings.downloadQuality.name, 'best');
       expect(history.entries.single.title, 'Half seen');
       expect(movieQueue.items.single.title, 'Next');
       expect(saved.isLiked('tt7'), isTrue);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('downloads'), '["other"]');
       expect(prefs.getBool('torrentNoticeSeen'), isNull);
+      expect(prefs.getString('streamMarks'), isNull);
     });
 
     test('listeners hear about the change, so open screens redraw', () async {
@@ -240,6 +244,7 @@ void main() {
       expect(saved.myList.single.name, 'From the phone');
       expect(settings.autoplayNext, isFalse);
       expect(settings.audioLanguage, 'fr');
+      expect(settings.downloadQuality.name, 'best');
       expect([for (final a in addons.all) if (!a.bundled) a.id], ['old']);
     });
 
