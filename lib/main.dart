@@ -10,6 +10,7 @@ import 'kit/focus.dart';
 import 'kit/rail.dart';
 import 'screens/discover.dart';
 import 'screens/home.dart' show homeRouteObserver;
+import 'screens/incoming.dart';
 import 'screens/anime.dart';
 import 'screens/downloads.dart';
 import 'screens/live.dart';
@@ -70,9 +71,9 @@ class FlickApp extends StatelessWidget {
                 onPointerDown: (e) {
                   if (e.buttons & kBackMouseButton != 0) _navigator.currentState?.maybePop();
                 },
-                child: TvScale(child: SplashHandoff(child: child!)),
+                child: TvScale(child: SplashHandoff(child: IncomingListener(navigatorKey: _navigator, child: child!))),
               )
-            : SplashHandoff(child: child!),
+            : SplashHandoff(child: IncomingListener(navigatorKey: _navigator, child: child!)),
         home: const Shell(),
       );
 }
