@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flick/addons.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/history.dart' show ContentScope;
+import 'package:flick/kit/download_button.dart' show DownloadRing;
 import 'package:flick/screens/season_action.dart';
 import 'package:flick/screens/title.dart';
 import 'package:flick/season_download.dart';
@@ -58,7 +59,8 @@ Future<void> _row(WidgetTester tester, SeasonView view, {bool tv = false, double
     theme: flickTheme(),
     builder: (context, child) =>
         MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(text)), child: child!),
-    home: Scaffold(body: Center(child: SeasonAction(view, onAction: () {}))),
+    home: Scaffold(body: Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: SeasonAction(view, onAction: () {})))),
   ));
   await tester.pump();
   // Past the state cross-fade: a child fading in at opacity 0 has no semantics yet.
@@ -104,13 +106,56 @@ void main() {
           testWidgets('${phase.name} tv=$tv text=$text', (tester) async {
             await _row(tester, _view(phase, busySeason: 1), tv: tv, text: text);
             expect(tester.takeException(), isNull);
-            expect(find.text(seasonStatus(_view(phase, busySeason: 1))), findsOneWidget);
+            expect(find.text(seasonStatus(_view(phase, busySeason: 1)), findRichText: true), findsOneWidget);
             final box = tester.getRect(find.byType(SeasonAction));
             expect(box.height, greaterThanOrEqualTo(56));
             expect(box.right, lessThanOrEqualTo(360));
           });
         }
       }
+    }
+  });
+
+  testWidgets('announces the start and outcomes, without announcing count ticks', (tester) async {
+    bool announced(SeasonView view) => tester.widget<Semantics>(find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == seasonStatus(view))).properties.liveRegion == true;
+    for (final outcome in [SeasonPhase.done, SeasonPhase.partial]) {
+      final idle = _view(SeasonPhase.idle);
+      await _row(tester, idle);
+      expect(announced(idle), isFalse);
+      final start = _view(SeasonPhase.searching, found: 0);
+      await _row(tester, start);
+      expect(announced(start), isTrue);
+      final tick = _view(SeasonPhase.searching, found: 1);
+      await _row(tester, tick);
+      expect(announced(tick), isFalse);
+      final end = _view(outcome);
+      await _row(tester, end);
+      expect(announced(end), isTrue);
+    }
+  });
+
+  testWidgets('search uses the shared download ring and its episode count', (tester) async {
+    await _row(tester, _view(SeasonPhase.searching, found: 3, total: 8));
+    final ring = tester.widget<CustomPaint>(find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is DownloadRing)).painter! as DownloadRing;
+    expect(ring.progress, 3 / 8);
+  });
+
+  testWidgets('TV action stays in place across phases and count ticks', (tester) async {
+    double? left;
+    for (final view in [
+      _view(SeasonPhase.idle, total: 10),
+      _view(SeasonPhase.searching, found: 9, total: 10),
+      _view(SeasonPhase.searching, found: 10, total: 10),
+      _view(SeasonPhase.done, total: 10),
+    ]) {
+      await _row(tester, view, tv: true);
+      final text = find.text(seasonActionLabel(view)!);
+      left ??= tester.getRect(text).left;
+      expect(tester.getRect(text).left, left);
+      expect(tester.widget<Text>(text).style!.fontSize, FlickTv.body.fontSize);
+      expect(tester.widget<Text>(text).style!.color, FlickTokens.textPrimary);
     }
   });
 
@@ -138,14 +183,15 @@ void main() {
   });
 
   group('the sheet', () {
-    Future<void> open(WidgetTester tester, {required int eligible, Completer<DownloadQuality?>? out}) async {
+    Future<void> open(WidgetTester tester, {required int eligible, Completer<DownloadQuality?>? out,
+        Future<void> Function(DownloadQuality)? save}) async {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: Builder(builder: (context) => Scaffold(
           body: TextButton(
               onPressed: () => showSeasonSheet(context, season: 2, episodes: 10, eligible: eligible,
-                  quality: DownloadQuality.balanced, save: (_) async {}).then((q) => out?.complete(q)),
+                  quality: DownloadQuality.balanced, save: save ?? (_) async {}).then((q) => out?.complete(q)),
               child: const Text('open'))))));
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
@@ -160,13 +206,40 @@ void main() {
       expect(await out.future, DownloadQuality.balanced);
     });
 
-    testWidgets('with nothing left to download the action is off', (tester) async {
+    testWidgets('nothing left hides search controls and closes without starting a run', (tester) async {
       final out = Completer<DownloadQuality?>();
       await open(tester, eligible: 0, out: out);
-      await tester.tap(find.text('Download 0 episodes'), warnIfMissed: false);
+      expect(find.text('Nothing left to download'), findsOneWidget);
+      expect(find.text('Quality'), findsNothing);
+      expect(find.text('Closing this page stops the search'), findsNothing);
+      expect(find.text('Download 0 episodes'), findsNothing);
+      await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
-      expect(out.isCompleted, isFalse);
-      expect(find.text('Download season 2'), findsOneWidget, reason: 'the sheet is still open');
+      expect(await out.future, isNull);
+    });
+
+    testWidgets('failed quality save restores the choice and speaks the inline error', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final out = Completer<DownloadQuality?>();
+      final save = Completer<void>();
+      await open(tester, eligible: 8, out: out, save: (_) => save.future);
+      await tester.tap(find.text('Best · up to 1080p', findRichText: true));
+      await tester.pump();
+      await tester.tap(find.text('Download 8 episodes'));
+      expect(out.isCompleted, isFalse, reason: 'confirm waits for the quality save');
+      save.completeError(StateError('storage unavailable'));
+      await tester.pumpAndSettle();
+      const error = "Couldn't save quality. Still Balanced.";
+      expect(find.text(error), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+      expect(tester.widget<Semantics>(find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.label == error)).properties.liveRegion, isTrue);
+      expect(find.ancestor(of: find.text('Balanced · up to 720p', findRichText: true),
+          matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.selected == true)), findsOneWidget);
+      await tester.tap(find.text('Download 8 episodes'));
+      await tester.pumpAndSettle();
+      expect(await out.future, DownloadQuality.balanced);
+      semantics.dispose();
     });
   });
 
@@ -202,14 +275,14 @@ void main() {
     testWidgets('confirm starts a search; another season shows it as busy and off; Stop ends it', (tester) async {
       gates['tt1:1:1'] = Completer();
       await page(tester);
-      expect(find.textContaining('Season 1 ·'), findsOneWidget);
+      expect(find.text('2 episodes to download', findRichText: true), findsOneWidget);
       await confirm(tester);
-      expect(find.text('Finding releases · 0 of 2'), findsOneWidget);
+      expect(find.text('Finding releases · 0 of 2', findRichText: true), findsOneWidget);
       expect(asked, ['tt1:1:1']);
 
       await tester.tap(find.text('S2'));
       await tester.pumpAndSettle();
-      expect(find.text('Finishing season 1'), findsOneWidget);
+      expect(find.text('Finishing season 1', findRichText: true), findsOneWidget);
       expect(find.text('Download'), findsNothing, reason: 'one season at a time');
       expect(find.text('Stop'), findsNothing);
 
@@ -218,7 +291,7 @@ void main() {
       await tester.tap(find.text('Stop'));
       gates['tt1:1:1']!.complete(const []);
       await tester.pumpAndSettle();
-      expect(find.text('0 queued · stopped'), findsOneWidget);
+      expect(find.text('0 queued · stopped', findRichText: true), findsOneWidget);
       expect(asked, ['tt1:1:1'], reason: 'the second episode was never tried');
       expect(find.text('Continue'), findsOneWidget);
     });
@@ -237,7 +310,7 @@ void main() {
       await page(tester);
       await confirm(tester);
       await tester.pumpAndSettle();
-      expect(find.text("Couldn't add this season"), findsOneWidget);
+      expect(find.text("Couldn't add this season", findRichText: true), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
     });
 
@@ -259,8 +332,8 @@ void main() {
       await tester.tap(find.text('Download 2 episodes'));
       await tester.pump();
       await tester.pump();
-      expect(find.textContaining('Season 1 ·'), findsNothing);
-      expect(find.text('Finding releases · 0 of 2'), findsOneWidget);
+      expect(find.text('2 episodes to download', findRichText: true), findsNothing);
+      expect(find.text('Finding releases · 0 of 2', findRichText: true), findsOneWidget);
     });
 
     testWidgets('TV: Select opens the sheet; focus is on the action after Back and after confirm', (tester) async {
@@ -285,7 +358,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pumpAndSettle();
-      expect(find.text("Couldn't add this season"), findsOneWidget);
+      expect(find.text("Couldn't add this season", findRichText: true), findsOneWidget);
       expect(onAction(), isTrue, reason: 'focus stays on the action after confirm');
     });
   });

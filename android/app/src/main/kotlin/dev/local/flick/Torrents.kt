@@ -32,6 +32,11 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
 import org.libtorrent4j.Priority
+import org.libtorrent4j.AlertListener
+import org.libtorrent4j.TorrentStatus
+import org.libtorrent4j.alerts.Alert
+import org.libtorrent4j.alerts.AlertType
+import org.libtorrent4j.alerts.TorrentCheckedAlert
 import org.libtorrent4j.SessionHandle
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.SettingsPack
@@ -53,6 +58,7 @@ class Entry(val th: TorrentHandle, var dir: String, val hash: String, val magnet
     /** Files saved in Downloads, and those of them finished. [done] is set once every pinned file is. */
     val pinned = mutableSetOf<Int>()
     val doneFiles = mutableSetOf<Int>()
+    internal val recheck = DownloadRecheck()
     var pinConfigured = false
     var paused = false
     var networkWaiting = false
@@ -343,6 +349,22 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     }
 
     private fun engine(): SessionManager = session ?: SessionManager().also {
+        it.addListener(object : AlertListener {
+            override fun types() = intArrayOf(AlertType.TORRENT_CHECKED.swig())
+            override fun alert(alert: Alert<*>) {
+                if (alert !is TorrentCheckedAlert || ctl.isShutdown) return
+                // Snapshot only its identifier; the alert's native storage expires after this callback.
+                val handleId = alert.swig().getHandle().id()
+                runCatching { ctl.execute {
+                    for (e in entries.values) synchronized(e) {
+                        if (e.alive && e.th.swig().id() == handleId && !checking(e.th.status())) {
+                            e.recheck.complete()
+                        }
+                    }
+                    tick()
+                } }
+            }
+        })
         // Only streaming sessions are disposable. Kept data is always under filesDir.
         File(context.cacheDir, "flick-torrents").listFiles()?.forEach { f -> f.deleteRecursively() }
         it.start()
@@ -643,6 +665,12 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             try {
                 synchronized(e) {
                     if (e.alive) {
+                        if (e.recheck.blocksCompletion && e.recheck.begin(checking(e.th.status()))) {
+                            e.verified.clear()
+                            // shortcut: recheck the full pack after deletion; revisit if device tests show playback stalls.
+                            e.th.forceRecheck()
+                            e.downloadNetworkApplied = false
+                        }
                         applyDownloadNetwork(e)
                         if (e.keptFile != null) keptBytes(e)
                         if (e.activeFile != null) e.reschedule()
@@ -725,7 +753,9 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             bytes = e.th.fileProgress()[file]
             path = fs.filePath(file, e.dir)
             // Done needs every piece verified and the move into downloads finished, so path is final.
-            if (file !in e.doneFiles && bytes == total && File(e.th.savePath()).canonicalPath == File(e.dir).canonicalPath &&
+            if (file !in e.doneFiles && !e.recheck.blocksCompletion && !checking(s) && bytes == total &&
+                File(path).isFile && File(path).length() == total &&
+                File(e.th.savePath()).canonicalPath == File(e.dir).canonicalPath &&
                 pieceRange(fs.fileOffset(file), total, ti.pieceLength()).all(e.th::havePiece)) {
                 e.doneFiles += file
                 // A sibling still downloading keeps the torrent going.
@@ -785,19 +815,22 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         require(isUnder(File(e.dir), File(context.filesDir, "downloads"))) { "invalid download directory" }
         val last = synchronized(e) {
             if (!e.alive) return true
-            e.pinned -= file
-            e.doneFiles -= file
+            e.verified.clear()
             val fs = e.th.torrentFile()?.files()
-            // ponytail: without metadata the file's path is unknown; its data stays until the torrent's last delete.
+            // Finished files also have a Dart-side path for deletion before metadata arrives.
             if (fs != null && validDownloadFile(file, fs.numFiles())) {
                 val data = File(fs.filePath(file, e.dir))
                 require(isUnder(data, File(e.dir))) { "invalid torrent file path" }
-                data.delete()
-                // libtorrent still counts the deleted pieces as had; a later download of this file would read as done.
-                e.th.forceRecheck()
+                check(!data.exists() || data.delete()) { "Could not delete downloaded file" }
+                // A delete during a check needs a fresh check once that one finishes.
+                e.recheck.request()
             }
+            e.pinned -= file
+            e.doneFiles -= file
             e.done = torrentComplete(e.pinned, e.doneFiles)
             if (e.pinned.isNotEmpty()) want(e)
+            e.downloadNetworkApplied = false
+            applyDownloadNetwork(e)
             e.pinned.isEmpty()
         }
         if (last) remove(id, keepFiles = true)
@@ -910,6 +943,24 @@ internal fun wantedPieces(count: Int, ranges: List<IntRange>): BooleanArray = Bo
 
 /** A torrent is finished only when every pinned file is. */
 internal fun torrentComplete(pinned: Set<Int>, done: Set<Int>): Boolean = pinned.isNotEmpty() && done.containsAll(pinned)
+
+private fun checking(status: TorrentStatus) = status.state() == TorrentStatus.State.CHECKING_FILES ||
+    status.state() == TorrentStatus.State.CHECKING_RESUME_DATA
+
+/** Serializes rechecks: deleting during a running check must not lose the next check. */
+internal class DownloadRecheck {
+    private var pending = false
+    private var running = false
+    val blocksCompletion get() = pending || running
+    fun request() { pending = true }
+    fun begin(checking: Boolean): Boolean {
+        if (!pending || running || checking) return false
+        pending = false
+        running = true
+        return true
+    }
+    fun complete() { running = false }
+}
 
 // Match background_downloader's Android UNMETERED constraint, including TV Ethernet.
 internal fun downloadNetworkAllowed(wifiOnly: Boolean, online: Boolean, unmetered: Boolean): Boolean =

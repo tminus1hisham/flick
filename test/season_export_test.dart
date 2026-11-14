@@ -2,6 +2,9 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flick/screens/season_action.dart';
+import 'package:flick/screens/title.dart';
+import 'package:flick/addons.dart';
+import 'package:flick/history.dart' show ContentScope;
 import 'package:flick/season_download.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -9,6 +12,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _SeasonAddons extends Addons {
+  @override
+  Future<Meta> scopedMeta(String type, String id, ContentScope? scope) async => (
+    scope: null, id: id, type: type, name: 'The season', poster: null, background: null, logo: null,
+    description: null, releaseInfo: null, runtime: null, imdbRating: null, genres: const <String>[], trailers: const <Trailer>[],
+    videos: [for (var n = 1; n <= 8; n++)
+      (id: '$id:2:$n', title: 'Episode $n', season: 2, episode: n, released: null, thumbnail: null, imdb: null)],
+  );
+
+  @override
+  List<Addon> streamSources(String type, String videoId) => [
+    Addon({'id': 'org.test', 'name': 'Test', 'resources': const []}, 'https://example.invalid'),
+  ];
+}
 
 /// Layout evidence for design review: flutter test --dart-define=EXPORT_SEASON=true test/season_export_test.dart
 void main() {
@@ -72,7 +90,8 @@ void main() {
       view(SeasonPhase.busy, busy: 1),
     ];
     Widget rows(BuildContext context) => SingleChildScrollView(child: Column(children: [
-      for (final v in phases) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: SeasonAction(v, onAction: () {})),
+      for (final v in phases) Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+          child: SeasonAction(v, onAction: () {})),
     ]));
 
     await export('01-phone-phases', rows, size: const Size(360, 760));
@@ -96,5 +115,22 @@ void main() {
     await export('07-phone-sheet-nothing-left', none, then: open);
     await export('08-tv-row-focused', (context) => Center(child: SeasonAction(view(SeasonPhase.idle), onAction: () {})),
         size: const Size(960, 200), tv: true, then: () async { await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); });
+    Widget failedSave(BuildContext context) => Center(child: TextButton(
+      onPressed: () => showSeasonSheet(context, season: 2, episodes: 10, eligible: 8,
+          quality: DownloadQuality.balanced, save: (_) async => throw StateError('storage unavailable')),
+      child: const Text('open')));
+    await export('09-phone-sheet-save-failure', failedSave, then: () async {
+      await open();
+      await tester.tap(find.text('Best · up to 1080p', findRichText: true));
+      await tester.pumpAndSettle();
+    });
+    final originalAddons = addons;
+    addons = _SeasonAddons();
+    addTearDown(() => addons = originalAddons);
+    Widget title(BuildContext context) => const TitleScreen(
+        (id: 'tt1', type: 'series', name: 'The season', poster: null, scope: null, releaseInfo: null));
+    await export('10-phone-title', title);
+    await export('11-phone-title-1.3x', title, scale: 1.3);
+    await export('12-tv-title', title, size: const Size(960, 540), tv: true);
   });
 }

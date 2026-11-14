@@ -72,7 +72,7 @@ class _SeasonHost extends StatefulWidget {
 class _SeasonHostState extends State<_SeasonHost> {
   late final Downloads _watched = downloads;
   SeasonDownload? _run;
-  bool _stoppedByUser = false, _sawFull = false;
+  bool _stoppedByUser = false;
 
   @override
   void initState() {
@@ -104,21 +104,16 @@ class _SeasonHostState extends State<_SeasonHost> {
     final q = await showSeasonSheet(context,
         season: _season, episodes: widget.episodes.length, eligible: eligible, quality: settings.downloadQuality, save: settings.saveDownloadQuality);
     if (q == null || !mounted || _run?.running == true) return;
-    if (!mounted || _run?.running == true || _eligible().isEmpty) return;
+    if (_eligible().isEmpty) return;
     _run?.removeListener(_changed);
     _run = seasonDownloadFor(widget.meta, widget.episodes)..addListener(_changed);
     _go();
   }
 
   void _go() {
-    _stoppedByUser = _sawFull = false;
+    _stoppedByUser = false;
     unawaited(_run!.run());
     setState(() {});
-  }
-
-  Future<void> _openDownloads() async {
-    await openDownloads(context);
-    if (mounted) setState(() => _sawFull = true);
   }
 
   @override
@@ -150,10 +145,10 @@ class _SeasonHostState extends State<_SeasonHost> {
     } else if (mine && (run.queued > 0 || run.missing.isNotEmpty || run.storageFull || _stoppedByUser)) {
       queued = run.queued;
       failed = run.missing.length;
-      if (run.storageFull && !_sawFull) {
+      if (run.storageFull) {
         phase = SeasonPhase.storageFull;
-        act = _openDownloads;
-      } else if ((_stoppedByUser || run.storageFull) && eligible > 0) {
+        act = () => openDownloads(context);
+      } else if (_stoppedByUser && eligible > 0) {
         phase = SeasonPhase.stopped;
         act = () {
           _go();
@@ -165,12 +160,12 @@ class _SeasonHostState extends State<_SeasonHost> {
         };
       } else {
         phase = SeasonPhase.done;
-        act = _openDownloads;
+        act = () => openDownloads(context);
       }
     } else if (eligible == 0) {
       final allDone = eps.every((v) => _episodeDone(downloads, episodePlayback(widget.meta, v)));
       phase = allDone ? SeasonPhase.downloaded : SeasonPhase.downloading;
-      act = allDone ? null : _openDownloads;
+      act = allDone ? null : () => openDownloads(context);
     }
     final view = (phase: phase, season: _season, eligible: eligible, found: found, total: total, queued: queued,
         failed: failed, busySeason: busySeason);

@@ -339,6 +339,43 @@ void main() {
     expect(a.items, isEmpty);
   });
 
+  test('deleting a finished sibling removes its file even before native metadata arrives', () async {
+    final root = await Directory.systemTemp.createTemp('flick-season-delete-');
+    addTearDown(() => root.delete(recursive: true));
+    final e = _Engine();
+    final a = Downloads(engine: e, dirFor: (_) async => root.path);
+    addTearDown(a.dispose);
+    await a.load();
+    await a.start(_magnet, _ep, 3);
+    await a.start(_magnet, _ep, 4);
+    final removed = File('${root.path}/episode3.mp4')..writeAsStringSync('episode 3');
+    final sibling = File('${root.path}/episode4.mp4')..writeAsStringSync('episode 4');
+    final d = a.of(_hash, 3)!..state = DownloadState.done;
+    d.path = removed.path;
+    await a.delete(d);
+    expect(e.calls.last, 'deleteFile 7 3');
+    expect(await removed.exists(), isFalse);
+    expect(await sibling.readAsString(), 'episode 4');
+    expect(a.items.single.file, 4);
+  });
+
+  test('a finished sibling path cannot delete a file outside its torrent directory', () async {
+    final root = await Directory.systemTemp.createTemp('flick-season-boundary-');
+    addTearDown(() => root.delete(recursive: true));
+    final pack = Directory('${root.path}/pack')..createSync();
+    final outside = File('${root.path}/outside.mp4')..writeAsStringSync('keep');
+    final a = Downloads(engine: _Engine(), dirFor: (_) async => pack.path);
+    addTearDown(a.dispose);
+    await a.load();
+    await a.start(_magnet, _ep, 3);
+    await a.start(_magnet, _ep, 4);
+    final d = a.of(_hash, 3)!..state = DownloadState.done;
+    d.path = outside.path;
+    await expectLater(a.delete(d), throwsStateError);
+    expect(await outside.readAsString(), 'keep');
+    expect(a.items, contains(d));
+  });
+
   test('when the last pinned file goes with a finished sibling left, the torrent is forgotten but kept on disk',
       () async {
     final e = _Engine()..lastFile = true;

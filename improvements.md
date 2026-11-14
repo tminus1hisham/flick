@@ -77,9 +77,8 @@ Ideas from a review of the stream and download code on 2026-11-13. "No match" me
 
 ### 29. High priority: downloads with less tapping
 
-- **Download a season,** or the next five episodes, in one action. `Downloads.start` takes one file; no match for a season download. For a season pack, add the torrent once and select several files. **Done when:** one action queues every chosen episode on phone and TV, and a season pack uses one torrent.
+- **Season download acceptance:** implemented on `season-download`, continued on `season-continue`. The confirming sheet queues the selected season, skips held episodes and saves a Smallest/Balanced/Best quality cap. A pack uses one torrent with per-file rows. Remaining: final visual review after the second critic FAIL, and physical phone/TV checks for real packs, shared boundary pieces, deleting during a recheck, restart before metadata, storage-full recovery, offline recovery, TalkBack and remote focus. Deletion still rehashes the whole pack; measure its delay and playback impact before optimizing. Opening Downloads closes Title; reopening it offers only episodes still eligible. Automated tests and build results are recorded in `design/status-history.md`.
 - **Smart downloads.** No match. **Done when:** with the show's switch on, finishing a downloaded episode deletes it and fetches the next one on an allowed network, and turning the switch off stops both.
-- **Download quality preference** (Smallest, Balanced, Best) applied by `rankStreams`, with the size shown before the download starts. **Done when:** a download can start from the title without choosing a stream row.
 - **Watch while it downloads, from the same torrent.** Playback pauses unrelated downloads; `add` in `Torrents.kt` already reuses a live entry with the same info-hash. Check first whether a `downloadOnly` entry can be streamed. **Done when:** playing an episode that is downloading opens no second torrent and the download continues.
 
 ### 30. Medium priority: data, storage and notices

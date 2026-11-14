@@ -1,5 +1,11 @@
 # Critic: Download a season (row and sheet)
 
+## Continuation after round 2, 2026-11-14
+
+The ten findings below have implementation fixes on `season-continue`; the independent verdict remains FAIL pending review. Idle actions use primary text with the house slash, TV actions use body typography and a stable status/marker slot, compact copy and mono counts fit the actual 20 dp phone gutters, and search reuses the kit download ring. The empty sheet offers Close and hides search controls. Save failure includes an icon and spoken inline feedback. Tests cover save rollback, polite phase announcements without count-tick announcements, TV action placement and shared ring progress. The unreachable storage-full return flag is removed; the spec now matches the real Downloads tab navigation.
+
+Corrected exports `01`–`08` plus `09` (quality-save failure), `10`–`12` (real Title page on phone, larger text and TV) are in `design/critic/season/`. These are widget renders, not motion recordings or physical-device evidence.
+
 ## Round 1, 2026-11-14: FAIL
 
 Scores: distinct 5, hierarchy 7, motion 5, craft 7, states 7, theme 8, a11y 7, space 6. Evidence: `design/critic/season/01`–`06` (widget renders, no device, no motion recording).

@@ -373,16 +373,20 @@ class Downloads extends ChangeNotifier {
   Future<void> deleteNative(Download d) async {
     _deleted.add(d.taskId);
     if (items.any((o) => o != d && o.hash == d.hash)) {
+      File? completedFile;
+      if (d.state == DownloadState.done && d.path.isNotEmpty && await File(d.path).exists()) {
+        final root = await Directory(await dirFor(d.hash)).resolveSymbolicLinks();
+        final path = await File(d.path).resolveSymbolicLinks();
+        if (!path.startsWith('$root${Platform.pathSeparator}')) throw StateError('Invalid download file path');
+        completedFile = File(path);
+      }
       // Only this file goes; the torrent and the other files' data stay.
       final id = _ids[d.hash];
       if (id != null) {
         if (await (await _e).deleteFile(id, d.file)) _ids.remove(d.hash);
-      } else if (File(d.path).absolute.path.startsWith('${Directory(await dirFor(d.hash)).absolute.path}${Platform.pathSeparator}')) {
-        // A finished file with no torrent behind it.
-        try {
-          await File(d.path).delete();
-        } on FileSystemException catch (_) {} // already gone
       }
+      // A restored torrent can still lack metadata; its finished row knows the file's path.
+      if (completedFile != null && await completedFile.exists()) await completedFile.delete();
     } else {
       final id = _ids.remove(d.hash);
       if (id != null) {

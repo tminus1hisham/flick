@@ -2,6 +2,16 @@
 
 Moved out of `CLAUDE.md` on 2026-11-13 so it is not loaded into every session. Each section records what was built, how it was verified and what was not. Read the section for an area before changing it. Add new entries at the top, newest first. Text is unchanged from `CLAUDE.md`, including notes later sections supersede.
 
+## Download a season continuation (2026-11-14, `season-continue`, unmerged and not pushed)
+
+Recovered the interrupted session from its local transcript: the latest task was season downloading, not the older backlog-23-27 work in the main checkout. Continued from `season-download` commit `7991929` in `stremio/.worktrees/season-continue`, preserving the uncommitted `season_action.dart` edit from `../stremio-season`. Original worktrees were left intact.
+
+- Completed the second critic round's fixes: primary action contrast and house marker, TV typography and stable action placement, compact status copy with mono counts, shared `DownloadRing`, honest nothing-left sheet, error icon/inline quality rollback and phase announcements without per-count speech. Tests exercise real phone gutters. Added actual Title renders and save-failure evidence (`design/critic/season/09`–`12`).
+- Fixed the native review's outstanding deletion defects: a completed remaining pack reapplies the no-seeding pause; deleting during a recheck retains a follow-up check; completion waits for checks and requires a full-length existing file; deleted data clears the streaming verification cache. Finished rows remove their own file even when restored native metadata is unavailable, after canonical directory validation. Native deletion failure retains the pin. Kotlin checks cover recheck sequencing; Dart checks cover metadata-free deletion, sibling preservation and the directory boundary.
+- Opening Downloads closes Title; reopening Title recomputes eligible episodes. Removed the unreachable storage-full return flag and reconciled the specification. The separate Settings quality row stays cut; quality persists through the confirming sheet.
+- Verification: all 1,192 Flutter tests pass (`season-full.log`), all 72 Kotlin tests pass with zero failures/errors/skips (`season-kotlin-verified.log`), final `flutter analyze --no-pub lib test` is clean (`season-analyze-verified.log`), and both design gates have zero violations/suppressions. Focused UI 54 pass (`season-ui-final.log`); download deletion 17 pass (`season-download-delete-tests.log`); all twelve render exports pass (`season-renders.log`). The full suite and render run emit the previously recorded nonfatal Dart VM callback diagnostic and still pass. `flutter build apk --debug --no-pub` succeeds (`season-apk.log`); final APK: `build/app/outputs/flutter-apk/app-debug.apk`, 249,152,518 bytes. Not installed.
+- Remaining: independent visual verdict after round 2's FAIL, user pilot review, and physical phone/TV season-pack, shared-piece, deletion/recheck/restart/offline/storage/accessibility acceptance (backlog item 29). No physical device was controlled, installed or used for performance measurements. Smart downloads remains unstarted. No new dependency or project build setting.
+
 ## Status as of 2026-11-13
 
 ### Remembered release and early stream lookup (branch `stream-memory`, worktree `../stremio-stream-memory`, unmerged, not pushed)

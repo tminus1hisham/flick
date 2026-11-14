@@ -8,6 +8,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadsTest {
+    @Test fun deletionDuringRecheckRequiresAnotherCompleteCheck() {
+        val recheck = DownloadRecheck()
+        recheck.request()
+        assertTrue(recheck.blocksCompletion)
+        assertFalse(recheck.begin(checking = true))
+        assertTrue(recheck.begin(checking = false))
+        recheck.request()
+        assertFalse(recheck.begin(checking = false))
+        recheck.complete()
+        assertTrue(recheck.blocksCompletion)
+        assertTrue(recheck.begin(checking = false))
+        assertTrue(recheck.blocksCompletion)
+        recheck.complete()
+        assertFalse(recheck.blocksCompletion)
+        assertFalse(recheck.begin(checking = false))
+    }
+
     @Test fun backgroundNetworkWaitKeepsTheServiceButUserPauseDoesNot() {
         assertTrue(downloadServiceActive("downloading"))
         assertTrue(downloadServiceActive("waiting"))
