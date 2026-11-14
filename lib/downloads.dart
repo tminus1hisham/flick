@@ -322,8 +322,10 @@ class Downloads extends ChangeNotifier {
     await e.download(id, d.file);
   }
 
-  /// Registers [file] of [magnet]. Throws, with nothing listed, when the engine refuses it.
-  Future<void> start(String magnet, Playback playback, int file, {String? poster, List<Subtitle> subtitles = const []}) async {
+  /// Registers [file] of [magnet]. Throws, with nothing listed, when the engine refuses it. [quiet] skips the haptic,
+  /// for a season run that gives its own.
+  Future<void> start(String magnet, Playback playback, int file,
+      {String? poster, List<Subtitle> subtitles = const [], bool quiet = false}) async {
     final hash = infoHashOf(magnet)!;
     final old = of(hash, file);
     if (old != null && old.state != DownloadState.failed) return;
@@ -332,7 +334,7 @@ class Downloads extends ChangeNotifier {
     await _register(d);
     if (old != null) items.remove(old);
     items.insert(0, d);
-    HapticFeedback.lightImpact();
+    if (!quiet) HapticFeedback.lightImpact();
     await _changed();
     if (!(_prefs.getBool('notificationsAsked') ?? false)) {
       await _prefs.setBool('notificationsAsked', true);
@@ -340,8 +342,14 @@ class Downloads extends ChangeNotifier {
     }
   }
 
+  // libtorrent pauses a torrent, not a file: pausing or resuming one file of a season pack does the same to the
+  // pack's other unfinished files, so their rows change with it. Network and playback waits are per torrent
+  // too, and reach every row of it through that row's own progress poll.
   Future<void> pauseNative(Download d) async {
     await (await _e).pause(_ids[d.hash]!);
+    for (final o in items) {
+      if (o.hash == d.hash && _active(o)) o.state = DownloadState.paused;
+    }
     d.state = DownloadState.paused;
     await _changed();
   }
@@ -351,6 +359,9 @@ class Downloads extends ChangeNotifier {
     final id = _ids[d.hash];
     if (d.state == DownloadState.paused && id != null) {
       await (await _e).resume(id);
+      for (final o in items) {
+        if (o.hash == d.hash && o.state == DownloadState.paused) o.state = DownloadState.queued;
+      }
     } else {
       await _register(d);
     }
@@ -361,8 +372,22 @@ class Downloads extends ChangeNotifier {
 
   Future<void> deleteNative(Download d) async {
     _deleted.add(d.taskId);
-    // ponytail: one torrent per hash; another file of the same torrent keeps the data until it goes too.
-    if (!items.any((o) => o != d && o.hash == d.hash)) {
+    if (items.any((o) => o != d && o.hash == d.hash)) {
+      File? completedFile;
+      if (d.state == DownloadState.done && d.path.isNotEmpty && await File(d.path).exists()) {
+        final root = await Directory(await dirFor(d.hash)).resolveSymbolicLinks();
+        final path = await File(d.path).resolveSymbolicLinks();
+        if (!path.startsWith('$root${Platform.pathSeparator}')) throw StateError('Invalid download file path');
+        completedFile = File(path);
+      }
+      // Only this file goes; the torrent and the other files' data stay.
+      final id = _ids[d.hash];
+      if (id != null) {
+        if (await (await _e).deleteFile(id, d.file)) _ids.remove(d.hash);
+      }
+      // A restored torrent can still lack metadata; its finished row knows the file's path.
+      if (completedFile != null && await completedFile.exists()) await completedFile.delete();
+    } else {
       final id = _ids.remove(d.hash);
       if (id != null) {
         await (await _e).delete(id);
@@ -412,7 +437,7 @@ class Downloads extends ChangeNotifier {
       for (final d in [...items.where(_active)]) {
         final id = _ids[d.hash];
         if (id == null) continue;
-        final p = await e.progress(id);
+        final p = await e.progress(id, d.file);
         final state = p == null ? DownloadState.failed : downloadState(p.state);
         if (state == DownloadState.done) HapticFeedback.lightImpact();
         persist |= state != d.state || (p != null && (p.total != d.total || (p.path ?? d.path) != d.path));

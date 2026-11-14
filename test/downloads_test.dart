@@ -20,6 +20,9 @@ class _Engine implements TorrentEngine {
   bool wifiOnly = false, failPolicy = false;
   Future<Map<String, Object?>> Function()? environmentOf;
   NativeTorrentProgress? Function(int id) progressOf = (_) => null;
+  /// Answers for single files, ahead of [progressOf].
+  final byFile = <int, NativeTorrentProgress>{};
+  bool lastFile = false;
 
   @override
   Future<int> add(String magnet, String dir, {bool downloadOnly = false}) async {
@@ -39,7 +42,12 @@ class _Engine implements TorrentEngine {
   @override
   Future<bool> requestNotifications() async => true;
   @override
-  Future<NativeTorrentProgress?> progress(int id) async => progressOf(id);
+  Future<NativeTorrentProgress?> progress(int id, int file) async => byFile[file] ?? progressOf(id);
+  @override
+  Future<bool> deleteFile(int id, int file) async {
+    calls.add('deleteFile $id $file');
+    return lastFile;
+  }
 
   @override
   Future<Map<String, Object?>> downloadEnvironment() async => environmentOf?.call() ?? {
@@ -275,4 +283,112 @@ void main() {
     expect(restarted.items.single.state, DownloadState.queued);
   });
 
+  NativeTorrentProgress row(String state, {int bytes = 10}) =>
+      (bytes: bytes, total: 100, rate: 1, peers: 1, state: state, error: null, path: null);
+
+  test('two files of one torrent are pinned in one engine torrent and report their own progress', () async {
+    final e = _Engine();
+    final a = _downloads(e);
+    await a.load();
+    await a.start(_magnet, _ep, 3);
+    await a.start(_magnet, _ep, 4);
+    expect(e.calls, ['add dl/$_hash', 'download 7 3', 'add dl/$_hash', 'download 7 4']);
+    e.byFile[3] = row('done', bytes: 100);
+    e.byFile[4] = row('downloading', bytes: 40);
+    await a.refreshNative();
+    expect((a.of(_hash, 3)!.state, a.of(_hash, 4)!.state), (DownloadState.done, DownloadState.downloading));
+    expect(a.of(_hash, 4)!.bytes, 40);
+
+    // A restart pins every unfinished file again.
+    final again = _Engine();
+    final b = _downloads(again);
+    await b.load();
+    expect(again.calls, ['add dl/$_hash', 'download 7 4']);
+  });
+
+  test('pausing one file of a torrent pauses its unfinished siblings, and resume brings them back', () async {
+    final e = _Engine();
+    final a = _downloads(e);
+    await a.load();
+    await a.start(_magnet, _ep, 3);
+    await a.start(_magnet, _ep, 4);
+    await a.start(_magnet, _ep, 5);
+    a.of(_hash, 5)!.state = DownloadState.done;
+    await a.pause(a.of(_hash, 3)!);
+    expect(e.calls.last, 'pause 7');
+    expect([for (final f in [3, 4, 5]) a.of(_hash, f)!.state],
+        [DownloadState.paused, DownloadState.paused, DownloadState.done]);
+    await a.resume(a.of(_hash, 4)!);
+    expect(e.calls.last, 'resume 7');
+    expect([for (final f in [3, 4, 5]) a.of(_hash, f)!.state],
+        [DownloadState.queued, DownloadState.queued, DownloadState.done]);
+  });
+
+  test('deleting one of two files keeps the torrent; deleting the last removes it', () async {
+    final e = _Engine();
+    final a = _downloads(e);
+    await a.load();
+    await a.start(_magnet, _ep, 3);
+    await a.start(_magnet, _ep, 4);
+    await a.delete(a.of(_hash, 3)!);
+    expect(e.calls.last, 'deleteFile 7 3');
+    expect(e.calls, isNot(contains('delete 7')));
+    expect(a.items.single.file, 4);
+    await a.delete(a.items.single);
+    expect(e.calls.last, 'delete 7');
+    expect(a.items, isEmpty);
+  });
+
+  test('deleting a finished sibling removes its file even before native metadata arrives', () async {
+    final root = await Directory.systemTemp.createTemp('flick-season-delete-');
+    addTearDown(() => root.delete(recursive: true));
+    final e = _Engine();
+    final a = Downloads(engine: e, dirFor: (_) async => root.path);
+    addTearDown(a.dispose);
+    await a.load();
+    await a.start(_magnet, _ep, 3);
+    await a.start(_magnet, _ep, 4);
+    final removed = File('${root.path}/episode3.mp4')..writeAsStringSync('episode 3');
+    final sibling = File('${root.path}/episode4.mp4')..writeAsStringSync('episode 4');
+    final d = a.of(_hash, 3)!..state = DownloadState.done;
+    d.path = removed.path;
+    await a.delete(d);
+    expect(e.calls.last, 'deleteFile 7 3');
+    expect(await removed.exists(), isFalse);
+    expect(await sibling.readAsString(), 'episode 4');
+    expect(a.items.single.file, 4);
+  });
+
+  test('a finished sibling path cannot delete a file outside its torrent directory', () async {
+    final root = await Directory.systemTemp.createTemp('flick-season-boundary-');
+    addTearDown(() => root.delete(recursive: true));
+    final pack = Directory('${root.path}/pack')..createSync();
+    final outside = File('${root.path}/outside.mp4')..writeAsStringSync('keep');
+    final a = Downloads(engine: _Engine(), dirFor: (_) async => pack.path);
+    addTearDown(a.dispose);
+    await a.load();
+    await a.start(_magnet, _ep, 3);
+    await a.start(_magnet, _ep, 4);
+    final d = a.of(_hash, 3)!..state = DownloadState.done;
+    d.path = outside.path;
+    await expectLater(a.delete(d), throwsStateError);
+    expect(await outside.readAsString(), 'keep');
+    expect(a.items, contains(d));
+  });
+
+  test('when the last pinned file goes with a finished sibling left, the torrent is forgotten but kept on disk',
+      () async {
+    final e = _Engine()..lastFile = true;
+    final a = _downloads(e);
+    await a.load();
+    await a.start(_magnet, _ep, 3);
+    await a.start(_magnet, _ep, 4);
+    a.of(_hash, 4)!.state = DownloadState.done;
+    await a.delete(a.of(_hash, 3)!);
+    expect(e.calls.last, 'deleteFile 7 3');
+    // The engine no longer has the torrent, so the finished file's own delete never reaches it.
+    await a.delete(a.items.single);
+    expect(e.calls.last, 'deleteFile 7 3');
+    expect(a.items, isEmpty);
+  });
 }

@@ -98,6 +98,8 @@ void main() {
     expect(focusedText(), 'S1');
     expect(fake.requests, isEmpty);
     await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(focused(), contains('Download season 1'), reason: 'the season action is one stop under the chips');
+    await key(tester, LogicalKeyboardKey.arrowDown);
     expect(focused(), contains('First episode'));
     await key(tester, LogicalKeyboardKey.select);
     expect(fake.requests, ['kitsu:1:1']);

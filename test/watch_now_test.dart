@@ -43,8 +43,12 @@ class _Addons extends Addons {
   Future<Meta> meta(String type, String id) => scopedMeta(type, id, null);
   @override
   List<Addon> streamSources(String type, String videoId) => sources ? [_addon] : const [];
+  final asked = <String>[];
   @override
-  Future<List<AddonStream>> streams(Addon a, String type, String videoId) async => const [];
+  Future<List<AddonStream>> streams(Addon a, String type, String videoId) async {
+    asked.add(videoId);
+    return const [];
+  }
 }
 
 class _OnlyMoviepire extends _Addons {
@@ -115,6 +119,29 @@ void main() {
     expect(played.single.poster, 'https://x.test/p.jpg');
     expect(find.byType(WatchNowScreen), findsNothing, reason: 'back from the player returns to Discover');
     expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('a film asks for its streams at the tap, before its details arrive', (tester) async {
+    final fake = _Addons(Completer<Meta>());
+    addons = fake;
+    await _pump(tester, _preview, []);
+    expect(fake.asked, ['tt1']);
+  });
+
+  testWidgets('a show asks early only for the unfinished episode in history', (tester) async {
+    final fake = _Addons(Completer<Meta>());
+    addons = fake;
+    await history.save(const WatchProgress(type: 'series', videoId: 'tt1:2:3', title: 'Title',
+        position: Duration(minutes: 5), duration: Duration(minutes: 40)));
+    await _pump(tester, _show, []);
+    expect(fake.asked, ['tt1:2:3']);
+  });
+
+  testWidgets('a show with no history waits for its details: the episode is not known before them', (tester) async {
+    final fake = _Addons(Completer<Meta>());
+    addons = fake;
+    await _pump(tester, _show, []);
+    expect(fake.asked, isEmpty);
   });
 
   testWidgets('a series opens its first episode with next-episode data', (tester) async {

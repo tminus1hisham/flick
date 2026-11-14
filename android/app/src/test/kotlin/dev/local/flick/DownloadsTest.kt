@@ -8,6 +8,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadsTest {
+    @Test fun deletionDuringRecheckRequiresAnotherCompleteCheck() {
+        val recheck = DownloadRecheck()
+        recheck.request()
+        assertTrue(recheck.blocksCompletion)
+        assertFalse(recheck.begin(checking = true))
+        assertTrue(recheck.begin(checking = false))
+        recheck.request()
+        assertFalse(recheck.begin(checking = false))
+        recheck.complete()
+        assertTrue(recheck.blocksCompletion)
+        assertTrue(recheck.begin(checking = false))
+        assertTrue(recheck.blocksCompletion)
+        recheck.complete()
+        assertFalse(recheck.blocksCompletion)
+        assertFalse(recheck.begin(checking = false))
+    }
+
     @Test fun backgroundNetworkWaitKeepsTheServiceButUserPauseDoesNot() {
         assertTrue(downloadServiceActive("downloading"))
         assertTrue(downloadServiceActive("waiting"))
@@ -55,6 +72,30 @@ class DownloadsTest {
         assertFalse(validDownloadFile(3, 3))
         assertFalse(validDownloadFile(-1, null))
         assertFalse(validDownloadFile(0, 0))
+    }
+
+    @Test fun pinningAnotherFileKeepsTheEarlierOnesWanted() {
+        assertEquals(listOf(1, 2), wantedFiles(null, linkedSetOf(1, 2), held = false))
+        // The played file comes first and is not repeated when it is also pinned.
+        assertEquals(listOf(2, 1), wantedFiles(2, linkedSetOf(1, 2), held = false))
+        // A paused or waiting torrent downloads only what is playing.
+        assertEquals(listOf(3), wantedFiles(3, linkedSetOf(1, 2), held = true))
+        assertEquals(emptyList<Int>(), wantedFiles(null, linkedSetOf(1, 2), held = true))
+        // After one file's delete, only the rest stay wanted.
+        assertEquals(listOf(2), wantedFiles(null, linkedSetOf(1, 2) - 1, held = false))
+    }
+
+    @Test fun wantedPiecesCoverTheUnionOfRanges() {
+        assertEquals(listOf(false, true, true, false, true, false),
+            wantedPieces(6, listOf(1..2, 4..4)).toList())
+        assertEquals(List(3) { false }, wantedPieces(3, emptyList()).toList())
+    }
+
+    @Test fun oneFileFinishingDoesNotFinishItsTorrent() {
+        assertFalse(torrentComplete(setOf(1, 2), setOf(1)))
+        assertTrue(torrentComplete(setOf(1, 2), setOf(1, 2)))
+        assertTrue(torrentComplete(setOf(3), setOf(3)))
+        assertFalse(torrentComplete(emptySet(), emptySet()))
     }
 
     @Test fun isUnderIsStrict() {

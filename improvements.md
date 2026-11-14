@@ -48,7 +48,7 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 
 ### 25. Medium priority: finish or drop the unmerged branches
 
-- `backup-restore` (`../stremio-backup`), `open-links` and `watched-state` (`../stremio-watched`) were unmerged on 2026-11-13, alongside `continue-watching`, `data-controls` and `splash-redesign`. `backup-restore` needs the `videoFit` and `swipeControls` keys added before it merges.
+- `backup-restore` (`../stremio-backup`), `open-links` and `watched-state` (`../stremio-watched`) were unmerged on 2026-11-13, alongside `continue-watching`, `data-controls` and `splash-redesign`. `backup-restore` needs the `videoFit` and `swipeControls` keys added before it merges. `open-links` covers sharing a magnet, video link or IMDb link into Flick, and `watched-state` covers watched marks on episodes and posters; finish those rather than building either again.
 
 ### 26. Low priority: build tabs on first visit, and the rest of the artwork cache
 
@@ -66,6 +66,38 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 - Frame-rate matching on TV (v0.2.2) and dimmed subtitles on HDR (v0.5.0).
 - Hide a title everywhere (v0.6.5) and play a random episode (v0.5.4).
 - Cast, Similar and Collections (v0.4.0). These need a TMDB key, and `Meta` has no cast field.
+
+### 28. High priority: faster starts
+
+Ideas from a review of the stream and download code on 2026-11-13. "No match" means a search of `lib/` found nothing.
+
+- **Look up streams earlier, the rest.** Watch Now already asks at the tap for a film and for a show's unfinished episode in history (`Addons.warmStreams`, 2026-11-13). Still waiting for the title's details: a show with no history, and the Title page, where an episode's streams are asked for only when its row is opened. **Done when:** opening a show's Title page asks for the episode Watch Now would play (`videoToWatch`), and a test shows opening that episode within 2 minutes makes no new stream request.
+- **Warm the next episode's torrent earlier.** `_prefetch` in `lib/screens/player.dart` runs only when the Up Next card shows, 30 s before the end. **Done when:** the next episode's torrent has metadata and its first pieces from about 80% of the current one, at low priority, and is released if the viewer leaves.
+- **Source health.** Every lookup waits for every source, up to the 15 s timeout. **Done when:** a source that failed or answered slowly over the last few days is ranked lower and not waited for, and its row in Sources says so.
+
+### 29. High priority: downloads with less tapping
+
+- **Season download acceptance:** implemented on `season-download`, continued on `season-continue`. The confirming sheet queues the selected season, skips held episodes and saves a Smallest/Balanced/Best quality cap. A pack uses one torrent with per-file rows. Remaining: final visual review after the second critic FAIL, and physical phone/TV checks for real packs, shared boundary pieces, deleting during a recheck, restart before metadata, storage-full recovery, offline recovery, TalkBack and remote focus. Deletion still rehashes the whole pack; measure its delay and playback impact before optimizing. Opening Downloads closes Title; reopening it offers only episodes still eligible. Automated tests and build results are recorded in `design/status-history.md`.
+- **Smart downloads.** No match. **Done when:** with the show's switch on, finishing a downloaded episode deletes it and fetches the next one on an allowed network, and turning the switch off stops both.
+- **Watch while it downloads, from the same torrent.** Playback pauses unrelated downloads; `add` in `Torrents.kt` already reuses a live entry with the same info-hash. Check first whether a `downloadOnly` entry can be streamed. **Done when:** playing an episode that is downloading opens no second torrent and the download continues.
+
+### 30. Medium priority: data, storage and notices
+
+- **Data saver:** one switch for a 480p or 720p ceiling on mobile data, one torrent at a time instead of a race of three, no trailer previews and no upload.
+- **Keep a watched torrent's data for a day** (capped at about 2 GB, with a row in Settings to clear it) instead of removing it 60 s after leaving (`release` in `Torrents.kt`), so a film paused in the morning resumes from disk.
+- **Download notifications:** finished and failed, with Play and Retry, and one summary line for a batch. `POST_NOTIFICATIONS` is declared; the service notification only offers Resume.
+- **Download schedule:** only between chosen hours, and only while charging.
+- **Storage helper:** "Watched, 6.2 GB: Delete" in Downloads, and delete watched downloads after a chosen number of days.
+- **Done when:** each is removed from this list as it ships, with phone and TV coverage.
+
+### 31. Medium priority: new features
+
+- **New episode alerts:** a daily background check of saved series against Cinemeta, a notification and a "New" mark on the poster. Pairs with item 19's Upcoming schedule. Needs a native periodic job; check WorkManager is already on the classpath before treating it as no new package.
+- **Search every source at once,** with recent searches and results as you type. Search runs on submit today.
+- **Because you watched** rows on Discover, built on the device from likes, favourites and history genres.
+- **Send to TV:** the phone shows a code, and a TV on the same Wi-Fi opens that title at the same position. Local network only. The largest item here.
+- **Safe mode:** hide adult catalogs and titles above a chosen certificate behind a switch. A PIN to turn it off would conflict with the no-accounts decision, so that is the user's call.
+- **Audio-only playback** with the screen off and a media notification. Check what media_kit exposes first.
 
 ### Reviewed and excluded
 
@@ -181,6 +213,14 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Implemented (branch `foundations`, 2026-11-13):** the app opens when the downloader fails to start, with Retry on Downloads; addon answers are reused for ten minutes (streams two) and Home's rows are kept on disk; posters are kept on disk up to 200 MB; phone Back on another tab returns to Discover.
 - **Remaining on a phone:** a cold start with Wi-Fi and data off shows Home's rows and posters; pull-to-refresh brings new rows; Back from each tab; storage used by the image folder after a long browse. Nothing here has run on a device, and cold-start time has not been measured before or after.
 - **Evidence:** `test/startup_test.dart`, `test/cached_image_test.dart`, the recent-answer tests in `test/addons_test.dart`.
+
+### 32. Remembered release and early stream lookup: device acceptance
+
+- **Early lookup, remaining on a phone:** time from the Watch Now tap to first frame for a film on a slow source, three runs each way. The saving is at most the time the title's details take, and has not been measured.
+
+- **Implemented (branch `stream-memory`, 2026-11-13):** a release that stays the player's stream for two minutes is saved for its film or show (`lib/stream_memory.dart`, kept in `Settings`, 200 titles). The title's next start tries it alone before any race: the same torrent first (a season pack), otherwise the same release group from the same source. One that fails is forgotten and the normal race follows. It is not promoted above today's quality limit.
+- **Remaining on a phone and a TV:** time from Watch Now to first frame for episode 2 of a show, three runs with and without a saved release; Continue Watching resuming the same film; a remembered release with no peers left costing no more than the 20 s window; Wi-Fi to mobile data not promoting a 1080p release. The time saved has not been measured.
+- **Evidence:** the "release that worked" group in `test/stream_start_test.dart`; three of its tests fail with the starter change removed.
 
 ### 14. Settings dial: device acceptance
 

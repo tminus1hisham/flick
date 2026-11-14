@@ -123,7 +123,7 @@ class _DownloadButtonState extends State<DownloadButton> {
                               duration: duration,
                               curve: FlickTokens.curveIn,
                               builder: (context, progress, _) => CustomPaint(
-                                painter: _DownloadRing(
+                                painter: DownloadRing(
                                   progress: progress,
                                   color: color,
                                 ),
@@ -153,8 +153,8 @@ class _DownloadButtonState extends State<DownloadButton> {
   }
 }
 
-class _DownloadRing extends CustomPainter {
-  const _DownloadRing({
+class DownloadRing extends CustomPainter {
+  const DownloadRing({
     required this.progress,
     required this.color,
   });
@@ -191,6 +191,6 @@ class _DownloadRing extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _DownloadRing oldDelegate) =>
+  bool shouldRepaint(covariant DownloadRing oldDelegate) =>
       oldDelegate.progress != progress || oldDelegate.color != color;
 }

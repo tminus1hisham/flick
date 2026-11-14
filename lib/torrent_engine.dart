@@ -343,13 +343,15 @@ class LibtorrentEngine implements TorrentEngine {
   @override
   Future<void> download(int id, int file) async => _unsupported();
   @override
-  Future<NativeTorrentProgress?> progress(int id) async => _unsupported();
+  Future<NativeTorrentProgress?> progress(int id, int file) async => _unsupported();
   @override
   Future<void> pause(int id) async => _unsupported();
   @override
   Future<void> resume(int id) async => _unsupported();
   @override
   Future<void> delete(int id) async => _unsupported();
+  @override
+  Future<bool> deleteFile(int id, int file) async => _unsupported();
   @override
   Future<bool> requestNotifications() async => _unsupported();
 

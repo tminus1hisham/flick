@@ -32,6 +32,11 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
 import org.libtorrent4j.Priority
+import org.libtorrent4j.AlertListener
+import org.libtorrent4j.TorrentStatus
+import org.libtorrent4j.alerts.Alert
+import org.libtorrent4j.alerts.AlertType
+import org.libtorrent4j.alerts.TorrentCheckedAlert
 import org.libtorrent4j.SessionHandle
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.SettingsPack
@@ -50,7 +55,10 @@ class Entry(val th: TorrentHandle, var dir: String, val hash: String, val magnet
     var alive = true
     var gen = 0
     var activeFile: Int? = null
-    var pinned: Int? = null
+    /** Files saved in Downloads, and those of them finished. [done] is set once every pinned file is. */
+    val pinned = mutableSetOf<Int>()
+    val doneFiles = mutableSetOf<Int>()
+    internal val recheck = DownloadRecheck()
     var pinConfigured = false
     var paused = false
     var networkWaiting = false
@@ -165,7 +173,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     }
 
     private fun applyDownloadNetwork(e: Entry) {
-        if (!e.alive || (e.keptFile == null && e.pinned == null)) return
+        if (!e.alive || (e.keptFile == null && e.pinned.isEmpty())) return
         val waiting = !downloadAllowed()
         val playback = playbackActive && e.activeFile == null &&
             entries.entries.none { it.value === e && it.key in streamingIds }
@@ -174,7 +182,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         e.playbackWaiting = playback
         if (e.activeFile == null && (changed || !e.downloadNetworkApplied)) {
             if (waiting || playback || e.paused || e.done || e.downloadError != null) e.th.pause() else e.th.resume()
-        } else if (changed && e.pinned != null) {
+        } else if (changed && e.pinned.isNotEmpty()) {
             want(e)
         }
         e.downloadNetworkApplied = true
@@ -325,21 +333,38 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             "remove" -> {
                 val e = entries[id]
                 val protected = e != null && synchronized(e) {
-                    e.alive && (e.pinned != null || (e.keptFile != null && call.argument<Boolean>("unlessKept") == true))
+                    e.alive && (e.pinned.isNotEmpty() || (e.keptFile != null && call.argument<Boolean>("unlessKept") == true))
                 }
                 if (!protected) remove(id!!)
                 null
             }
             "download" -> { download(entries[id] ?: error("torrent was removed"), id!!, call.argument<Int>("file")!!); null }
-            "progress" -> entries[id]?.let { e -> synchronized(e) { if (e.alive) progress(e) else null } }
+            "progress" -> entries[id]?.let { e -> synchronized(e) { if (e.alive) progress(e, call.argument<Int>("file")!!) else null } }
             "pause" -> { entries[id]?.let { e -> setPaused(e, true) }; null }
             "resume" -> { entries[id]?.let { e -> setPaused(e, false) }; null }
             "delete" -> { delete(id!!); null }
+            "deleteFile" -> deleteFile(id!!, call.argument<Int>("file")!!)
             else -> throw IllegalArgumentException("unknown method ${call.method}")
         }
     }
 
     private fun engine(): SessionManager = session ?: SessionManager().also {
+        it.addListener(object : AlertListener {
+            override fun types() = intArrayOf(AlertType.TORRENT_CHECKED.swig())
+            override fun alert(alert: Alert<*>) {
+                if (alert !is TorrentCheckedAlert || ctl.isShutdown) return
+                // Snapshot only its identifier; the alert's native storage expires after this callback.
+                val handleId = alert.swig().getHandle().id()
+                runCatching { ctl.execute {
+                    for (e in entries.values) synchronized(e) {
+                        if (e.alive && e.th.swig().id() == handleId && !checking(e.th.status())) {
+                            e.recheck.complete()
+                        }
+                    }
+                    tick()
+                } }
+            }
+        })
         // Only streaming sessions are disposable. Kept data is always under filesDir.
         File(context.cacheDir, "flick-torrents").listFiles()?.forEach { f -> f.deleteRecursively() }
         it.start()
@@ -426,7 +451,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         val e = entries[id] ?: error("torrent was removed")
         return synchronized(e) {
             check(e.alive) { "torrent was removed" }
-            require(e.pinned == null) { "This torrent is already registered in Downloads" }
+            require(e.pinned.isEmpty()) { "This torrent is already registered in Downloads" }
             JSONObject(titleJson)
             val ti = e.th.torrentFile() ?: error("metadata not ready")
             val fs = ti.files()
@@ -640,6 +665,12 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             try {
                 synchronized(e) {
                     if (e.alive) {
+                        if (e.recheck.blocksCompletion && e.recheck.begin(checking(e.th.status()))) {
+                            e.verified.clear()
+                            // shortcut: recheck the full pack after deletion; revisit if device tests show playback stalls.
+                            e.th.forceRecheck()
+                            e.downloadNetworkApplied = false
+                        }
                         applyDownloadNetwork(e)
                         if (e.keptFile != null) keptBytes(e)
                         if (e.activeFile != null) e.reschedule()
@@ -652,17 +683,20 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     }
 
     /** Real priorities for every file, so boundary pieces land in real files (not libtorrent's part file) and
-     * can be hash-verified; piece priorities then limit the download to the played and the pinned file. */
+     * can be hash-verified; piece priorities then limit the download to the played and the pinned files. */
     private fun want(e: Entry) {
         val ti = e.th.torrentFile() ?: return
         val fs = ti.files()
-        val selected = listOfNotNull(e.activeFile, e.pinned.takeUnless { e.networkWaiting || e.playbackWaiting || e.paused })
-        require(listOfNotNull(e.activeFile, e.pinned).all { validDownloadFile(it, fs.numFiles()) && !fs.padFileAt(it) }) { "invalid download file" }
-        if (!e.pinConfigured && e.pinned != null &&
-            !checkRemainingSpace(e, fs.fileSize(e.pinned!!) - e.th.fileProgress()[e.pinned!!])) return
+        require((listOfNotNull(e.activeFile) + e.pinned).all { validDownloadFile(it, fs.numFiles()) && !fs.padFileAt(it) }) { "invalid download file" }
+        // Pins made before metadata arrived were never checked for space; check them together now.
+        if (!e.pinConfigured && e.pinned.isNotEmpty()) {
+            val have = e.th.fileProgress()
+            if (!checkRemainingSpace(e, e.pinned.sumOf { (fs.fileSize(it) - have[it]).coerceAtLeast(0) })) return
+        }
         e.th.prioritizeFiles(Array(fs.numFiles()) { Priority.DEFAULT })
-        val wanted = selected.map { pieceRange(fs.fileOffset(it), fs.fileSize(it), ti.pieceLength()) }
-        e.th.prioritizePieces(Array(ti.numPieces()) { p -> if (wanted.any { p in it }) Priority.DEFAULT else Priority.IGNORE })
+        val selected = wantedFiles(e.activeFile, e.pinned, e.networkWaiting || e.playbackWaiting || e.paused)
+        val wanted = wantedPieces(ti.numPieces(), selected.map { pieceRange(fs.fileOffset(it), fs.fileSize(it), ti.pieceLength()) })
+        e.th.prioritizePieces(Array(ti.numPieces()) { if (wanted[it]) Priority.DEFAULT else Priority.IGNORE })
         e.pinConfigured = true
     }
 
@@ -675,7 +709,8 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             require(validDownloadFile(file, ti?.files()?.numFiles())) { "no file $file" }
             require(ti == null || !ti.files().padFileAt(file)) { "no file $file" }
             require(e.keptFile == null) { "This torrent is already saved in Downloads" }
-            require(e.pinned == null || e.pinned == file) { "Delete the existing download before choosing another file from this torrent" }
+            // Another file of the torrent joins the pinned ones; the space check covers only the asked-for file.
+            val adding = file !in e.pinned
             if (ti != null) checkSpace((ti.files().fileSize(file) - e.th.fileProgress()[file]).coerceAtLeast(0), context.filesDir)
             // A hash already live from streaming sits in the cache, which Android may clear.
             val root = File(context.filesDir, "downloads")
@@ -684,11 +719,13 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
                 e.th.moveStorage(to)
                 e.dir = to
             }
-            if (e.pinned != file) e.done = false
+            if (adding) e.done = false
             e.downloadError = null
             e.th.swig().clear_error()
-            e.pinned = file
-            e.pinConfigured = false
+            e.pinned += file
+            // Asking again for a pinned file is a retry: it re-checks space as before. A new file with metadata
+            // has had its own check above, so the pins already configured are not checked again.
+            if (!adding || ti == null) e.pinConfigured = false
             e.downloadNetworkApplied = false
             applyDownloadNetwork(e)
             want(e)
@@ -696,15 +733,16 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         tick()
     }
 
-    private fun progress(e: Entry): Map<String, Any?> {
+    /** One pinned file's row; null when [file] is not pinned. Paused, waiting and errors are the torrent's. */
+    private fun progress(e: Entry, file: Int): Map<String, Any?>? {
+        if (file !in e.pinned) return null
         val s = e.th.status()
         val err = s.errorCode()
         val ti = e.th.torrentFile()
-        val file = e.pinned
         var bytes = 0L
         var total = 0L
         var path: String? = null
-        if (ti != null && file != null) {
+        if (ti != null) {
             val fs = ti.files()
             if (!validDownloadFile(file, fs.numFiles()) || fs.padFileAt(file)) {
                 return mapOf("bytes" to 0L, "total" to 0L, "rate" to 0, "peers" to 0,
@@ -715,14 +753,20 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             bytes = e.th.fileProgress()[file]
             path = fs.filePath(file, e.dir)
             // Done needs every piece verified and the move into downloads finished, so path is final.
-            if (!e.done && bytes == total && File(e.th.savePath()).canonicalPath == File(e.dir).canonicalPath &&
+            if (file !in e.doneFiles && !e.recheck.blocksCompletion && !checking(s) && bytes == total &&
+                File(path).isFile && File(path).length() == total &&
+                File(e.th.savePath()).canonicalPath == File(e.dir).canonicalPath &&
                 pieceRange(fs.fileOffset(file), total, ti.pieceLength()).all(e.th::havePiece)) {
-                e.done = true
-                if (e.activeFile == null) e.th.pause() // no seeding
+                e.doneFiles += file
+                // A sibling still downloading keeps the torrent going.
+                if (torrentComplete(e.pinned, e.doneFiles)) {
+                    e.done = true
+                    if (e.activeFile == null) e.th.pause() // no seeding
+                }
             }
         }
         val state = when {
-            e.done -> "done"
+            file in e.doneFiles -> "done"
             e.downloadError != null -> "error"
             err.isError -> "error"
             e.paused -> "paused"
@@ -758,19 +802,49 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     private fun delete(id: Int) {
         val e = entries[id] ?: return
         require(isUnder(File(e.dir), File(context.filesDir, "downloads"))) { "invalid download directory" }
-        e.pinned = null
+        synchronized(e) { e.pinned.clear() }
         remove(id)
         File(e.dir).deleteRecursively()
         tick()
     }
 
+    /** Drops one file's pin and data; the torrent and its other files stay. True when the torrent had no pin left
+     * and went too, with its directory kept: other saved files of it may still be there. */
+    private fun deleteFile(id: Int, file: Int): Boolean {
+        val e = entries[id] ?: return true
+        require(isUnder(File(e.dir), File(context.filesDir, "downloads"))) { "invalid download directory" }
+        val last = synchronized(e) {
+            if (!e.alive) return true
+            e.verified.clear()
+            val fs = e.th.torrentFile()?.files()
+            // Finished files also have a Dart-side path for deletion before metadata arrives.
+            if (fs != null && validDownloadFile(file, fs.numFiles())) {
+                val data = File(fs.filePath(file, e.dir))
+                require(isUnder(data, File(e.dir))) { "invalid torrent file path" }
+                check(!data.exists() || data.delete()) { "Could not delete downloaded file" }
+                // A delete during a check needs a fresh check once that one finishes.
+                e.recheck.request()
+            }
+            e.pinned -= file
+            e.doneFiles -= file
+            e.done = torrentComplete(e.pinned, e.doneFiles)
+            if (e.pinned.isNotEmpty()) want(e)
+            e.downloadNetworkApplied = false
+            applyDownloadNetwork(e)
+            e.pinned.isEmpty()
+        }
+        if (last) remove(id, keepFiles = true)
+        tick()
+        return last
+    }
+
     /** Network waits keep the engine alive so a background transfer can resume. Manual pauses do not. */
     private fun downloadTick() {
-        val running = entries.values.mapNotNull { e ->
+        val running = entries.values.flatMap { e ->
             synchronized(e) {
-                if (!e.alive) null
-                else if (e.pinned != null) progress(e)
-                else if (e.keptFile != null) {
+                if (!e.alive) emptyList()
+                else if (e.pinned.isNotEmpty()) e.pinned.toList().mapNotNull { progress(e, it) }
+                else if (e.keptFile != null) listOf(run {
                     val p = status(e)
                     p + mapOf("bytes" to p["downloaded"], "state" to when {
                         p["done"] == true -> "done"
@@ -780,7 +854,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
                         e.playbackWaiting -> "playback"
                         else -> "downloading"
                     })
-                } else null
+                }) else emptyList()
             }
         }.filter { downloadServiceActive(it["state"] as String) }
         val intent = Intent(context, DownloadService::class.java)
@@ -806,17 +880,17 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         val e = entries[id] ?: return
         stop(e)
         releases.remove(id)?.cancel(false)
-        if (synchronized(e) { !e.alive || e.keptFile != null || e.pinned != null }) return
+        if (synchronized(e) { !e.alive || e.keptFile != null || e.pinned.isNotEmpty() }) return
         lateinit var pending: ScheduledFuture<*>
         pending = timer.schedule({
             ctl.execute {
-                if (releases[id] === pending && synchronized(e) { e.alive && e.keptFile == null && e.pinned == null }) remove(id)
+                if (releases[id] === pending && synchronized(e) { e.alive && e.keptFile == null && e.pinned.isEmpty() }) remove(id)
             }
         }, 60, TimeUnit.SECONDS)
         releases[id] = pending
     }
 
-    private fun remove(id: Int, preserveKept: Boolean = false) {
+    private fun remove(id: Int, preserveKept: Boolean = false, keepFiles: Boolean = false) {
         releases.remove(id)?.cancel(false)
         val e = entries[id] ?: return
         var kept = false
@@ -833,7 +907,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
                 }
             }
             e.th.pause()
-            if ((kept || e.pinned != null) && preserveKept) session?.remove(e.th)
+            if (keepFiles || ((kept || e.pinned.isNotEmpty()) && preserveKept)) session?.remove(e.th)
             else session?.remove(e.th, SessionHandle.DELETE_FILES)
             e.alive = false
             e.gen++
@@ -859,6 +933,34 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
 }
 
 internal fun validDownloadFile(file: Int, count: Int?): Boolean = file >= 0 && (count == null || file < count)
+
+/** The played file, then every pinned file unless the downloads are held (paused or waiting). */
+internal fun wantedFiles(active: Int?, pinned: Collection<Int>, held: Boolean): List<Int> =
+    (listOfNotNull(active) + if (held) emptyList() else pinned).distinct()
+
+/** Which of [count] pieces to download: those inside any of [ranges]. */
+internal fun wantedPieces(count: Int, ranges: List<IntRange>): BooleanArray = BooleanArray(count) { p -> ranges.any { p in it } }
+
+/** A torrent is finished only when every pinned file is. */
+internal fun torrentComplete(pinned: Set<Int>, done: Set<Int>): Boolean = pinned.isNotEmpty() && done.containsAll(pinned)
+
+private fun checking(status: TorrentStatus) = status.state() == TorrentStatus.State.CHECKING_FILES ||
+    status.state() == TorrentStatus.State.CHECKING_RESUME_DATA
+
+/** Serializes rechecks: deleting during a running check must not lose the next check. */
+internal class DownloadRecheck {
+    private var pending = false
+    private var running = false
+    val blocksCompletion get() = pending || running
+    fun request() { pending = true }
+    fun begin(checking: Boolean): Boolean {
+        if (!pending || running || checking) return false
+        pending = false
+        running = true
+        return true
+    }
+    fun complete() { running = false }
+}
 
 // Match background_downloader's Android UNMETERED constraint, including TV Ethernet.
 internal fun downloadNetworkAllowed(wifiOnly: Boolean, online: Boolean, unmetered: Boolean): Boolean =

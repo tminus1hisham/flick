@@ -59,6 +59,13 @@ class _WatchNowScreenState extends State<WatchNowScreen> {
   Future<void> _run() async {
     final p = widget.preview;
     try {
+      // The stream lookup needs only the video's id, so it runs beside the title's details, not after them. A show's
+      // episode is known this early only when history holds an unfinished one.
+      final early = p.type == 'movie' ? p.id : history.entries
+          .where((e) => e.type == p.type && e.videoId.startsWith('${p.id}:') &&
+              videoScope(e.videoId, e.scope) == videoScope(e.videoId, p.scope))
+          .firstOrNull?.videoId;
+      if (early != null) addons.warmStreams(p.type, early);
       final meta = await addons.scopedMeta(p.type, p.id, p.scope);
       if (!mounted) return;
       setState(() {
