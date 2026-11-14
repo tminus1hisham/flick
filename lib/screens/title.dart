@@ -4,27 +4,184 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:background_downloader/background_downloader.dart' show TaskRecord, TaskStatus;
+
 import '../addons.dart';
 import '../history.dart';
-import '../downloads.dart' show DownloadState;
+import '../downloads.dart' show DownloadState, Downloads;
 import '../kit/download_button.dart';
 import '../kit/toggle.dart';
 import '../kit/focus.dart';
 import '../kit/refresh.dart';
 import '../kit/queue_controls.dart';
 import '../playback.dart';
+import '../season_download.dart';
 import '../queue.dart';
 import '../player_keys.dart' show playerTime;
 import '../state.dart';
 import '../theme.dart';
 import '../upnext.dart';
 import '../widgets.dart';
+import 'downloads.dart';
+import 'season_action.dart';
 import 'torrent.dart';
 import 'discover.dart' show TvChoice;
 
 /// Row text for a stream. Tests swap it, since describe() belongs to the addons contract.
 @visibleForTesting
 StreamInfo Function(AddonStream) describeStream = describe;
+
+const _seasonKey = ValueKey('season-action');
+
+/// Seam: tests answer with a fake lookup.
+@visibleForTesting
+SeasonDownload Function(Meta, List<Video>) seasonDownloadFor = SeasonDownload.new;
+
+/// Seam: "Open Downloads". The shell has no way to switch its tab from a pushed page, so this shows the screen itself.
+@visibleForTesting
+Future<void> Function(BuildContext) openDownloads = (context) => Navigator.push(context, MaterialPageRoute<void>(
+    builder: (_) => Scaffold(appBar: context.tv ? null : AppBar(title: const Text('Downloads')), body: const DownloadsScreen())));
+
+bool _episodeDone(Downloads d, Playback p) {
+  bool same(Playback q) => q.videoId == p.videoId && q.scope == p.scope;
+  bool stream(TaskRecord r) {
+    try {
+      final q = d.streamOf(r)?.playback;
+      return q != null && same(q) && r.status == TaskStatus.complete;
+    } catch (_) {
+      return false;
+    }
+  }
+  return d.items.any((x) => x.state == DownloadState.done && same(x.playback)) ||
+      d.records.any(stream) ||
+      d.torrentRecords.any((r) => r.status == TaskStatus.complete && same(r.stream.playback));
+}
+
+/// "Download a season": the Title page's one row for the selected season. Owns the run, so it outlives a season
+/// change and ends with the page. Spec: design/season-download.md.
+class _SeasonHost extends StatefulWidget {
+  const _SeasonHost({required this.meta, required this.episodes});
+  final Meta meta;
+  final List<Video> episodes;
+
+  @override
+  State<_SeasonHost> createState() => _SeasonHostState();
+}
+
+class _SeasonHostState extends State<_SeasonHost> {
+  late final Downloads _watched = downloads;
+  SeasonDownload? _run;
+  bool _stoppedByUser = false, _sawFull = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _watched.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    _watched.removeListener(_changed);
+    _run?.removeListener(_changed);
+    _run?.stop(); // closing the page ends the search; what is queued keeps downloading
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  int get _season => widget.episodes.first.season ?? 0;
+
+  List<Video> _eligible() => [
+        for (final v in widget.episodes)
+          if (!episodeHeld(downloads, episodePlayback(widget.meta, v).videoId, episodePlayback(widget.meta, v).scope)) v,
+      ];
+
+  Future<void> _sheet() async {
+    final eligible = _eligible().length;
+    final q = await showSeasonSheet(context,
+        season: _season, episodes: widget.episodes.length, eligible: eligible, quality: settings.downloadQuality);
+    if (q == null || !mounted || _run?.running == true) return;
+    try {
+      if (q != settings.downloadQuality) await settings.saveDownloadQuality(q);
+    } catch (_) {} // the run then uses the saved choice
+    if (!mounted || _run?.running == true || _eligible().isEmpty) return;
+    _run?.removeListener(_changed);
+    _run = seasonDownloadFor(widget.meta, widget.episodes)..addListener(_changed);
+    _go();
+  }
+
+  void _go() {
+    _stoppedByUser = _sawFull = false;
+    unawaited(_run!.run());
+    setState(() {});
+  }
+
+  Future<void> _openDownloads() async {
+    await openDownloads(context);
+    if (mounted) setState(() => _sawFull = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final eps = widget.episodes;
+    if (eps.isEmpty || addons.autoSources(widget.meta.type, eps.first.id).isEmpty) return const SizedBox.shrink();
+    final run = _run;
+    final mine = run != null && run.season == eps.first.season;
+    final eligible = _eligible().length;
+    var phase = SeasonPhase.idle;
+    var queued = 0, found = 0, total = 0, failed = 0;
+    int? busySeason;
+    VoidCallback? act = _sheet;
+    if (run != null && run.running) {
+      if (mine) {
+        phase = run.waiting ? SeasonPhase.waiting : SeasonPhase.searching;
+        found = run.done;
+        total = run.total;
+        queued = run.queued;
+        act = () {
+          _stoppedByUser = true;
+          run.stop();
+        };
+      } else {
+        phase = SeasonPhase.busy;
+        busySeason = run.season ?? 0;
+        act = null;
+      }
+    } else if (mine && (run.queued > 0 || run.missing.isNotEmpty || run.storageFull || _stoppedByUser)) {
+      queued = run.queued;
+      failed = run.missing.length;
+      if (run.storageFull && !_sawFull) {
+        phase = SeasonPhase.storageFull;
+        act = _openDownloads;
+      } else if ((_stoppedByUser || run.storageFull) && eligible > 0) {
+        phase = SeasonPhase.stopped;
+        act = () {
+          _go();
+        };
+      } else if (run.missing.isNotEmpty) {
+        phase = SeasonPhase.partial;
+        act = () {
+          _go();
+        };
+      } else {
+        phase = SeasonPhase.done;
+        act = _openDownloads;
+      }
+    } else if (eligible == 0) {
+      final allDone = eps.every((v) => _episodeDone(downloads, episodePlayback(widget.meta, v)));
+      phase = allDone ? SeasonPhase.downloaded : SeasonPhase.downloading;
+      act = allDone ? null : _openDownloads;
+    }
+    final view = (phase: phase, season: _season, eligible: eligible, found: found, total: total, queued: queued,
+        failed: failed, busySeason: busySeason);
+    final row = SeasonAction(view, onAction: act);
+    return context.tv
+        ? Padding(padding: const EdgeInsets.all(FlickTv.gridPad), child: RevealArea(child: row))
+        : Padding(padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter, vertical: FlickTokens.grid * 2), child: row);
+  }
+}
 
 const _muted = TextStyle(color: FlickTokens.textSecondary);
 final _glass = FlickTokens.background.withValues(alpha: 0.45);
@@ -237,6 +394,7 @@ class _TitleScreenState extends State<TitleScreen> {
               (n) => setState(() => _season = n)),
         ]),
       ),
+      SliverToBoxAdapter(key: _seasonKey, child: _SeasonHost(meta: m, episodes: eps)),
       SliverList.list(children: [for (final v in eps) _EpisodeRow(m, v)]),
     ];
   }
@@ -351,6 +509,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
           child: _Chips([for (final n in seasons) (n, n == 0 ? 'Specials' : 'S$n')], season,
             (n) => setState(() => _season = n)),
         ))),
+        SliverToBoxAdapter(key: _seasonKey, child: _SeasonHost(meta: meta, episodes: episodes)),
         if (episodes.isEmpty) SliverToBoxAdapter(child: InitialFocus(child: _Notice(
           Icons.video_library_outlined, 'No episodes listed yet',
           actions: [OutlinedButton(onPressed: _retry, child: const Text('Refresh'))],

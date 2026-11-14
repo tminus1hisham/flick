@@ -4,6 +4,7 @@ import 'package:flick/kit/dial.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/settings.dart';
 import 'package:flick/screens/sources.dart';
+import 'package:flick/season_download.dart' show DownloadQuality;
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -324,6 +325,32 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.select); await tester.pumpAndSettle();
       expect(settings.maxQuality, '480p');
+    });
+  });
+
+  group('Download quality', () {
+    testWidgets('App fits it at 360x640; a choice saves and shows; a failed save keeps the old one', (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = _Store(tester);
+      await _pump(tester);
+      await _app(tester);
+      final app = find.ancestor(of: find.text('Download quality'), matching: find.byType(Scrollable)).first;
+      expect(tester.state<ScrollableState>(app).position.maxScrollExtent, 0);
+      expect(find.text('Balanced · up to 720p'), findsOneWidget, reason: 'the default');
+
+      await tester.tap(find.text('Download quality')); await tester.pumpAndSettle();
+      expect(find.descendant(of: _marked(), matching: find.text('Balanced · up to 720p')), findsOneWidget);
+      await tester.tap(find.text('Best · up to 1080p')); await tester.pumpAndSettle();
+      expect(store.values['flutter.downloadQuality'], 'best');
+      expect(find.text('Best · up to 1080p'), findsOneWidget);
+
+      store.fail = true;
+      await tester.tap(find.text('Download quality')); await tester.pumpAndSettle();
+      await tester.tap(find.text('Smallest · up to 480p')); await tester.pumpAndSettle();
+      expect(find.text('Could not save download quality. Still Best · up to 1080p.'), findsOneWidget);
+      expect(settings.downloadQuality, DownloadQuality.best);
     });
   });
 }
