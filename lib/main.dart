@@ -27,16 +27,49 @@ Future<void> main() async {
   // Home's rows and artwork are kept on disk for a cold or offline start.
   addons.cacheDir = CachedImage.directory = getApplicationCacheDirectory;
   await settings.load();
-  await downloads.launch();
-  await addons.load();
-  await saved.load();
-  await history.load();
-  await movieQueue.load();
+  // None of these reads another's state, so they load side by side. Debug builds print what each cost.
+  final tv = _timed('isTv', isTv());
+  await Future.wait([
+    _timed('downloads', downloads.launch()),
+    _timed('addons', addons.load()),
+    _timed('saved', saved.load()),
+    _timed('history', history.load()),
+    _timed('movieQueue', movieQueue.load()),
+    tv,
+  ]);
   // Windows uses the landscape TV shell (rail, two-pane Title) with mouse and keyboard.
-  device.tv = device.desktop || await isTv();
+  device.tv = device.desktop || await tv;
   // The remote is a keyboard: the ring shows from the first frame, even before a key press.
   if (device.tv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   runApp(const FlickApp());
+}
+
+Future<T> _timed<T>(String name, Future<T> work) {
+  final watch = Stopwatch()..start();
+  return work.whenComplete(() => debugPrint('startup $name: ${watch.elapsedMilliseconds} ms'));
+}
+
+/// The first vertical scroll view under [context] returns to its top: a second tap on the current tab.
+void scrollToTop(BuildContext context) {
+  ScrollPosition? found;
+  void visit(Element e) {
+    if (found != null) return;
+    if (e is StatefulElement && e.state is ScrollableState) {
+      final p = (e.state as ScrollableState).position;
+      if (p.axis == Axis.vertical) {
+        found = p;
+        return;
+      }
+    }
+    e.visitChildren(visit);
+  }
+
+  context.visitChildElements(visit);
+  final p = found;
+  if (p == null || p.pixels == 0) return;
+  MediaQuery.disableAnimationsOf(context)
+      ? p.jumpTo(0)
+      : p.animateTo(0, duration: FlickTokens.stateDuration, curve: FlickTokens.curveOut);
 }
 
 final _navigator = GlobalKey<NavigatorState>();
@@ -87,6 +120,7 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int _tab = 0;
+  final _phoneTabs = List.generate(5, (_) => GlobalKey());
 
   // TV only. One scope per tab remembers its last focused item; Left at a tab's edge searches the shell.
   final _rail = FocusScopeNode(debugLabel: 'rail');
@@ -188,10 +222,10 @@ class _ShellState extends State<Shell> {
       child: Scaffold(
         // Discover and Anime draw their own headers.
         appBar: _tab == 3 ? _downloadsBar() : null,
-        body: IndexedStack(index: _tab, children: [DiscoverScreen(active: _tab == 0, onAnime: () => _select(1), onLive: () => _select(2)), const AnimeTab(), LiveTab(active: _tab == 2), const DownloadsScreen(), const SettingsScreen()]),
+        body: IndexedStack(index: _tab, children: [for (final (i, tab) in <Widget>[DiscoverScreen(active: _tab == 0, onAnime: () => _select(1), onLive: () => _select(2)), const AnimeTab(), LiveTab(active: _tab == 2), const DownloadsScreen(), const SettingsScreen()].indexed) KeyedSubtree(key: _phoneTabs[i], child: tab)]),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
+          onDestinationSelected: (i) => i == _tab ? scrollToTop(_phoneTabs[i].currentContext!) : setState(() => _tab = i),
           destinations: const [
             NavigationDestination(
                 icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'Discover'),

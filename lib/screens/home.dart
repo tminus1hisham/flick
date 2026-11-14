@@ -325,7 +325,12 @@ class _CatalogRowState extends State<_CatalogRow> {
             HomeAction('Retry ${widget.label}', Icons.refresh, () {
               widget.retry(); setState(() { _items = widget.load(); });
             }),
-          ] else const Skeleton(height: 200),
+          ] else SizedBox(height: HomeRow.height(context), child: ListView.separated(
+            scrollDirection: Axis.horizontal, physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            itemCount: 6, separatorBuilder: (_, _) => const SizedBox(width: 16),
+            itemBuilder: (context, _) => Align(alignment: Alignment.topLeft, child: Skeleton(
+              width: HomeRow.tile(context), height: HomeRow.tile(context) * 1.5, radius: FlickTokens.artworkRadius)))),
         ]));
     });
   }
@@ -339,10 +344,14 @@ class HomeRow extends StatelessWidget {
   final ValueChanged<MetaPreview> onOpen;
   final VoidCallback? onAll;
 
+  /// Poster width and the row's height, shared with the loading row so nothing moves when titles arrive.
+  static double tile(BuildContext context) => context.tv ? 156.0 : 100.0;
+  static double height(BuildContext context) => tile(context) * 1.5 + 28 +
+      MediaQuery.textScalerOf(context).scale(context.tv ? FlickTv.meta.fontSize! : FlickText.cardTitle.fontSize!) * 3;
+
   @override
   Widget build(BuildContext context) {
-    final width = context.tv ? 156.0 : 100.0;
-    final caption = MediaQuery.textScalerOf(context).scale(context.tv ? FlickTv.meta.fontSize! : FlickText.cardTitle.fontSize!) * 3;
+    final width = tile(context);
     return Padding(padding: const EdgeInsets.symmetric(vertical: FlickTokens.railGap),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -350,7 +359,7 @@ class HomeRow extends StatelessWidget {
           if (onAll != null) ...[const SizedBox(width: 8), HomeAction('See all', Icons.arrow_forward, onAll!, link: true)],
         ]),
         if (items.isEmpty) Text('No titles listed yet.', style: FlickText.body)
-        else SizedBox(height: width * 1.5 + caption + 28, child: SingleChildScrollView(
+        else SizedBox(height: height(context), child: SingleChildScrollView(
           key: PageStorageKey(label), scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (var i = 0; i < items.length; i++)

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flick/kit/cached_image.dart';
@@ -19,6 +20,7 @@ void main() {
     CachedImage.client = originalClient;
     CachedImage.directory = originalDirectory;
     CachedImage.maxBytes = originalMax;
+    CachedImage.timeout = const Duration(seconds: 15);
     await dir.delete(recursive: true);
   });
 
@@ -53,6 +55,19 @@ void main() {
     CachedImage.maxBytes = 250;
     await CachedImage.prune(images);
     expect(images.listSync().map((f) => f.uri.pathSegments.last).toSet(), {'mid', 'new'});
+  });
+
+  test('a download that stalls fails instead of waiting forever', () async {
+    CachedImage.timeout = const Duration(milliseconds: 20);
+    CachedImage.client = MockClient((r) => Completer<http.Response>().future);
+    await expectLater(CachedImage.bytes('https://images.example/a.jpg'), throwsA(isA<TimeoutException>()));
+  });
+
+  testWidgets('NetImage shows the skeleton colour until its artwork arrives', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: NetImage('https://images.example/a.jpg')));
+    await tester.pump();
+    final box = tester.widget<ColoredBox>(find.descendant(of: find.byType(NetImage), matching: find.byType(ColoredBox)));
+    expect(box.color, Theme.of(tester.element(find.byType(NetImage))).colorScheme.surfaceContainerLow);
   });
 
   testWidgets('NetImage loads through the disk cache', (tester) async {

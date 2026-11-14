@@ -45,11 +45,27 @@ class TitleScreen extends StatefulWidget {
   State<TitleScreen> createState() => _TitleScreenState();
 }
 
+/// A movie's streams are asked for while its meta loads: the stream list's own requests then join these
+/// (addons reuses a recent or in-flight answer), instead of starting after the meta round trip. An episode's
+/// id comes from the meta, and Moviepire is never asked unprompted.
+void warmStreams(MetaPreview p) {
+  if (p.type == 'series') return;
+  for (final a in addons.autoSources(p.type, p.id)) {
+    unawaited(addons.streams(a, p.type, p.id).then<void>((_) {}, onError: (Object _) {}));
+  }
+}
+
 class _TitleScreenState extends State<TitleScreen> {
   late Future<Meta> _meta = _load();
   final _streams = GlobalKey<_StreamListState>();
   final _scroll = ScrollController();
   int? _season;
+
+  @override
+  void initState() {
+    super.initState();
+    warmStreams(widget.preview);
+  }
 
   @override
   void dispose() {

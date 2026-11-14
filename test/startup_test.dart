@@ -62,6 +62,17 @@ void main() {
     expect(find.text('Downloads could not start. Try again.'), findsNothing);
   });
 
+  testWidgets('a second tap on the current tab returns it to the top', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Column(children: [
+      TextButton(onPressed: () => scrollToTop(context), child: const Text('Top')),
+      Expanded(child: ListView(children: [for (var i = 0; i < 50; i++) SizedBox(height: 100, child: Text('$i'))])),
+    ]))));
+    final position = tester.state<ScrollableState>(find.byType(Scrollable)).position..jumpTo(900);
+    await tester.tap(find.text('Top'));
+    await tester.pumpAndSettle();
+    expect(position.pixels, 0);
+  });
+
   testWidgets('phone Back on another tab returns to Discover, and Discover lets Back leave', (tester) async {
     downloads = _Downloads()..fail = false;
     await open(tester);

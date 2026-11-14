@@ -41,13 +41,17 @@ class NetImage extends StatelessWidget {
   Widget build(BuildContext context) => Image(
         image: CachedImage(url),
         fit: BoxFit.cover,
-        frameBuilder: (_, child, frame, sync) => sync
+        // The skeleton colour sits behind the artwork until it arrives.
+        frameBuilder: (context, child, frame, sync) => sync
             ? child
-            : AnimatedOpacity(
-                opacity: frame == null ? 0 : 1,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                child: child,
+            : ColoredBox(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                child: AnimatedOpacity(
+                  opacity: frame == null ? 0 : 1,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: child,
+                ),
               ),
         errorBuilder: (context, _, _) {
           if (fallback != null) return NetImage(fallback!, icon: icon, onError: onError);

@@ -2,6 +2,19 @@
 
 Moved out of `CLAUDE.md` on 2026-11-13 so it is not loaded into every session. Each section records what was built, how it was verified and what was not. Read the section for an area before changing it. Add new entries at the top, newest first. Text is unchanged from `CLAUDE.md`, including notes later sections supersede.
 
+## Status as of 2026-11-14
+
+### UI polish, first round (branch `ui-polish`, worktree `../stremio-polish`, unmerged, not pushed)
+
+Six small changes chosen by reading the code; nothing was measured or run on a device.
+- **Startup:** after `settings.load()`, `main()` loads downloads, addons, saved titles, history, the movie queue and `isTv()` side by side. Debug builds print each loader's time (`startup <name>: N ms`).
+- **Movie streams:** `warmStreams` (title.dart) asks a movie's sources when the Title opens, alongside its meta. The stream list's own requests join them through the addon client's recent answers. Once per open, not on refresh (refresh forgets recent answers, so warming there would ask twice). Never Moviepire, never a series. If the meta's id differs from the preview's, the early request is wasted.
+- **Posters:** `CachedImage` gives up after 15 s (`CachedImage.timeout`), so a stalled download shows the fallback. `NetImage` draws the skeleton colour until its artwork arrives.
+- **Home:** a loading catalog row is a row of poster-sized skeletons at the real row's height (`HomeRow.tile` / `HomeRow.height`). Geometry by Claude; Codex has not reviewed it.
+- **Phone tabs:** a second tap on the current tab scrolls its first vertical list to the top (`scrollToTop` in main.dart). It does not close Discover's search.
+
+Verification: `flutter analyze lib test` clean, both design gates zero. Full Flutter run 1099 pass and 5 fail (`build/polish-full.log`); the 5 asserted how many times a fake's `streams()` was called, were changed to compare the ids asked for, and pass on a rerun of their two files. The full suite was not rerun after that. Three other count assertions (title_test, tv_title_test) now include the early request; these fakes replace `streams()`, so they count two calls where the real client sends one. Each new test fails with its fix disabled (timeout, skeleton colour, row height, early streams). `scrollToTop` is tested on its own; its wiring to the navigation bar is not. No Kotlin run or APK (no Android code changed).
+
 ## Status as of 2026-11-08
 
 ### Windows matches Android TV; multiview seeking (branch `xplat-parity`, merged into `main` 2026-11-08 at the user's request)

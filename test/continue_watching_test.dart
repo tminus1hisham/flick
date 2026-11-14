@@ -134,7 +134,8 @@ void main() {
     testWidgets('resolves ${identity.$2} with the correct metadata identity', (tester) async {
       await pump(tester, WatchSourcesScreen(progress(type: identity.$1, id: identity.$2)));
       expect(fake.metas, [(identity.$1, identity.$3)]);
-      expect(fake.videos, [identity.$2]);
+      // A movie is asked for early and again by the list (one request in the real client), so compare identities.
+      expect(fake.videos.toSet(), {identity.$2});
       expect(tester.takeException(), isNull);
     });
   }

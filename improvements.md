@@ -182,6 +182,13 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Remaining on a phone:** a cold start with Wi-Fi and data off shows Home's rows and posters; pull-to-refresh brings new rows; Back from each tab; storage used by the image folder after a long browse. Nothing here has run on a device, and cold-start time has not been measured before or after.
 - **Evidence:** `test/startup_test.dart`, `test/cached_image_test.dart`, the recent-answer tests in `test/addons_test.dart`.
 
+### 28. UI polish, first round: device acceptance and what is left
+
+- **Implemented (branch `ui-polish`, 2026-11-14):** startup loaders run side by side, a movie's streams are asked for while its meta loads, posters time out after 15 s and show the skeleton colour while loading, Home's loading rows are poster-shaped, and a second tap on the current phone tab scrolls it to the top.
+- **Remaining on a phone:** cold-start time before and after (debug builds print each loader's time), time from opening a movie to its first stream row, the loading rows and posters on a slow connection, re-tap on each tab. Codex has not reviewed the loading row's geometry.
+- **Not built, from the same review:** a fade between phone tabs; re-tap closing Discover's search; preloading the next Home hero's artwork (`FeaturedTitles` swaps with no `precacheImage`); WatchHub loading rows and "No services listed". Tabs on first visit, tile-size decoding and the last two `Image.network` uses are item 26.
+- **Evidence:** `test/cached_image_test.dart`, `test/title_test.dart`, `test/home_test.dart`, `test/startup_test.dart`.
+
 ### 14. Settings dial: device acceptance
 
 - **Implemented:** four stops turned by a rim above the nav bar, linked 1:1 to a row of panels; flat tabs on TV, with TalkBack, in landscape, under 360 dp and above 1.6× text.

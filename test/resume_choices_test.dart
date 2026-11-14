@@ -84,7 +84,8 @@ void main() {
               ? const TitleScreen((id: 'tt1', type: 'movie', name: 'Test title', poster: null, scope: null, releaseInfo: null))
               : StreamsScreen(_meta(type), _video)));
           await tester.pumpAndSettle();
-          expect(fake.requests, [id]);
+          // A movie is asked for early and again by the list (one request in the real client), so compare identities.
+          expect(fake.requests.toSet(), {id});
           expect(find.text('Resume · 2:03'), findsOneWidget);
           await tester.ensureVisible(find.text('Start over'));
           await tester.pumpAndSettle();

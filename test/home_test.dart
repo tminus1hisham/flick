@@ -9,6 +9,7 @@ import 'package:flick/screens/discover.dart' show BrowseScreen;
 import 'package:flick/screens/movie_queue.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
+import 'package:flick/widgets.dart' show Skeleton;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +24,7 @@ class HomeAddons extends Addons {
   final source = Addon({'id': 'cinemeta', 'name': 'Cinemeta', 'resources': ['meta'], 'types': ['movie', 'series']},
     'https://example.test', bundled: true);
   bool fail = false;
+  Future<List<MetaPreview>>? hold;
   final requests = <String>[];
   @override
   List<Catalog> get catalogs => [for (final type in ['movie', 'series'])
@@ -30,6 +32,7 @@ class HomeAddons extends Addons {
   @override
   Future<List<MetaPreview>> catalog(Catalog c, {String? search, String? genre, int skip = 0}) async {
     requests.add(c.type);
+    if (hold != null) return hold!;
     if (fail && c.type == 'series') throw StateError('offline');
     return c.type == 'series' ? [show, show] : [film, other, film];
   }
@@ -184,6 +187,21 @@ void main() {
     await tester.ensureVisible(all); await tester.pumpAndSettle();
     await tester.tap(all); await tester.pumpAndSettle();
     expect(tester.widget<BrowseScreen>(find.byType(BrowseScreen)).initialCatalog!.type, 'series');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a loading catalog row stands in with posters the size of the real ones', (tester) async {
+    final pending = Completer<List<MetaPreview>>();
+    fake.hold = pending.future;
+    await pump(tester, const DiscoverScreen(), reduce: true, scale: 1);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -650)); await tester.pump();
+    final posters = find.byWidgetPredicate((w) => w is Skeleton && w.width == 100 && w.height == 150);
+    expect(posters, findsWidgets);
+    final loading = tester.getSize(find.ancestor(of: posters.first, matching: find.byType(SizedBox)).first).height;
+    expect(loading, HomeRow.height(tester.element(posters.first)));
+    pending.complete([film, other]);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
