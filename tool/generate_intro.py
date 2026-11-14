@@ -1,28 +1,33 @@
-"""Reproduce Flick's original Light Cut cue using only Python's standard library."""
+"""Reproduce Flick's original Through the Cut cue using only Python's standard library.
+
+The accent peaks at 0.90 s, when the push through the slit starts (IntroPainter.accentMs).
+"""
 import math
 import struct
 import wave
 from pathlib import Path
 
 RATE = 44100
-DURATION = 1.65
+DURATION = 1.45
 
 
-def envelope(t, start, end):
+def envelope(t, start, end, peak=None):
     if not start < t < end:
         return 0.0
-    return math.sin(math.pi * (t - start) / (end - start)) ** 2
+    peak = (start + end) / 2 if peak is None else peak
+    phase = (t - start) / (peak - start) if t < peak else (end - t) / (end - peak)
+    return math.sin(math.pi / 2 * phase) ** 2
 
 
 samples = []
 for i in range(round(RATE * DURATION)):
     t = i / RATE
-    sweep = max(0.0, t - 0.25)
-    shimmer = envelope(t, 0.25, 1.12) * (
+    sweep = max(0.0, t - 0.20)
+    shimmer = envelope(t, 0.20, 0.98) * (
         math.sin(2 * math.pi * (540 * sweep + 190 * sweep * sweep))
         + 0.35 * math.sin(2 * math.pi * (810 * sweep + 285 * sweep * sweep))
     )
-    accent = envelope(t, 0.68, 1.60) * sum(
+    accent = envelope(t, 0.86, 1.44, peak=0.90) * sum(
         amplitude * math.sin(2 * math.pi * frequency * t)
         for frequency, amplitude in [(196, 1.0), (294, 0.35), (392, 0.18)]
     )
