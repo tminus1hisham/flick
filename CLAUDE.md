@@ -85,6 +85,7 @@ The dated record of finished work (what was built, verified and not verified, wi
 All local branch tips are ancestors of `main`: backlog fixes, watched state, backup/restore, open links, UI polish, remembered streams and season downloads are integrated alongside the startup redesign. Original worktrees and unfinished edits remain intact; local editor/handoff changes were preserved in a named stash. No push. Verification and Windows launch evidence are in the newest `design/status-history.md` entry.
 
 ## Next
+- Windows branding fixed 2026-11-15: the native ICO now uses Flick's existing mark. The desktop shortcut loads its icon from the updated `%LOCALAPPDATA%/Flick/flick.exe`; the previous installed copy and shortcut are backed up under `build/desktop-before-icon-fix`. See the latest work-history entry for verification.
 - Season downloads, backup and Settings still need the outstanding visual/device reviews in `improvements.md`. Their earlier FAIL verdicts are not cleared by integration tests.
 - Windows release builds and opens; torrent playback through the app screens, Live Queue/Server switching and network recovery remain manual acceptance work (item 24). iOS CI remains unfinished; trailer previews remain Android-only.
 - Reconcile unfinished edits in the preserved worktrees before deleting them (item 25). All committed branch work is already merged.

@@ -2,6 +2,12 @@
 
 Moved out of `CLAUDE.md` on 2026-11-13 so it is not loaded into every session. Each section records what was built, how it was verified and what was not. Read the section for an area before changing it. Add new entries at the top, newest first. Text is unchanged from `CLAUDE.md`, including notes later sections supersede.
 
+## Windows app and desktop shortcut icon (2026-11-15)
+
+The Windows scaffold still embedded Flutter's template `windows/runner/resources/app_icon.ico`; Android already had Flick's Light Cut mark. Converted the existing highest-resolution Android launcher PNG into an ICO with eight sizes (16, 24, 32, 48, 64, 128, 192 and 256), with no new artwork, code or dependencies. Verified the size set and largest frame against the source conversion, built the Windows release (`build/windows-icon-build.log`), and extracted the executable's associated icon to `build/windows-icon-embedded.png`: it shows Flick's red mark. The app opens and responds.
+
+The desktop shortcut also explicitly loaded its icon from an old `stremio-xplat/build/release/Flick/flick.exe`, while launching `%LOCALAPPDATA%/Flick/flick.exe`. Backed up the prior installed folder and shortcut under `build/desktop-before-icon-fix`, copied the latest release over the installed app, and changed the shortcut icon to the installed executable. Launched via the desktop shortcut and verified the installed process responds. Original runtime DLLs and user data were retained; no files were deleted. Reviewed improvements.md item 24: playback/network acceptance remains unfinished, so no backlog item was cleared. No repeat of Flutter/Kotlin/APK tests for this Windows icon-only resource change; playback was not exercised. No push.
+
 ## Main integration and desktop launch (2026-11-15)
 
 At the user's request, merged every outstanding local branch tip into `main`: `season-continue` (including season-download/native and stream-memory), `backlog-23-27` (including watched-state, backup-restore and open-links), and `ui-polish`. The existing startup redesign remains. `git rev-list main..<branch>` is zero for every local branch. No push or worktree deletion.
