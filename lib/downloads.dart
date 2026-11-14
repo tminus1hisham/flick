@@ -322,8 +322,10 @@ class Downloads extends ChangeNotifier {
     await e.download(id, d.file);
   }
 
-  /// Registers [file] of [magnet]. Throws, with nothing listed, when the engine refuses it.
-  Future<void> start(String magnet, Playback playback, int file, {String? poster, List<Subtitle> subtitles = const []}) async {
+  /// Registers [file] of [magnet]. Throws, with nothing listed, when the engine refuses it. [quiet] skips the haptic,
+  /// for a season run that gives its own.
+  Future<void> start(String magnet, Playback playback, int file,
+      {String? poster, List<Subtitle> subtitles = const [], bool quiet = false}) async {
     final hash = infoHashOf(magnet)!;
     final old = of(hash, file);
     if (old != null && old.state != DownloadState.failed) return;
@@ -332,7 +334,7 @@ class Downloads extends ChangeNotifier {
     await _register(d);
     if (old != null) items.remove(old);
     items.insert(0, d);
-    HapticFeedback.lightImpact();
+    if (!quiet) HapticFeedback.lightImpact();
     await _changed();
     if (!(_prefs.getBool('notificationsAsked') ?? false)) {
       await _prefs.setBool('notificationsAsked', true);

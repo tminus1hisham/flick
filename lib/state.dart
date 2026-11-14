@@ -9,6 +9,7 @@ import 'downloads.dart';
 import 'history.dart';
 import 'queue.dart';
 import 'saved.dart';
+import 'season_download.dart' show DownloadQuality;
 import 'stream_memory.dart';
 import 'stream_pick.dart' show maxQualityChoices;
 import 'subtitles.dart';
@@ -78,6 +79,13 @@ class Settings {
     if (!await (quality == null ? _prefs.remove('maxQuality') : _prefs.setString('maxQuality', quality))) {
       throw StateError('Could not save maximum quality');
     }
+  }
+
+  /// The quality "Download a season" caps releases at; independent of [maxQuality], which governs playback.
+  DownloadQuality get downloadQuality =>
+      DownloadQuality.values.where((q) => q.name == _prefs.get('downloadQuality')).firstOrNull ?? DownloadQuality.balanced;
+  Future<void> saveDownloadQuality(DownloadQuality quality) async {
+    if (!await _prefs.setString('downloadQuality', quality.name)) throw StateError('Could not save download quality');
   }
 
   /// SharedPreferences updates its cache before writing, so a failed save would otherwise read back as saved.
