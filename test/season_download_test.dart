@@ -6,7 +6,6 @@ import 'package:flick/downloads.dart';
 import 'package:flick/playback.dart' show Playback;
 import 'package:flick/season_download.dart';
 import 'package:flick/state.dart';
-import 'package:flick/stream_pick.dart';
 import 'package:flick/torrent.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
