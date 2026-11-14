@@ -35,26 +35,25 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 - **Upcoming schedule** (v0.5.2), using the `calendar-videos` catalog already in Cinemeta's bundled manifest (`lib/addons.dart`).
 - **Done when:** each is removed from this list as it ships, with phone and TV coverage.
 
-### 23. High priority: make the player testable
+### 23. Medium priority: the rest of the player under test
 
-- **Gap:** `_PlayerScreenState` (`lib/screens/player.dart`, about 3,450 lines) builds its own media_kit `Player` in a field initialiser, so `PlayerScreen` can't be pumped in a widget test. `design/status-history.md` records the same limit for `StartSettle`, the early-end check, the retry position capture, `http_persistent=0` and the live seek-range wiring: each has tested logic and untested wiring.
-- **Benefit:** playback regressions are caught by tests instead of on the phone.
-- **Done when:** the screen receives its player behind a narrow interface (media_kit by default, a fake in tests), and those five wirings each have a test that fails with the wiring removed. Move one concern at a time on its own reviewed branch.
+- **Done 2026-11-14 (branch `backlog-23-27`):** `PlayerScreen` gets its player from `newPlayerEngine` (`lib/player_engine.dart`: `MediaKitEngine` in the app, a fake in `test/player_screen_test.dart`). The settle hold, the early-end check, the retry position, `http_persistent=0` and the live seek range each have a test that fails with the wiring removed.
+- **Remaining:** the fake draws no picture, so media_kit's phone bars and the fullscreen route are still not built in tests; the TV controls are. Not yet under test: automatic switching's toast, Up Next's hand-off, subtitles loading, a skip during a tap burst. No independent review ran on the change.
 
-### 24. High priority: Windows gaps found by reading the code
+### 24. Medium priority: Windows, by hand
 
-- **Gap:** `_race` in `lib/stream_start.dart` calls `downloadStatus`, which throws on `LibtorrentEngine`, so a torrent with metadata and 0 peers for a moment is dropped. `networkOnline` always answers true on Windows (no `flick/torrent` channel), so "Waiting for connection" never shows and the never-switch-offline rule doesn't hold. Moviepire is offered and fails with an Android System WebView message.
-- **Done when:** each has a test, Moviepire is hidden off Android, and a torrent title has played through the Windows app's own screens.
+- **Done 2026-11-14:** a torrent with details and no peers yet stays in the race (`LibtorrentEngine.downloadStatus` answers null), `networkOnline` works off Android, and Moviepire is offered on Android only. Each has a test.
+- **Remaining:** a torrent title played through the Windows app's own screens; nothing here ran in a Windows build. Off Android "online" means "has an address that isn't loopback or self-assigned", so a virtual adapter (Hyper-V, WSL) or a router with no internet reads as online; a native check in the runner would fix that.
 
-### 25. Medium priority: finish or drop the unmerged branches
+### 25. Low priority: branches and worktrees left over
 
-- `backup-restore` (`../stremio-backup`), `open-links` and `watched-state` (`../stremio-watched`) were unmerged on 2026-11-13, alongside `continue-watching`, `data-controls` and `splash-redesign`. `backup-restore` needs the `videoFit` and `swipeControls` keys added before it merges.
+- **Done 2026-11-14:** `watched-state`, `backup-restore` and `open-links` are merged into `backlog-23-27`. `continue-watching`, `data-controls` and `cross-platform` were already in `main`.
+- **Remaining:** `splash-redesign` (`../stremio-splash`) had a new commit on 2026-11-13 and belongs to whoever is working on it. The `open-links` worktree (`.claude/worktrees/agent-afa3b5bcde86448e2`) holds someone's half-finished merge of `main`. The worktrees of the merged branches can be removed once this branch is in `main`. Backup's critic verdict is still FAIL (round 2), and Codex has reviewed none of the three.
 
-### 26. Low priority: build tabs on first visit, and the rest of the artwork cache
+### 26. Low priority: artwork memory, and the TV shell's tabs
 
-- The phone shell's `IndexedStack` builds all five tabs at launch (`lib/main.dart`). What each tab fetches then has not been measured; measure before changing it.
-- `CachedImage` (`lib/kit/cached_image.dart`) covers `NetImage` only. The buffering panel's artwork and the Home hero logo still use `Image.network`, because `test/buffering_test.dart` and `test/autostream_export_test.dart` seed `NetworkImage` keys.
-- Artwork is decoded at full size. A `ResizeImage` at the tile's size would cut memory on a 3 GB phone; measure first.
+- **Done 2026-11-14:** the phone shell builds a tab on its first visit. Measured first: at launch the unvisited tabs asked for one Kitsu catalog (Anime) and the download storage figures (Downloads); Live asked for nothing. The buffering panel's artwork and the Home hero logo load through `CachedImage`.
+- **Remaining:** artwork is decoded at full size; a `ResizeImage` at the tile's size would cut memory on a 3 GB phone, but measure on one first. The TV shell still builds all six tabs at launch (each has a focus scope the rail enters).
 
 ### 20. Medium priority, optional: Trakt or Simkl sync
 
@@ -179,7 +178,7 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 ### 27. Foundations: device acceptance
 
 - **Implemented (branch `foundations`, 2026-11-13):** the app opens when the downloader fails to start, with Retry on Downloads; addon answers are reused for ten minutes (streams two) and Home's rows are kept on disk; posters are kept on disk up to 200 MB; phone Back on another tab returns to Discover.
-- **Remaining on a phone:** a cold start with Wi-Fi and data off shows Home's rows and posters; pull-to-refresh brings new rows; Back from each tab; storage used by the image folder after a long browse. Nothing here has run on a device, and cold-start time has not been measured before or after.
+- **Remaining on a phone:** a cold start with Wi-Fi and data off shows Home's rows and posters; the loading title's artwork and the Home logo show offline too; each tab opens on its first visit and keeps its place after; pull-to-refresh brings new rows; Back from each tab; storage used by the image folder after a long browse. Nothing here has run on a device, and cold-start time has not been measured before or after.
 - **Evidence:** `test/startup_test.dart`, `test/cached_image_test.dart`, the recent-answer tests in `test/addons_test.dart`.
 
 ### 14. Settings dial: device acceptance
