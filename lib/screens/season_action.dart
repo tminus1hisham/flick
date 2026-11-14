@@ -585,7 +585,7 @@ class _QualityOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tv = context.tv;
-    final label = '${quality.label} · up to ${quality.cap}';
+    final label = quality.full;
     final style = tv ? FlickTv.body : FlickText.body;
     final face = DecoratedBox(
       decoration: BoxDecoration(

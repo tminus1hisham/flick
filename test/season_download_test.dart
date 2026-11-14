@@ -144,7 +144,7 @@ void main() {
     expect(settings.downloadQuality, DownloadQuality.balanced);
     await settings.saveDownloadQuality(DownloadQuality.best);
     expect(settings.downloadQuality, DownloadQuality.best);
-    expect(DownloadQuality.smallest.label, 'Smallest · up to 480p');
+    expect(DownloadQuality.smallest.full, 'Smallest · up to 480p');
   });
 
   test('a season pack found for one episode is reused for the next', () async {

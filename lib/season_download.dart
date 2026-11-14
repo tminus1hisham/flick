@@ -13,12 +13,15 @@ import 'torrent.dart';
 
 /// How big a release "Download a season" may pick. Never 4K.
 enum DownloadQuality {
-  smallest('480p', 'Smallest · up to 480p'),
-  balanced('720p', 'Balanced · up to 720p'),
-  best('1080p', 'Best · up to 1080p');
+  smallest('480p', 'Smallest'),
+  balanced('720p', 'Balanced'),
+  best('1080p', 'Best');
 
   const DownloadQuality(this.cap, this.label);
   final String cap, label;
+
+  /// As Settings and the season sheet name it.
+  String get full => '$label · up to $cap';
 }
 
 /// Whether [videoId] is already downloaded or downloading in any of the three download lists. A failed or cancelled
