@@ -21,23 +21,33 @@ Duration? watchPosition(Duration reported, {required bool started, required bool
   return reported;
 }
 
+/// What to save: a video the Up Next card moved on from counts as finished, because an anime outro can start the card
+/// at 90%.
+Duration checkpointPosition(Duration position, Duration duration, {required bool handedOff}) =>
+    handedOff && duration > Duration.zero ? duration : position;
+
+typedef VideoKey = (String, String, ContentScope?);
+
 /// Only content identity and progress are saved, never stream URLs or request headers.
+/// [isNext] is an episode nobody has started: the one after a finished episode, at position zero.
 class WatchProgress {
   const WatchProgress({required this.type, required this.videoId, required this.title,
-    this.subtitle, this.poster, this.scope, required this.position, required this.duration});
+    this.subtitle, this.poster, this.scope, required this.position, required this.duration, this.isNext = false});
 
   final String type, videoId, title;
   final String? subtitle, poster;
   final Duration position, duration;
   final ContentScope? scope;
+  final bool isNext;
 
-  (String, String, ContentScope?) get key => (type, videoId, videoScope(videoId, scope));
+  VideoKey get key => (type, videoId, videoScope(videoId, scope));
   bool get finished => duration > Duration.zero && position.inMilliseconds >= duration.inMilliseconds * 0.95;
 
   Map<String, Object?> toJson() => {
     'type': type, 'videoId': videoId, 'title': title, 'subtitle': subtitle, 'poster': poster,
     'position': position.inMilliseconds, 'duration': duration.inMilliseconds,
     if (videoScope(videoId, scope) != null) 'scope': writeContentScope(scope),
+    if (isNext) 'isNext': true,
   };
 
   factory WatchProgress.fromJson(Map<String, dynamic> j) {
@@ -47,8 +57,10 @@ class WatchProgress {
       scope: readContentScope(j['scope']),
       position: Duration(milliseconds: j['position'] as int),
       duration: Duration(milliseconds: j['duration'] as int),
+      isNext: j['isNext'] == true,
     );
-    if (progress.type.isEmpty || !_validId(progress.videoId, progress.scope) || progress.position <= Duration.zero ||
+    if (progress.type.isEmpty || !_validId(progress.videoId, progress.scope) ||
+        progress.position <= Duration.zero && !progress.isNext ||
         progress.duration.isNegative || progress.finished) {
       throw const FormatException('Invalid viewing progress');
     }
@@ -60,15 +72,28 @@ class WatchProgress {
 /// Downloads retain that same identity, independently of the selected stream.
 class ViewingHistory extends ChangeNotifier {
   SharedPreferences? _prefs;
-  final _entries = <(String, String, ContentScope?), WatchProgress>{};
+  final _entries = <VideoKey, WatchProgress>{};
+  /// Oldest first. Stored apart from the entries because it outlives them.
+  final _watched = <VideoKey>{};
+  /// Checkpoints a hand mark dropped this session, so unmarking can put them back.
+  final _markedOver = <VideoKey, WatchProgress>{};
+  bool _unsaved = false, _marksUnsaved = false;
+  Future<void>? _markWrite;
 
   List<WatchProgress> get entries => _entries.values.toList().reversed.toList();
   Duration position(String type, String videoId, {ContentScope? scope}) =>
-      _entries[(type, videoId, videoScope(videoId, scope))]?.position ?? Duration.zero;
+      entry(type, videoId, scope: scope)?.position ?? Duration.zero;
+  WatchProgress? entry(String type, String videoId, {ContentScope? scope}) =>
+      _entries[(type, videoId, videoScope(videoId, scope))];
+  bool isWatched(String type, String videoId, {ContentScope? scope}) =>
+      _watched.contains((type, videoId, videoScope(videoId, scope)));
+  Iterable<VideoKey> get watchedLatestFirst => _watched.toList().reversed;
+  bool get hasWatched => _watched.isNotEmpty;
 
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
     _entries.clear();
+    _watched.clear();
     try {
       final stored = jsonDecode(_prefs!.getString('viewingHistory') ?? '[]') as List;
       for (final value in stored) {
@@ -78,20 +103,80 @@ class ViewingHistory extends ChangeNotifier {
         } catch (_) { /* A damaged entry must not discard other titles or prevent startup. */ }
       }
     } catch (_) { /* A damaged registry must not prevent startup. */ }
+    try {
+      for (final value in jsonDecode(_prefs!.getString('watchedVideos') ?? '[]') as List) {
+        try {
+          final j = value as Map<String, dynamic>;
+          final type = j['type'] as String, videoId = j['videoId'] as String;
+          final scope = readContentScope(j['scope']);
+          if (type.isNotEmpty && _validId(videoId, scope)) _watched.add((type, videoId, videoScope(videoId, scope)));
+        } catch (_) { /* A damaged mark must not discard the others. */ }
+      }
+    } catch (_) { /* Nor must a damaged list prevent startup. */ }
     notifyListeners();
   }
 
-  Future<void> save(WatchProgress progress) async {
+  /// A finished [progress] is marked watched and leaves the unfinished entries, and [next] takes its place at the
+  /// front. A [next] that already has a checkpoint keeps it: the old player can close after the new one has saved.
+  Future<void> save(WatchProgress progress, {WatchProgress? next}) async {
     if (progress.type.isEmpty || !_validId(progress.videoId, progress.scope) || progress.position.isNegative || progress.duration.isNegative) return;
     final previous = _entries.remove(progress.key);
-    if (progress.position > Duration.zero && !progress.finished) {
+    var changed = previous != null;
+    if (progress.finished) {
+      final fresh = !_watched.contains(progress.key);
+      if (fresh || changed) _mark(progress.key);
+      changed = changed || fresh;
+      if (changed && next != null) _entries[next.key] = _entries.remove(next.key) ?? next;
+    } else if (progress.position > Duration.zero) {
       _entries[progress.key] = progress;
-    } else if (previous == null) {
-      return;
+      changed = true;
     }
+    // Checkpoints past the end arrive every few seconds, and each would rewrite every mark.
+    if (!changed && !_unsaved) return;
     // shortcut: retain the most recent 100 unfinished videos; revisit for a full history browser.
     while (_entries.length > 100) { _entries.remove(_entries.keys.first); }
     await _persist();
+  }
+
+  /// A hand mark. Marking drops the video's checkpoint, and marking the show's next episode moves that on to [next].
+  /// A failed save leaves the previous state and raises. Changes apply in order.
+  Future<void> setWatched(String type, String videoId, bool value, {ContentScope? scope, WatchProgress? next}) {
+    final key = (type, videoId, videoScope(videoId, scope));
+    final write = (_markWrite ?? Future<void>.value()).then((_) async {
+      final entries = {..._entries}, watched = {..._watched}, markedOver = {..._markedOver};
+      if (value) {
+        _mark(key);
+        final old = _entries.remove(key);
+        if (old != null && !old.isNext) _markedOver[key] = old;
+        if (old != null && old.isNext && next != null) _entries[next.key] = _entries.remove(next.key) ?? next;
+      } else {
+        _watched.remove(key);
+        _marksUnsaved = true;
+        final old = _markedOver.remove(key);
+        if (old != null) _entries[key] = old;
+      }
+      try {
+        await _persist();
+      } catch (_) {
+        _entries..clear()..addAll(entries);
+        _watched..clear()..addAll(watched);
+        _markedOver..clear()..addAll(markedOver);
+        _unsaved = _marksUnsaved = false;
+        notifyListeners();
+        rethrow;
+      }
+    });
+    final settled = write.then<void>((_) {}, onError: (Object _, StackTrace stack) {});
+    _markWrite = settled;
+    settled.then((_) { if (identical(_markWrite, settled)) _markWrite = null; });
+    return write;
+  }
+
+  void _mark(VideoKey key) {
+    _watched..remove(key)..add(key);
+    _marksUnsaved = true;
+    // ponytail: the oldest marks go past 5000; the whole list is rewritten on each change. A table if that shows up.
+    while (_watched.length > 5000) { _watched.remove(_watched.first); }
   }
 
   Future<void> remove(String type, String videoId, {ContentScope? scope}) async {
@@ -102,14 +187,28 @@ class ViewingHistory extends ChangeNotifier {
 
   Future<void> clear() async {
     _entries.clear();
+    _watched.clear();
+    _markedOver.clear();
+    _marksUnsaved = true;
     await _persist();
   }
 
   Future<void> _persist() async {
+    _unsaved = true;
     notifyListeners();
     _prefs ??= await SharedPreferences.getInstance();
-    if (!await _prefs!.setString('viewingHistory', jsonEncode([for (final p in _entries.values) p.toJson()]))) {
+    if (_marksUnsaved) {
+      final marks = [for (final (type, videoId, scope) in _watched)
+        {'type': type, 'videoId': videoId, if (scope != null) 'scope': writeContentScope(scope)}];
+      if (!await store('watchedVideos', jsonEncode(marks))) throw StateError('Could not save watched videos');
+      _marksUnsaved = false;
+    }
+    if (!await store('viewingHistory', jsonEncode([for (final p in _entries.values) p.toJson()]))) {
       throw StateError('Could not save viewing progress');
     }
+    _unsaved = false;
   }
+
+  @protected
+  Future<bool> store(String key, String value) => _prefs!.setString(key, value);
 }

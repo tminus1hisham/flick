@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../addons.dart';
+import '../kit/cached_image.dart';
 import '../kit/focus.dart';
 import '../kit/refresh.dart';
 import '../kit/route.dart';
@@ -576,7 +577,7 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
     alignment: Alignment.bottomLeft, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: context.tv ? 640 : double.infinity),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (meta?.logo != null) ConstrainedBox(constraints: BoxConstraints(maxWidth: context.tv ? 320 : 220),
-          child: Image.network(meta!.logo!, height: context.tv ? 88 : 64, fit: BoxFit.contain, alignment: Alignment.centerLeft,
+          child: Image(image: CachedImage(meta!.logo!), height: context.tv ? 88 : 64, fit: BoxFit.contain, alignment: Alignment.centerLeft,
             semanticLabel: p.name, errorBuilder: (_, _, _) => _title(p.name)))
         else _title(p.name),
         if (meta?.description != null) Padding(padding: const EdgeInsets.only(top: 8),

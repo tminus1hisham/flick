@@ -174,3 +174,21 @@ Spec and cuts: `design/player-tools.md`.
 - `FocusFrame` creates its own semantics node, so `Semantics(selected:)` around it leaves the state on an unlabelled parent. The new tools merge them. `SpeedPanel` has the same structure and was left alone.
 
 - 2026-11-14 · Download a season: the "Download quality" row was cut from Settings. It pushed "Check for updates" off the TV App panel, and the season sheet holds the same saved choice. Also cut (ponytail): the "next five episodes" choice, the size estimate, a ring on every episode row and a season progress page; see design/season-download.md section 3.
+## Watched state and next episode (2026-11-08)
+
+Spec: `design/watched.md`.
+- Next episode is an ordinary history entry at position zero, not a new store: Continue Watching, Remove, the 100-entry limit and most-recent-first order come with it, and no timestamps are needed to tell which activity is latest.
+- Moving on from the Up Next card counts as finishing, because an anime outro can start the card at 90% and the 95% rule left the old episode in Continue Watching. The bar's Next button doesn't count: that is a skip.
+- Watch Now skips watched episodes and opens the title page when everything is seen, rather than replaying one. Cost: a rewatcher who finishes E1 isn't sent to E2 by Watch Now; autoplay and the row still are.
+- Clear history now clears watched marks too, and stays reachable when only marks remain.
+- Codex hit its usage limit before reviewing the spec or designing the rows. The user chose to let Claude design them this once (2026-11-07); Codex's spec review and visual review are still owed.
+
+
+## Backup and restore (2026-11-08)
+
+Spec: `design/backup.md`. From `morefeature.md`: My List, sources, history and settings were lost on uninstall.
+- A typed key table, not "copy every key": a restored file is untrusted and `Settings` getters cast, so a wrong-typed value would throw at startup. Other branches' new keys can't be silently missed: `test/backup_test.dart` fails naming any unclassified literal key. Agreed with the coordinating session.
+- Source links can hold private keys (raised by the coordinating session). The user chose "ask each time" over always including with a warning or always leaving them out. Leaving them out also strips them from the queue (`QueuedMovie.provider` is `addon.base`) and from addon-served posters; restoring such a file keeps this device's sources.
+- Replace with Undo, not merge. No passphrase, no automatic backups, no TV fallback without a picker (public Downloads can't be read back after reinstall). Wi-Fi only stays out: it lives natively with the downloads.
+- Codex was out of usage, so with the user's approval Claude designed the two sheets; Codex reviews them when it's back. From the renders: actions pinned under a scrolling list, and the consequence line moved above the counts, because on TV the counts ran past the fold and a remote can't scroll unfocusable text. Settings folded into that line rather than standing as a count-less row at the fold.
+- Open with Flick (2026-11-07): every link from another app is confirmed in a sheet before anything connects; cut: always-open, `.torrent` URL download, `file:`. See design/open-links.md.

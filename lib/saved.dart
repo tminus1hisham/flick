@@ -20,6 +20,8 @@ class Saved extends ChangeNotifier {
     myList = _read('myList');
     _likes = {...?_prefs.getStringList('likesV2') ??
       _prefs.getStringList('likes')?.map((id) => jsonEncode([id]))};
+    // A restore reloads this while screens are listening.
+    notifyListeners();
   }
 
   List<MetaPreview> _read(String key) {

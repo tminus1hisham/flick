@@ -7,6 +7,7 @@ import 'package:flick/history.dart';
 import 'package:flick/kit/route.dart';
 import 'package:flick/screens/player.dart';
 import 'package:flick/screens/anime.dart';
+import 'package:flick/screens/watched.dart';
 import 'package:flick/screens/discover.dart';
 import 'package:flick/screens/title.dart';
 import 'package:flick/state.dart';
@@ -362,6 +363,26 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Miruro episodes show and toggle the watched mark', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await history.load();
+    addTearDown(history.clear);
+    final anime = _Anime();
+    anime.find = (_) async => [card];
+    anime.list = (_) async => [episode];
+    await pump(tester, AnimeTab(client: anime));
+    await tester.enterText(find.byType(TextField), 'Naruto');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Naruto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Watched'), findsNothing);
+    await tester.tap(find.byType(WatchedToggle));
+    await tester.pumpAndSettle();
+    expect(history.isWatched('anime', 'anilist:${card.id}:${episode.number}'), isTrue);
+    expect(find.text('Watched'), findsOneWidget);
+  });
 
   testWidgets(
     'sub is default; choosing dub shows its own providers and download availability',

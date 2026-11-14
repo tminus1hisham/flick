@@ -220,8 +220,20 @@ Future<bool> isTv() async {
   }
 }
 
-/// Whether the phone has a validated network. True when it can't tell.
+/// Whether any of [addresses] can reach beyond this machine: not loopback, not self-assigned (169.254, fe80).
+bool routable(Iterable<InternetAddress> addresses) => addresses.any((a) => !a.isLoopback && !a.isLinkLocal);
+
+/// Whether the device has a validated network. True when it can't tell.
 Future<bool> networkOnline() async {
+  // Only Android has the native check. ponytail: elsewhere "has an address" stands in for "validated", so a virtual
+  // adapter (Hyper-V, WSL) or a router with no internet reads as online; a native check in the runner fixes that.
+  if (defaultTargetPlatform != TargetPlatform.android) {
+    try {
+      return routable([for (final i in await NetworkInterface.list()) ...i.addresses]);
+    } catch (_) {
+      return true;
+    }
+  }
   try {
     return await TorrentEngine._ch.invokeMethod<bool>('online') ?? true;
   } catch (_) {

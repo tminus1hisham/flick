@@ -143,6 +143,26 @@ extension MoviepireAddon on Addon {
 bool _validManifest(Object? m) =>
     m is Map && m['id'] is String && m['name'] is String && m['resources'] is List;
 
+/// The records of a source list that came from a backup file, which is untrusted: http(s) only, a valid manifest, one
+/// per manifest ID. [Addons.load] drops every source on one bad cast, so a bad record has to cost only itself.
+List<Map<String, Object?>> sanitizeAddonRecords(String json) {
+  final Object? rows;
+  try {
+    rows = jsonDecode(json);
+  } catch (_) {
+    return [];
+  }
+  if (rows is! List) return [];
+  final seen = <Object?>{};
+  return [
+    for (final row in rows)
+      if (row is Map && row['url'] is String && const {'http', 'https'}.contains(Uri.tryParse(row['url'] as String)?.scheme) &&
+          (row['scopeId'] == null || row['scopeId'] is String) && _validManifest(row['manifest']) &&
+          seen.add((row['manifest'] as Map)['id']))
+        row.cast<String, Object?>(),
+  ];
+}
+
 String? _str(Object? v) => v is String ? v : v is num ? '$v' : null;
 int? _int(Object? v) => v is num ? v.toInt() : null;
 
@@ -214,6 +234,8 @@ class Addons extends ChangeNotifier {
     }
     // Persist local identities before any custom content can create a checkpoint.
     if (migrate) { await _save(); }
+    // A restore reloads this while screens are listening.
+    notifyListeners();
   }
 
   Future<void> _save() async {
@@ -224,7 +246,11 @@ class Addons extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<Addon> get all => [..._bundled, ..._user];
+  /// Moviepire resolves inside an Android WebView, so it isn't offered anywhere else.
+  List<Addon> get all => [
+        ..._bundled.where((a) => !a.isMoviepire || defaultTargetPlatform == TargetPlatform.android),
+        ..._user,
+      ];
   List<Addon> get active => all.where(isEnabled).toList();
 
   bool isEnabled(Addon a) => a.locked || !_disabled.contains(a.id);

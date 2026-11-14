@@ -335,7 +335,8 @@ class LibtorrentEngine implements TorrentEngine {
   @override
   Future<void> setDownloadWifiOnly(bool on) async => _unsupported();
   @override
-  Future<TorrentProgress?> downloadStatus(int id) async => _unsupported();
+  // Nothing is ever kept here, so no torrent is a finished download. The stream race asks this of every entry.
+  Future<TorrentProgress?> downloadStatus(int id) async => null;
   @override
   Future<KeptTorrent> keep(int id, int file, {required String titleJson}) async => _unsupported();
   @override

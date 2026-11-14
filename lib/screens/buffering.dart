@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:flick/stall.dart';
+import '../kit/cached_image.dart';
 import '../kit/focus.dart';
 import '../kit/live_loading.dart';
 import 'package:flick/theme.dart';
@@ -413,7 +414,7 @@ class _ArtworkProgressState extends State<ArtworkProgress> with SingleTickerProv
     final text = _layers(title(FlickTokens.textSecondary), title(FlickTokens.accent), progress, sweep);
     final fade = MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.artworkFadeDuration;
     // Until its first frame an image shows the layer below it, then crossfades over that layer and replaces it.
-    Widget image(String url, Widget below) => Image.network(url,
+    Widget image(String url, Widget below) => Image(image: CachedImage(url),
       key: ValueKey(url),
       fit: BoxFit.contain,
       frameBuilder: (_, child, frame, _) => AnimatedSwitcher(

@@ -8,17 +8,26 @@ import '../playback.dart';
 import '../stall.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../upnext.dart';
 import 'buffering.dart';
 import 'title.dart';
 
-/// The episode Watch Now opens: the latest unfinished one, otherwise the first of the show. History keeps unfinished
-/// videos only, so a fully watched episode can't lead to the one after it.
-Video? videoToWatch(Meta meta, Iterable<WatchProgress> entries) {
+/// The episode Watch Now opens: the latest history entry for this show, unfinished or next up. Otherwise the first
+/// unwatched episode after its latest mark, or null if there's none, because nothing already seen starts by itself.
+/// Otherwise the first of the show.
+Video? videoToWatch(Meta meta, Iterable<WatchProgress> entries, {Iterable<VideoKey> watched = const []}) {
   for (final e in entries) {
     if (e.type != meta.type) continue;
     for (final v in meta.videos) {
       if (v.id == e.videoId && videoScope(v.id, meta.scope) == videoScope(e.videoId, e.scope)) return v;
     }
+  }
+  VideoKey keyOf(Video v) => (meta.type, v.id, videoScope(v.id, meta.scope));
+  final episodes = {for (final v in meta.videos) keyOf(v): v};
+  final seen = watched.toSet();
+  for (final mark in seen) {
+    final v = episodes[mark];
+    if (v != null) return nextUnwatched(meta.videos, v.id, (next) => seen.contains(keyOf(next)));
   }
   final regular = meta.videos.where((v) => (v.season ?? 0) >= 1);
   final videos = (regular.isEmpty ? meta.videos : regular).toList()..sort((a, b) {
@@ -73,7 +82,7 @@ class _WatchNowScreenState extends State<WatchNowScreen> {
         _poster = meta.poster ?? p.poster;
       });
       final series = p.type != 'movie';
-      final video = series ? videoToWatch(meta, history.entries) : null;
+      final video = series ? videoToWatch(meta, history.entries, watched: history.watchedLatestFirst) : null;
       final Playback? playback = !series
           ? (title: meta.name, subtitle: null, logo: meta.logo, poster: meta.poster ?? p.poster, type: meta.type,
               videoId: meta.id, season: null, episode: null, scope: videoScope(meta.id, meta.scope), meta: meta)

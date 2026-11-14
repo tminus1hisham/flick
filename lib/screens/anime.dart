@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'discover.dart';
 import 'resume.dart';
+import 'watched.dart';
 
 String _message(Object error) => error is AnimeException
     ? error.toString()
@@ -328,6 +329,17 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
     setState(() => _episodes = widget.anime.episodes(widget.card.id));
     await _episodes;
   }
+  /// Miruro passes no episode list to the player, so marking here moves no Continue Watching card on.
+  String? _failed;
+  Future<void> _toggle(String id, bool watched) async {
+    setState(() => _failed = null);
+    try {
+      await history.setWatched('anime', id, !watched);
+      HapticFeedback.selectionClick();
+    } catch (_) {
+      if (mounted) setState(() => _failed = id);
+    }
+  }
   @override
   void dispose() {
     widget.cancel();
@@ -369,14 +381,24 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
         if (episodes.isEmpty) {
           return const SingleChildScrollView(child: Center(child: Text('No episodes available.')));
         }
-        return ListView.builder(
+        return ListenableBuilder(listenable: history, builder: (context, _) => ListView.builder(
           itemCount: episodes.length,
           itemBuilder: (context, index) {
             final episode = episodes[index];
+            final id = 'anilist:${widget.card.id}:${episode.number}';
+            final watched = history.isWatched('anime', id);
+            final started = history.position('anime', id) > Duration.zero;
             return ListTile(
+              key: ValueKey(id),
               leading: Text('${episode.number}', style: FlickText.metadata),
               title: Text(episode.title),
-              trailing: const Icon(Icons.chevron_right),
+              subtitle: _failed == id
+                  ? Semantics(liveRegion: true, child: Text("Couldn't save that. Try the eye again.",
+                      style: FlickText.metadata.copyWith(color: FlickTokens.danger)))
+                  : started ? const Text('In progress') : watched ? const Text('Watched') : null,
+              trailing: WatchedToggle(watched: watched,
+                label: 'Mark episode ${episode.number} ${watched ? 'unwatched' : 'watched'}',
+                onPressed: () => _toggle(id, watched)),
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -390,7 +412,7 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
               ),
             );
           },
-        );
+        ));
       },
     )),
   );
