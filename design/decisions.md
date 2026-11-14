@@ -172,3 +172,13 @@ Spec and cuts: `design/player-tools.md`.
 - Flick's own swipe handling rather than media_kit's `volumeGesture`/`brightnessGesture`, whose stock indicator can't match Afterglow. It reads raw pointer events, not a `VerticalDragGestureRecognizer`: media_kit's controls always enter their own vertical drag with the device's touch slop, smaller than Flick's 12 dp hysteresis, so a recognizer of ours would always lose the arena. Raw events also leave taps and double taps alone.
 - Viewing history moved from Settings' Playback stop to App (user's choice, 2026-11-08). The swipe switch had to go in Playback, which then ran 58 px past 360x640 at normal text. History is the app's data, and App held only updates. On `main`, App is Android-only (the updater installs APKs), so on `main` App shows on every platform and only the update row is Android-only.
 - `FocusFrame` creates its own semantics node, so `Semantics(selected:)` around it leaves the state on an unlabelled parent. The new tools merge them. `SpeedPanel` has the same structure and was left alone.
+
+## Watched state and next episode (2026-11-08)
+
+Spec: `design/watched.md`.
+- Next episode is an ordinary history entry at position zero, not a new store: Continue Watching, Remove, the 100-entry limit and most-recent-first order come with it, and no timestamps are needed to tell which activity is latest.
+- Moving on from the Up Next card counts as finishing, because an anime outro can start the card at 90% and the 95% rule left the old episode in Continue Watching. The bar's Next button doesn't count: that is a skip.
+- Watch Now skips watched episodes and opens the title page when everything is seen, rather than replaying one. Cost: a rewatcher who finishes E1 isn't sent to E2 by Watch Now; autoplay and the row still are.
+- Clear history now clears watched marks too, and stays reachable when only marks remain.
+- Codex hit its usage limit before reviewing the spec or designing the rows. The user chose to let Claude design them this once (2026-11-07); Codex's spec review and visual review are still owed.
+

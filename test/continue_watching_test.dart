@@ -95,6 +95,33 @@ void main() {
   }
 
   for (final tv in [false, true]) {
+    testWidgets('a next episode reads as one and opens with no resume choice (${tv ? 'TV' : 'phone'})', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await history.save(WatchProgress(type: 'series', videoId: 'tt1:2:2', title: 'Saved title', position: const Duration(minutes: 20),
+        duration: const Duration(minutes: 20)), next: WatchProgress(type: 'series', videoId: _video.id, title: 'Saved title',
+          subtitle: 'Saved episode', position: Duration.zero, duration: Duration.zero, isNext: true));
+      await pump(tester, const Scaffold(body: DiscoverScreen()), tv: tv);
+      await tester.scrollUntilVisible(find.text('Continue Watching'), 250, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Next episode'), findsOneWidget);
+      expect(find.textContaining('Resume'), findsNothing);
+      if (tv) {
+        final frame = tester.widget<FocusFrame>(find.widgetWithText(FocusFrame, 'Next episode').first);
+        expect(frame.semanticLabel, 'Saved title, Saved episode, next episode');
+        final detector = find.descendant(of: find.widgetWithText(FocusFrame, 'Next episode').first,
+          matching: find.byType(FocusableActionDetector));
+        tester.widget<FocusableActionDetector>(detector).focusNode!.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      } else {
+        expect(find.bySemanticsLabel('Saved title, Saved episode, next episode'), findsOneWidget);
+        await tester.tap(find.text('Next episode'));
+      }
+      await tester.pumpAndSettle();
+      expect(tester.widget<StreamsScreen>(find.byType(StreamsScreen)).video.id, _video.id);
+      expect(find.textContaining('Resume'), findsNothing);
+      semantics.dispose();
+    });
+
     testWidgets('Discover resumes exact episode with fresh source lookup (${tv ? 'TV' : 'phone'})', (tester) async {
       final semantics = tester.ensureSemantics();
       await history.save(progress());

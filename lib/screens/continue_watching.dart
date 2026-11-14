@@ -35,7 +35,8 @@ class ContinueWatching extends StatelessWidget {
             key: ValueKey(progress.key), padding: const EdgeInsets.only(right: FlickTokens.railGap),
             child: Builder(builder: (context) {
               void open() => Navigator.push(context, MaterialPageRoute(builder: (_) => WatchSourcesScreen(progress)));
-              final label = '${progress.title}, ${progress.subtitle ?? ''}, resume at ${playerTime(progress.position)}';
+              final label = '${progress.title}, ${progress.subtitle ?? ''}, '
+                  '${progress.isNext ? 'next episode' : 'resume at ${playerTime(progress.position)}'}';
               final content = Container(
                 width: context.tv ? 280 : 220,
                 padding: const EdgeInsets.all(12),
@@ -46,7 +47,8 @@ class ContinueWatching extends StatelessWidget {
                     style: context.tv ? FlickTv.body : FlickText.body),
                   if (progress.subtitle != null) Text(progress.subtitle!, maxLines: 1,
                     overflow: TextOverflow.ellipsis, style: context.tv ? FlickTv.meta : FlickText.metadata),
-                  Text('Resume · ${playerTime(progress.position)}', style: context.tv ? FlickTv.meta : FlickText.metadata),
+                  Text(progress.isNext ? 'Next episode' : 'Resume · ${playerTime(progress.position)}',
+                    style: context.tv ? FlickTv.meta : FlickText.metadata),
                 ]),
               );
               if (context.tv) { return RevealArea(child: FocusFrame.button(
