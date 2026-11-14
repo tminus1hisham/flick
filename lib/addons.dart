@@ -430,6 +430,13 @@ class Addons extends ChangeNotifier {
   List<Addon> autoSources(String type, String videoId) =>
       streamSources(type, videoId).where((a) => !a.isMoviepire).toList();
 
+  /// Asks every automatic source now, so a lookup made within the stream answers' life finds them ready.
+  void warmStreams(String type, String videoId) {
+    for (final a in autoSources(type, videoId)) {
+      unawaited(streams(a, type, videoId).then<void>((_) {}, onError: (Object _) {}));
+    }
+  }
+
   /// Streams Flick can open; `ytId`-only (and other unplayable) entries are dropped.
   Future<List<AddonStream>> streams(Addon a, String type, String videoId) async {
     if (a.isMoviepire) return moviepireStreams(type, videoId, owner: Object());

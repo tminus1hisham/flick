@@ -48,7 +48,7 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 
 ### 25. Medium priority: finish or drop the unmerged branches
 
-- `backup-restore` (`../stremio-backup`), `open-links` and `watched-state` (`../stremio-watched`) were unmerged on 2026-11-13, alongside `continue-watching`, `data-controls` and `splash-redesign`. `backup-restore` needs the `videoFit` and `swipeControls` keys added before it merges.
+- `backup-restore` (`../stremio-backup`), `open-links` and `watched-state` (`../stremio-watched`) were unmerged on 2026-11-13, alongside `continue-watching`, `data-controls` and `splash-redesign`. `backup-restore` needs the `videoFit` and `swipeControls` keys added before it merges. `open-links` covers sharing a magnet, video link or IMDb link into Flick, and `watched-state` covers watched marks on episodes and posters; finish those rather than building either again.
 
 ### 26. Low priority: build tabs on first visit, and the rest of the artwork cache
 
@@ -71,7 +71,7 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 
 Ideas from a review of the stream and download code on 2026-11-13. "No match" means a search of `lib/` found nothing.
 
-- **Look up streams when the title opens.** Lookup starts when Watch Now is pressed, and movies wait for meta before querying. Stream answers are already reused for 2 minutes (`_recentGet` in `lib/addons.dart`), so a lookup begun on opening the title is ready at the press. Check first how much the movie Title screen already does by listing streams inline. **Done when:** a test shows Watch Now within 2 minutes of opening a title makes no new stream request.
+- **Look up streams earlier, the rest.** Watch Now already asks at the tap for a film and for a show's unfinished episode in history (`Addons.warmStreams`, 2026-11-13). Still waiting for the title's details: a show with no history, and the Title page, where an episode's streams are asked for only when its row is opened. **Done when:** opening a show's Title page asks for the episode Watch Now would play (`videoToWatch`), and a test shows opening that episode within 2 minutes makes no new stream request.
 - **Warm the next episode's torrent earlier.** `_prefetch` in `lib/screens/player.dart` runs only when the Up Next card shows, 30 s before the end. **Done when:** the next episode's torrent has metadata and its first pieces from about 80% of the current one, at low priority, and is released if the viewer leaves.
 - **Source health.** Every lookup waits for every source, up to the 15 s timeout. **Done when:** a source that failed or answered slowly over the last few days is ranked lower and not waited for, and its row in Sources says so.
 
@@ -215,7 +215,9 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Remaining on a phone:** a cold start with Wi-Fi and data off shows Home's rows and posters; pull-to-refresh brings new rows; Back from each tab; storage used by the image folder after a long browse. Nothing here has run on a device, and cold-start time has not been measured before or after.
 - **Evidence:** `test/startup_test.dart`, `test/cached_image_test.dart`, the recent-answer tests in `test/addons_test.dart`.
 
-### 32. Remembered release: device acceptance
+### 32. Remembered release and early stream lookup: device acceptance
+
+- **Early lookup, remaining on a phone:** time from the Watch Now tap to first frame for a film on a slow source, three runs each way. The saving is at most the time the title's details take, and has not been measured.
 
 - **Implemented (branch `stream-memory`, 2026-11-13):** a release that stays the player's stream for two minutes is saved for its film or show (`lib/stream_memory.dart`, kept in `Settings`, 200 titles). The title's next start tries it alone before any race: the same torrent first (a season pack), otherwise the same release group from the same source. One that fails is forgotten and the normal race follows. It is not promoted above today's quality limit.
 - **Remaining on a phone and a TV:** time from Watch Now to first frame for episode 2 of a show, three runs with and without a saved release; Continue Watching resuming the same film; a remembered release with no peers left costing no more than the 20 s window; Wi-Fi to mobile data not promoting a 1080p release. The time saved has not been measured.

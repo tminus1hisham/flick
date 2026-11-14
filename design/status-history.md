@@ -2,6 +2,19 @@
 
 Moved out of `CLAUDE.md` on 2026-11-13 so it is not loaded into every session. Each section records what was built, how it was verified and what was not. Read the section for an area before changing it. Add new entries at the top, newest first. Text is unchanged from `CLAUDE.md`, including notes later sections supersede.
 
+## Status as of 2026-11-13
+
+### Remembered release and early stream lookup (branch `stream-memory`, worktree `../stremio-stream-memory`, unmerged, not pushed)
+
+From a review of the stream and download code that also added `improvements.md` items 28 to 31.
+- **Remembered release.** A release that stays the player's stream for two minutes (`rememberAfter`) is saved for its film or show when `StreamStarter.close()` runs. `titleKey` gives every episode its show's key and keeps custom providers apart. The mark is the torrent's info-hash, or the release group (`bingeGroup`) with the source's `scopeId`; a plain link has no mark.
+- The title's next lookup moves that release to the front and tries it alone, without using one of the three race rounds. The same torrent matches first (a season pack serves the next episode), then the same group from the same source. One that fails is forgotten. It is not promoted above the lower of `qualityLimit` and Maximum quality.
+- Marks live in `Settings` under `streamMarks`, 200 titles, oldest dropped. `backup-restore` does not know this key.
+- The two minutes run by the clock from when the stream became current, so loading and paused time count. `lib/screens/player.dart` was not changed, because another session had uncommitted work in it.
+- **Early stream lookup.** Watch Now asks the stream sources (`Addons.warmStreams`) at the tap, beside the title's details instead of after them: for a film, and for a show whose unfinished episode is in history. The player's own lookup then reuses those answers (`_recentGet`, 2 minutes). A show with no history still waits for its details, because the episode isn't known before them. The Title page's episode list is unchanged.
+
+Verification: full Flutter run 1108 pass (`build/stream-memory-full.log`); `flutter analyze lib test` clean. With each change set aside its tests fail (season pack, release group and forgotten on failure; the film and history lookups before details). The design gates, Kotlin tests and an APK were not run (no layout or Android code changed). Nothing has run on a device and the time saved is unmeasured (`improvements.md` item 32).
+
 ## Status as of 2026-11-08
 
 ### Windows matches Android TV; multiview seeking (branch `xplat-parity`, merged into `main` 2026-11-08 at the user's request)
