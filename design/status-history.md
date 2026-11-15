@@ -2,6 +2,12 @@
 
 Moved out of `CLAUDE.md` on 2026-11-13 so it is not loaded into every session. Each section records what was built, how it was verified and what was not. Read the section for an area before changing it. Add new entries at the top, newest first. Text is unchanged from `CLAUDE.md`, including notes later sections supersede.
 
+## Windows/TV parity merged and launched (2026-11-15)
+
+At the user's request, committed the parity work as `776af9c` and fast-forwarded `main` to it. Closed the older installed Flick gracefully and launched the normal release at `build/windows/x64/runner/Release/flick.exe`; its Flick window responds (PID 1928 at verification). The installed folder and desktop shortcut were not replaced. No push. Unrelated editor, nested worktree and generated-header changes remain untouched.
+
+The passing validation below applies to the merged source. Integration changed no application behavior; the only additional source edits removed trailing spaces from two vendored comment lines. Reviewed improvements.md item 24 against this launch and prior checks: provider playback, real downloads/recovery and physical TV/accessibility acceptance remain outstanding, so those portions stay in the backlog. Tests were not repeated for the fast-forward and documentation update.
+
 ## Windows and TV player/features parity (2026-11-15)
 
 User requested the reported desktop/mobile gaps be addressed for Windows and TV, then explicitly approved webview_windows. Work is on `windows-tv-parity`; no commit/push or installed-app replacement. The existing installed Flick process was preserved, and no physical phone/TV was controlled.
