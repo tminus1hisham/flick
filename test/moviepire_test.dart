@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -19,8 +20,30 @@ void main() {
       return call.method == 'resolve' ? {'url': url, 'headers': {'Referer': 'https://stellarconductornexus.com/'}} : null;
     });
   });
-  tearDown(() => messenger.setMockMethodCallHandler(Moviepire.channel, null));
+  tearDown(() {
+    messenger.setMockMethodCallHandler(Moviepire.channel, null);
+    Moviepire.desktopResolve = null;
+    Moviepire.desktopCancel = null;
+    debugDefaultTargetPlatformOverride = null;
+  });
   http.Response json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status);
+
+  test('Windows uses its browser resolver and cancels the exact request', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final cancelled = <String>[];
+    String? request;
+    Moviepire.desktopResolve = (args) async {
+      request = args['requestId'] as String;
+      expect(args['tmdb'], 155);
+      return {'url': url, 'headers': <String, String>{}};
+    };
+    Moviepire.desktopCancel = (id) async => cancelled.add(id);
+    final client = Moviepire(client: MockClient((_) async => json({'movie_results': [{'id': 155}]})));
+    expect((await client.resolve('movie', 'tt0468569', owner: Object()))?.url, url);
+    expect(cancelled, [request]);
+    expect(calls, isEmpty);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   test('only canonical movie and fully specified episode identities are supported', () {
     expect(moviepireIdentity('movie', 'tt0468569'), (imdb: 'tt0468569', season: null, episode: null));

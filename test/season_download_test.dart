@@ -188,8 +188,8 @@ void main() {
     expect(s.queued, 1);
   });
 
-  test('off Android only direct links are candidates', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+  test('iOS only accepts direct download candidates', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     answers['tt1:1:1'] = [_torrent('t', seeds: 500), _direct('https://x.test/1')];
     answers['tt1:1:2'] = [_torrent('t', seeds: 500)];
     final s = season([_ep(1), _ep(2)]);

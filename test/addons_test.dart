@@ -166,13 +166,15 @@ void main() {
     });
   });
 
-  test('Moviepire is offered on Android only: it resolves in an Android WebView', () {
+  test('Moviepire is offered where its system browser resolver exists', () {
     final a = Addons(client: MockClient((_) async => http.Response('', 500)));
     expect(a.all.any((x) => x.isMoviepire), isTrue);
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
+      expect(a.all.any((x) => x.isMoviepire), isTrue);
+      expect(a.streamSources('movie', 'tt0012349').any((x) => x.isMoviepire), isTrue);
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       expect(a.all.any((x) => x.isMoviepire), isFalse);
-      expect(a.streamSources('movie', 'tt0012349').any((x) => x.isMoviepire), isFalse);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

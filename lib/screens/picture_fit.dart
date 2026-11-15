@@ -32,7 +32,7 @@ class PictureFitRow extends StatelessWidget {
     builder: (context, fit, _) => ToolRow(
       icon: Icons.fit_screen,
       label: 'Picture',
-      // Always the sheet's first row, so the remote starts here.
+      // The remote starts on the picture choice, with playback options reachable above it.
       child: ToolChoices<BoxFit>(label: 'Picture', options: pictureFits, value: fit, onChanged: onChanged, autofocus: context.tv),
     ),
   );

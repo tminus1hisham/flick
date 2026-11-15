@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 const moviepireId = 'dev.local.flick.moviepire';
@@ -43,6 +44,8 @@ class Moviepire {
   Moviepire({required http.Client client}) : _http = client;
   final http.Client _http;
   static const channel = MethodChannel('flick/moviepire');
+  static Future<Map<String, Object?>?> Function(Map<String, Object?>)? desktopResolve;
+  static Future<void> Function(String)? desktopCancel;
   final _requests = <Object, String>{};
 
   Future<MoviepireSource?> resolve(String type, String videoId, {required Object owner}) async {
@@ -68,11 +71,13 @@ class Moviepire {
       if (results.length != 1 || results.single is! Map) throw const FormatException('Ambiguous title');
       final id = (results.single as Map)['id'];
       if (id is! int || id <= 0) throw const FormatException('Invalid TMDB ID');
-      final media = await channel.invokeMapMethod<String, dynamic>('resolve', {
+      final args = <String, Object?>{
         'requestId': request, 'type': type, 'tmdb': id,
         if (identity.season != null) 'season': identity.season,
         if (identity.episode != null) 'episode': identity.episode,
-      }).timeout(const Duration(minutes: 2));
+      };
+      final media = await (defaultTargetPlatform == TargetPlatform.windows && desktopResolve != null
+          ? desktopResolve!(args) : channel.invokeMapMethod<String, dynamic>('resolve', args)).timeout(const Duration(minutes: 2));
       check();
       if (media == null || media['url'] is! String || !moviepireMediaUrl(media['url'] as String) || media['headers'] is! Map) {
         throw const FormatException('Invalid media response');
@@ -94,13 +99,15 @@ class Moviepire {
     } on http.ClientException {
       throw const MoviepireException('Could not reach Moviepire. Check your connection and retry.');
     } on MissingPluginException {
-      throw const MoviepireException('Moviepire requires Android System WebView.');
+      throw const MoviepireException('Moviepire requires a supported system browser.');
     } on PlatformException catch (e) {
       if (e.code == 'cancelled') throw _cancelled;
       throw MoviepireException(switch (e.code) {
         'busy' => 'Another Moviepire lookup is open. Finish or cancel it first.',
         'timeout' => 'Moviepire took too long. Try again.',
-        'unsupported' => 'Update Android System WebView to use Moviepire.',
+        'unsupported' => defaultTargetPlatform == TargetPlatform.windows
+            ? 'Install or update Microsoft Edge WebView2 Runtime to use Moviepire.'
+            : 'Update Android System WebView to use Moviepire.',
         _ => 'Moviepire could not resolve a playable source. Retry or choose another source.',
       });
     } finally {
@@ -118,6 +125,10 @@ class Moviepire {
 
   Future<void> _cancel(String request) async {
     try {
+      if (defaultTargetPlatform == TargetPlatform.windows && desktopCancel != null) {
+        await desktopCancel!(request);
+        return;
+      }
       await channel.invokeMethod<void>('cancel', {'requestId': request});
     } on PlatformException { /* The Activity may already be destroyed. */
     } on MissingPluginException { /* No native session exists. */ }

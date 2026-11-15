@@ -1232,9 +1232,18 @@ class _PlayerScreenState extends State<PlayerScreen>
     _upNext();
   }
 
-  void _setAutoplay(bool on) {
+  Future<void> _setAutoplay(bool on) async {
+    try {
+      await settings.saveAutoplayNext(on);
+    } catch (_) {
+      await settings.restoreSaved();
+      if (mounted) {
+        _controlNotice.value = 'Could not save autoplay. Try again.';
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() {
-      settings.autoplayNext = on;
       _counted = Duration.zero;
     });
     _upNext();
@@ -2435,6 +2444,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     context,
     (_) => PlayerToolsPanel(
       rows: [
+        if (!widget.live) PlaybackOptions(onChanged: () {
+          if (!mounted) return;
+          _counted = Duration.zero;
+          _applySegments();
+          if (settings.skipSegments && _lookup == null) _loadSegments();
+          _upNext();
+          _tvRefresh.value++;
+        }),
         ?_fitRow(),
         ?_sleepRow(),
         ?_syncRow(),
@@ -2554,7 +2571,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     final segments = settings.skipSegments
         ? mergeSegments(_lookup, chapterSegments(_chapters))
         : null;
-    if (segments == _segments) return;
+    if (segments == _segments &&
+        (segments == null || _skips?.auto == settings.autoSkip)) {
+      return;
+    }
     _segments = segments;
     _skips = segments == null
         ? null
@@ -3278,12 +3298,15 @@ class _PlayerScreenState extends State<PlayerScreen>
                 onSkip: skip == null ? null : _skipOffered,
                 skip: SkipButton(kind: skip, onPressed: _skipOffered),
                 onQueue: _hasQueue ? () => _showQueue(context) : null,
-                modal: _queueShowing || _controlNotice.value != null,
+                modal: _queueShowing || _sheetShowing || _controlNotice.value != null,
                 onChooseSource: widget.live && _hasQueue
                     ? () => _showQueue(context)
                     : null,
                 onSpeed: widget.live ? null : () => _showSpeed(context),
                 onTools: () => _showTools(context),
+                onFullscreen: device.desktop
+                    ? () => Actions.invoke(context, const FullscreenIntent())
+                    : null,
                 chapters: _chapters,
                 live: widget.live,
                 liveRange: _liveRange.value,

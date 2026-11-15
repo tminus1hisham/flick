@@ -4,12 +4,52 @@ import 'package:flutter/services.dart';
 import '../chapters.dart';
 import '../kit/focus.dart';
 import '../player_keys.dart';
+import '../state.dart';
 import '../theme.dart';
 
 /// How long the lock chip must be held. A threshold, not a transition.
 const unlockHold = Duration(milliseconds: 800);
 
 enum GestureKind { brightness, volume }
+
+/// The same saved playback choices are available without leaving the video.
+class PlaybackOptions extends StatefulWidget {
+  const PlaybackOptions({required this.onChanged, super.key});
+  final VoidCallback onChanged;
+  @override
+  State<PlaybackOptions> createState() => _PlaybackOptionsState();
+}
+
+class _PlaybackOptionsState extends State<PlaybackOptions> {
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _save(Future<void> Function() save) async {
+    if (_saving) return;
+    setState(() { _saving = true; _error = null; });
+    try {
+      await save();
+      widget.onChanged();
+    } catch (_) {
+      await settings.restoreSaved();
+      if (mounted) _error = 'Could not save playback options. Try again.';
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+    ToolRow(icon: Icons.skip_next, label: 'Autoplay next episode', value: settings.autoplayNext ? 'On' : 'Off',
+      onTap: () => _save(() => settings.saveAutoplayNext(!settings.autoplayNext))),
+    ToolRow(icon: Icons.fast_forward, label: 'Skip intro button', value: settings.skipSegments ? 'On' : 'Off',
+      onTap: () => _save(() => settings.saveSkipSegments(!settings.skipSegments))),
+    if (settings.skipSegments)
+      ToolRow(icon: Icons.auto_awesome, label: 'Auto-skip intros and recaps', value: settings.autoSkip ? 'On' : 'Off',
+        onTap: () => _save(() => settings.saveAutoSkip(!settings.autoSkip))),
+    if (_error != null) Text(_error!, style: FlickText.metadata.copyWith(color: context.flick.danger)),
+  ]);
+}
 
 /// The sheet behind the player's tune button. Spec: design/player-tools.md.
 class PlayerToolsPanel extends StatelessWidget {

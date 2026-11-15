@@ -1,0 +1,23 @@
+# Windows and TV playback parity
+
+User scope, 2026-11-15: address the reported player layout/options and missing Moviepire, preview and torrent-download features on Windows and TV. Reuse the approved Afterglow controls, sheets and TV focus contract; no new design direction. User separately approved webview_windows for Windows browser features. Unrelated backlog features remain outside this change.
+
+## Behavior
+
+- Windows keeps the TV shell. Mouse movement/click reveals the player bar without continually moving keyboard focus; the bar stays while the pointer is over its controls. Timeline clicks seek; dragging previews locally and commits one seek on release. Unknown-duration/live streams retain their existing seeking limits. Space after mouse reveal and F11/fullscreen remain available.
+- TV retains hidden Left/Right seeking, remote traversal, Up-to-Skip/Up Next, Back layering and modal focus isolation. Speed, subtitles/audio, queue, Next, volume and Player tools retain their existing behavior. Icon actions have tooltips. Player tools now exposes saved autoplay, Skip intro button and auto-skip choices on every non-live player. Changes apply to the current video, with failure recovery; intro data must exist for skipping.
+- Windows Moviepire uses the same canonical IMDb-to-TMDB mapping and explicit source action as Android TV. Verification is a cancellable route owned by its request. WebView2 blocks popups, permissions and browser downloads. Request interception starts before navigation and follows cross-origin renderer sessions; only existing provider pages/assets are admitted. Dynamic token requests use the existing public-IP-checked, DNS-pinned TLS connector and do not follow redirects. Media candidates are blocked in the browser, checked as bounded HLS playlists and handed to Flick's player. Cookies come from the exact media URL's browser scope. Autostream and prefetch never start verification.
+- Windows previews use a private local page mapped to a fixed HTTPS origin, matching Android's muted YouTube/direct-video behavior. Addon values are escaped JSON. Leaving or backgrounding stops playback; setup and disposal are coordinated. Failure retains Home's artwork and external trailer action. Previews remain opt-in. Android TV keeps its existing native implementation.
+- Windows torrents use stable per-hash app storage so pinning a playing stream never moves files under the player. Existing per-file Downloads persistence restores unfinished work. Progress is file-relative, playback has priority, manual pauses persist through the existing manager, and completed siblings are preserved during removal or later streaming cleanup. Windows exposes storage, while Android-only network/update/notification controls stay platform-specific. Downloads stop when the Windows app exits; no service/tray work was requested.
+
+## Verification and limits
+
+Source and widget regressions cover mouse/remote behavior, the complete control row at 1.3x text, persisted choices/current-video skipping, platform source/settings visibility, download pinning and progress, completed-sibling preservation, restart priority and unsafe file paths, provider URL policy, compressed token-response headers and escaped preview HTML. Full runs and final artifact results are recorded in `design/status-history.md`.
+
+Native WebView2 smoke evidence: `build/parity_browser_probe.dart`, `build/parity-browser-probe.log`. Uses an isolated profile and local test page, not user settings or provider media. Checks native calls, request interception/fulfillment, cookies and dispose/recreate. Cross-origin coverage is checked with a second local origin. This does not establish Moviepire availability, a successful challenge or decoded video.
+
+Layout evidence: `build/parity-player-{1.0,1.3}.png`, `build/parity-tools-{1.0,1.3}.png`, exported by `build/parity_visual_test.dart`. Uses real widgets/fonts with a test video background. Root inspection found no clipping. No independent visual critic or hardware accessibility verdict is claimed. Independent static review used supplied browser/download excerpts; its compression, teardown and completed-sibling findings were fixed and regression-checked.
+
+Remaining acceptance is consolidated in `improvements.md` item 24 and the existing Moviepire/TV device scenarios. Do not mistake a build or mocked playback for provider/hardware acceptance. The installed Flick process was not stopped or overwritten and no phone was controlled.
+
+Native session API reference: [Microsoft WebView2 ICoreWebView2_11](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2_11).

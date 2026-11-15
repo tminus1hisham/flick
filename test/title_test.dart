@@ -367,7 +367,7 @@ void main() {
     expect(find.widgetWithText(ChoiceChip, 'All'), findsOneWidget);
   });
 
-  testWidgets('on Windows torrent rows play but offer no torrent download; direct links keep Download', (tester) async {
+  testWidgets('Windows torrent rows offer downloads alongside direct links', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
       await _open(
@@ -380,8 +380,8 @@ void main() {
 
       expect(find.text('The.Kid.1921.1080p'), findsOneWidget);
       expect(find.textContaining('need the Android app'), findsNothing);
-      expect(find.bySemanticsLabel(RegExp('Download torrent')), findsNothing);
-      expect(find.byTooltip('Download torrent'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Download torrent')), findsWidgets);
+      expect(find.byTooltip('Download torrent'), findsNWidgets(2));
       expect(find.text('The.Kid.direct'), findsOneWidget);
       expect(find.byTooltip('Download'), findsOneWidget);
     } finally {

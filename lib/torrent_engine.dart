@@ -1,5 +1,5 @@
 // Dart port of the streaming half of Torrents.kt and StreamServer.kt over the native bridge in
-// design/windows-torrents.md (MethodChannel flick/libtorrent). Streaming only: downloads stay on Android.
+// design/windows-torrents.md (MethodChannel flick/libtorrent).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -8,6 +8,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'torrent.dart';
 import 'torrent_http.dart';
@@ -21,7 +23,12 @@ Never _unsupported() => throw UnsupportedError('Torrent downloads need the Andro
 class _File {
   _File(Map<Object?, Object?> m)
       : index = m['index'] as int, path = m['path'] as String, offset = (m['offset'] as num).toInt(),
-        size = (m['size'] as num).toInt(), pad = m['pad'] == true;
+        size = (m['size'] as num).toInt(), pad = m['pad'] == true {
+    if (index < 0 || offset < 0 || size < 0 || path.isEmpty || path.startsWith(RegExp(r'[/\\]')) ||
+        path.contains(':') || path.split(RegExp(r'[/\\]')).any((part) => part == '..' || part == '.')) {
+      _fail('Unsafe torrent file path');
+    }
+  }
   final int index, offset, size;
   final String path;
   final bool pad;
@@ -60,6 +67,10 @@ class _Entry {
   var alive = true;
   var gen = 0;
   int? activeFile;
+  final pinned = <int>{};
+  bool paused = false;
+  bool preserveData = false;
+  String? wanted;
   _Meta? meta;
   final verified = <int>{};
   final conns = <_Conn>{};
@@ -107,12 +118,13 @@ class LibtorrentEngine implements TorrentEngine {
   final _allConns = <_Conn>{};
   ServerSocket? _server;
   Timer? _tick, _watchdog;
+  bool _playbackActive = false;
+  Set<int> _streamingIds = {};
 
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
   @override
   Future<int> add(String magnet, String dir, {bool downloadOnly = false}) async {
-    if (downloadOnly) _unsupported();
     final hash = infoHashOf(magnet);
     for (final MapEntry(key: id, value: e) in _entries.entries) {
       if (e.alive && hash != null && e.hash == hash) {
@@ -125,8 +137,16 @@ class LibtorrentEngine implements TorrentEngine {
       }
     }
     if (_tick == null) await _start(dir);
-    final id = await _ch.invokeMethod<int>('add', {'magnet': magnet, 'dir': dir});
-    _entries[id!] = _Entry(dir, hash);
+    // A later Download action can pin a playing torrent without moving files under mpv.
+    final dataDir = defaultTargetPlatform == TargetPlatform.windows && hash != null ? await downloadDir(hash) : dir;
+    var preserveData = false;
+    if (defaultTargetPlatform == TargetPlatform.windows && hash != null) {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = jsonDecode(prefs.getString('downloads') ?? '[]');
+      preserveData = saved is List && saved.any((row) => row is Map && row['hash'] == hash);
+    }
+    final id = await _ch.invokeMethod<int>('add', {'magnet': magnet, 'dir': dataDir});
+    _entries[id!] = _Entry(dataDir, hash)..preserveData = preserveData;
     return id;
   }
 
@@ -146,8 +166,10 @@ class LibtorrentEngine implements TorrentEngine {
 
   Future<void> _onTick() async {
     for (final e in _entries.values.toList()) {
-      if (!e.alive || e.activeFile == null) continue;
+      if (!e.alive || (e.activeFile == null && e.pinned.isEmpty)) continue;
       try {
+        await _meta(_idOf(e), e);
+        await _want(_idOf(e), e);
         await _reschedule(e);
       } catch (err) {
         debugPrint('torrent tick failed: $err');
@@ -191,10 +213,18 @@ class LibtorrentEngine implements TorrentEngine {
   /// Real priorities for every file, so boundary pieces land in real files and can be hash-verified; piece
   /// priorities then limit the download to the played file.
   Future<void> _want(int id, _Entry e) async {
+    if (!e.alive) return;
     final meta = e.meta, file = e.activeFile;
     if (meta == null) return;
-    final r = file == null ? null : pieceRange(meta.files[file].offset, meta.files[file].size, meta.pieceLength);
-    await _ch.invokeMethod('prioritize', {'id': id, 'ranges': [if (r != null) [r.$1, r.$2]]});
+    final hold = e.paused || (_playbackActive && !_streamingIds.contains(id));
+    final selected = {?file, if (!hold) ...e.pinned};
+    final ranges = [for (final i in selected)
+      if (i >= 0 && i < meta.files.length)
+        if (pieceRange(meta.files[i].offset, meta.files[i].size, meta.pieceLength) case final r?) [r.$1, r.$2]];
+    final key = jsonEncode(ranges);
+    if (e.wanted == key) return;
+    await _ch.invokeMethod('prioritize', {'id': id, 'ranges': ranges});
+    if (e.alive) e.wanted = key;
   }
 
   @override
@@ -293,7 +323,7 @@ class LibtorrentEngine implements TorrentEngine {
     if (e == null) return;
     // Scheduled before the awaits in _stop, so an add that reuses this torrent meanwhile cancels the removal.
     _releases.remove(id)?.cancel();
-    if (e.alive) {
+    if (e.alive && e.pinned.isEmpty) {
       late final Timer pending;
       pending = Timer(releaseDelay, () {
         if (identical(_releases[id], pending) && e.alive) remove(id).catchError((Object err) => debugPrint('$err'));
@@ -304,16 +334,17 @@ class LibtorrentEngine implements TorrentEngine {
   }
 
   @override
-  Future<void> remove(int id, {bool unlessKept = false}) async {
+  Future<void> remove(int id, {bool unlessKept = false, bool? deleteFiles}) async {
     _releases.remove(id)?.cancel();
     final e = _entries[id];
     if (e == null || !e.alive) return;
+    if (unlessKept && e.pinned.isNotEmpty) return;
     e.alive = false;
     e.gen++;
     e.closeConns();
     _entries.remove(id);
     try {
-      await _ch.invokeMethod('remove', {'id': id, 'deleteFiles': true});
+      await _ch.invokeMethod('remove', {'id': id, 'deleteFiles': deleteFiles ?? !e.preserveData});
     } on PlatformException catch (err) {
       if (err.code != 'gone') rethrow;
     }
@@ -328,33 +359,131 @@ class LibtorrentEngine implements TorrentEngine {
   }
 
   @override
-  Future<void> setPlaybackPriority(bool active, List<int> streamingIds) async {}
+  Future<void> setPlaybackPriority(bool active, List<int> streamingIds) async {
+    _playbackActive = active;
+    _streamingIds = streamingIds.toSet();
+    for (final MapEntry(key: id, value: e) in _entries.entries.toList()) {
+      await _want(id, e);
+    }
+  }
 
   @override
-  Future<Map<String, Object?>> downloadEnvironment() async => _unsupported();
+  Future<Map<String, Object?>> downloadEnvironment() async {
+    final dir = Directory('${(await getApplicationSupportDirectory()).path}/downloads');
+    await dir.create(recursive: true);
+    return (await _ch.invokeMapMethod<String, Object?>('downloadEnvironment', {'dir': dir.path}))!;
+  }
   @override
   Future<void> setDownloadWifiOnly(bool on) async => _unsupported();
   @override
-  // Nothing is ever kept here, so no torrent is a finished download. The stream race asks this of every entry.
-  Future<TorrentProgress?> downloadStatus(int id) async => null;
+  Future<TorrentProgress?> downloadStatus(int id) async {
+    final e = _entries[id];
+    if (e == null || e.pinned.isEmpty) return null;
+    final p = await progress(id, e.pinned.contains(e.activeFile) ? e.activeFile! : e.pinned.first);
+    return p == null ? null : TorrentProgress(downloaded: p.bytes, total: p.total, done: p.state == 'done',
+      path: p.path, error: p.error, paused: p.state == 'paused', playbackWaiting: p.state == 'playback');
+  }
   @override
   Future<KeptTorrent> keep(int id, int file, {required String titleJson}) async => _unsupported();
   @override
-  Future<List<KeptTorrent>> resumeKept() async => _unsupported();
+  // Windows downloads use Downloads.load's existing persisted per-file records.
+  Future<List<KeptTorrent>> resumeKept() async => const [];
   @override
-  Future<void> download(int id, int file) async => _unsupported();
+  Future<void> download(int id, int file) async {
+    final e = _entries[id];
+    if (e == null || !e.alive || file < 0) _fail('torrent was removed or the file is invalid');
+    final meta = await _meta(id, e);
+    if (meta != null && (file >= meta.files.length || meta.files[file].pad || meta.files[file].size <= 0)) _fail('no file $file');
+    _releases.remove(id)?.cancel();
+    e.pinned.add(file);
+    e.preserveData = true;
+    await _want(id, e);
+  }
   @override
-  Future<NativeTorrentProgress?> progress(int id, int file) async => _unsupported();
+  Future<NativeTorrentProgress?> progress(int id, int file) async {
+    final e = _entries[id];
+    if (e == null || !e.alive || !e.pinned.contains(file)) return null;
+    final status = await this.status(id);
+    final meta = e.meta;
+    if (status == null) return null;
+    if (meta == null) {
+      return (bytes: 0, total: 0, rate: status.rate, peers: status.peers,
+        state: e.paused ? 'paused' : 'downloading', error: status.error, path: null);
+    }
+    if (file >= meta.files.length || meta.files[file].pad || meta.files[file].size <= 0) {
+      return (bytes: 0, total: 0, rate: 0, peers: status.peers, state: 'error', error: 'No file $file', path: null);
+    }
+    await _want(id, e);
+    final f = meta.files[file], have = await _pieces(id);
+    final (first, last) = pieceRange(f.offset, f.size, meta.pieceLength)!;
+    var bytes = 0;
+    for (var p = first; p <= last; p++) {
+      if (p < have.length && have[p] == 1) {
+        bytes += min(f.offset + f.size, (p + 1) * meta.pieceLength) - max(f.offset, p * meta.pieceLength);
+      }
+    }
+    final path = '${e.dir}${Platform.pathSeparator}${f.path}';
+    final done = bytes == f.size && await File(path).exists() && await File(path).length() >= f.size;
+    final state = status.error != null ? 'error' : done ? 'done' : e.paused ? 'paused'
+      : _playbackActive && !_streamingIds.contains(id) ? 'playback' : 'downloading';
+    return (bytes: bytes, total: f.size, rate: state == 'downloading' ? status.rate : 0,
+      peers: status.peers, state: state, error: status.error, path: done ? path : null);
+  }
   @override
-  Future<void> pause(int id) async => _unsupported();
+  Future<void> pause(int id) async {
+    final e = _entries[id];
+    if (e == null) return;
+    e.paused = true;
+    await _want(id, e);
+  }
   @override
-  Future<void> resume(int id) async => _unsupported();
+  Future<void> resume(int id) async {
+    final e = _entries[id];
+    if (e == null) return;
+    e.paused = false;
+    await _want(id, e);
+  }
   @override
-  Future<void> delete(int id) async => _unsupported();
+  Future<void> delete(int id) async {
+    if (_entries[id]?.activeFile != null) _fail('Stop playback before deleting this torrent');
+    await remove(id, deleteFiles: true);
+  }
   @override
-  Future<bool> deleteFile(int id, int file) async => _unsupported();
+  Future<bool> deleteFile(int id, int file) async {
+    final e = _entries[id];
+    if (e == null || !e.alive) return true;
+    if (e.activeFile != null) _fail('Stop playback before deleting from this torrent');
+    final meta = await _meta(id, e);
+    // Completed siblings aren't re-added by Downloads.load. Its saved path can delete one before metadata arrives.
+    if (meta == null && !e.pinned.contains(file)) return false;
+    if (meta == null && e.pinned.length == 1) { await remove(id, deleteFiles: false); return true; }
+    if (meta == null) _fail('Wait for torrent details before deleting one file');
+    if (file < 0 || file >= meta.files.length || meta.files[file].pad) _fail('No file $file');
+    final f = File('${e.dir}${Platform.pathSeparator}${meta.files[file].path}');
+    await _ch.invokeMethod('pause', {'id': id});
+    try {
+      for (var attempt = 0; await f.exists(); attempt++) {
+        try { await f.delete(); break; }
+        on FileSystemException catch (error) {
+          if (attempt >= 19 || ![32, 33].contains(error.osError?.errorCode)) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+      e.pinned.remove(file);
+      e.verified.clear();
+      if (e.pinned.isEmpty) {
+        await remove(id, deleteFiles: false);
+      } else {
+        await _ch.invokeMethod('recheck', {'id': id});
+      }
+    } finally {
+      e.wanted = null;
+      await _want(id, e);
+    }
+    return !e.alive;
+  }
   @override
-  Future<bool> requestNotifications() async => _unsupported();
+  Future<bool> requestNotifications() async => false;
 
   // ---- Loopback server (StreamServer.kt). URLs are /<torrent id>/<file index>; only the active file is served.
 

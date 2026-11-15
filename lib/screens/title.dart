@@ -1048,7 +1048,6 @@ class _StreamRowState extends State<_StreamRow> {
       if (i.origin != null) [TextSpan(text: i.origin)],
     ];
     final source = (stream.url != null || stream.infoHash != null) && stream.externalUrl == null;
-    // Off Android a torrent streams but is never offered as a download.
     final downloadable = source && !addon.isMoviepire && (stream.infoHash == null || device.torrentDownloads);
     final queueAction = playback.type == 'movie' && source
       ? ListenableBuilder(listenable: movieQueue, builder: (context, _) => QueueIconButton(

@@ -21,9 +21,16 @@ import 'state.dart';
 import 'theme.dart';
 import 'torrent.dart';
 import 'widgets.dart';
+import 'moviepire.dart';
+import 'screens/windows_moviepire.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (device.desktop) {
+    final browser = WindowsMoviepire(_navigator);
+    Moviepire.desktopResolve = browser.resolve;
+    Moviepire.desktopCancel = browser.cancel;
+  }
   MediaKit.ensureInitialized();
   // Home's rows and artwork are kept on disk for a cold or offline start.
   addons.cacheDir = CachedImage.directory = getApplicationCacheDirectory;

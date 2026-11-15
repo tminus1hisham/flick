@@ -204,6 +204,6 @@ class Device {
   /// Windows.
   bool get torrents => android || desktop;
 
-  /// Kept torrents, torrent downloads and their native priority/restore are Android only.
-  bool get torrentDownloads => android;
+  /// Per-file downloads and playback priority are supported by both torrent engines.
+  bool get torrentDownloads => android || desktop;
 }

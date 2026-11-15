@@ -246,9 +246,9 @@ class Addons extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Moviepire resolves inside an Android WebView, so it isn't offered anywhere else.
+  /// Moviepire resolves through Android WebView or Windows WebView2.
   List<Addon> get all => [
-        ..._bundled.where((a) => !a.isMoviepire || defaultTargetPlatform == TargetPlatform.android),
+        ..._bundled.where((a) => !a.isMoviepire || defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.windows),
         ..._user,
       ];
   List<Addon> get active => all.where(isEnabled).toList();

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,8 +37,11 @@ class _HarnessState extends State<_Harness> {
   int speedCalls = 0;
   void enableSpeed() => setState(() => speed = true);
   bool tools = false;
+  bool extras = false;
+  int queueCalls = 0, fullscreenCalls = 0;
   int toolCalls = 0;
   void enableTools() => setState(() => tools = true);
+  void enableAll() => setState(() { tools = speed = extras = true; });
   bool get muted => volume == 0;
   final volumeChanges = StreamController<double>.broadcast();
   void setVolume(double value) {
@@ -67,6 +72,8 @@ class _HarnessState extends State<_Harness> {
     onLive: () { liveCalls++; },
     onSpeed: speed ? () async { speedCalls++; } : null,
     onTools: tools ? () async { toolCalls++; } : null,
+    onQueue: extras ? () => queueCalls++ : null,
+    onFullscreen: extras ? () => fullscreenCalls++ : null,
     liveRange: widget.liveRange,
     title: 'Flash Gordon', subtitle: 'S1 E2 · The Tunnel of Terror',
     position: const Duration(minutes: 2), duration: widget.duration, buffer: const Duration(minutes: 3),
@@ -102,9 +109,11 @@ class _HarnessState extends State<_Harness> {
 
 void main() {
   tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
     device.tv = false;
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic;
   });
+
   test('key map separates hidden keys, bar traversal, panel keys and repeat activation', () {
     TvPlayerCommand command(LogicalKeyboardKey key, {bool bar = false, bool panel = false, bool repeat = false}) =>
       tvPlayerKey(key, bar: bar, panel: panel, repeat: repeat);
@@ -162,6 +171,39 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Windows mouse reveals controls, scrubs once and keeps buttons reachable', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester);
+    expect(find.byIcon(Icons.pause), findsNothing);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(400, 250));
+    await mouse.moveTo(const Offset(401, 250));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.pause), findsOneWidget);
+    final timeline = find.byKey(const ValueKey('player-timeline'));
+    final rect = tester.getRect(timeline);
+    await tester.tapAt(Offset(rect.center.dx, rect.center.dy));
+    await tester.pump();
+    expect(h.currentState!.seeks.single.inSeconds, closeTo(299, 1));
+    h.currentState!.seeks.clear();
+    await tester.dragFrom(Offset(rect.left + 5, rect.center.dy), Offset(rect.width * .75, 0));
+    await tester.pump();
+    expect(h.currentState!.seeks, hasLength(1));
+    expect(h.currentState!.seeks.single.inSeconds, closeTo(450, 5));
+    await mouse.moveTo(tester.getCenter(find.byIcon(Icons.skip_next).last));
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.byIcon(Icons.skip_next), findsWidgets);
+    await tester.tap(find.byIcon(Icons.skip_next).last);
+    await tester.pump();
+    expect(h.currentState!.nextCalls, 1);
+    expect(h.currentState!.toggles, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(h.currentState!.toggles, 1, reason: 'Space still works after revealing controls with a mouse');
+    await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
   testWidgets('live controls refuse seeking without a cache range even when duration is known', (tester) async {
     final h = await pump(tester, live: true);
     await key(tester, LogicalKeyboardKey.arrowRight);
@@ -477,7 +519,8 @@ void main() {
         h.currentState!.offerSkip(SkipKind.intro); await tester.pumpAndSettle();
         await key(tester, LogicalKeyboardKey.select);
         expect(find.text('Subtitles'), findsOneWidget, reason: 'the bar is showing');
-        final bar = find.byWidgetPredicate((w) => w is SizedBox && w.height == 4 && w.child is LayoutBuilder);
+        final bar = find.descendant(of: find.byKey(const ValueKey('player-timeline')),
+          matching: find.byWidgetPredicate((w) => w is ColoredBox && w.color == FlickTokens.outline));
         final gap = tester.getTopLeft(bar).dy - tester.getBottomLeft(find.byType(SkipButton)).dy;
         expect(gap, greaterThanOrEqualTo(0));
         expect(gap, lessThanOrEqualTo(24), reason: 'just above it, with no band of air');
@@ -529,6 +572,19 @@ void main() {
     await key(tester, LogicalKeyboardKey.select);
     expect(focused(), 'Off');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the full desktop control row fits at 1.3x text with every action available', (tester) async {
+    final h = await pump(tester, size: const Size(960, 540), scale: 1.3);
+    h.currentState!.enableAll();
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(tester.takeException(), isNull);
+    for (final icon in [Icons.speed, Icons.tune, Icons.playlist_play, Icons.skip_next, Icons.fullscreen]) {
+      expect(find.byIcon(icon), findsWidgets);
+    }
+    await tester.tap(find.byIcon(Icons.fullscreen));
+    await tester.pump();
+    expect(h.currentState!.fullscreenCalls, 1);
   });
 }
 

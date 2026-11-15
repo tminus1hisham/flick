@@ -68,12 +68,13 @@ class _DownloadControlsState extends State<DownloadControls> with WidgetsBinding
     return Padding(
       padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 12, FlickTokens.pageGutter, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Storage and network come from the Android engine (Device.android).
-        if (device.android) ...[
+        if (device.torrentDownloads) ...[
           Text('Download files: ${_size(downloads.storedBytes)} · Free: ${_size(downloads.freeBytes)}', style: text),
           if (downloads.freeBytes case final free? when free < downloads.remainingBytes || free < (1 << 20))
             Semantics(liveRegion: true, child: Text('Not enough free storage for downloads. Delete chosen files below, then retry.',
               style: text.copyWith(color: context.flick.warning))),
+        ],
+        if (device.android) ...[
           const SizedBox(height: 8),
           Semantics(toggled: downloads.wifiOnly, child: context.tv
             ? FocusFrame.button(semanticLabel: label, onActivate: _busy ? null : _toggle, child: child)

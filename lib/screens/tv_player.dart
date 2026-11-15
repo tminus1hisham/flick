@@ -9,6 +9,7 @@ import '../kit/focus.dart';
 import '../kit/live_loading.dart';
 import '../player_keys.dart';
 import '../stall.dart';
+import '../state.dart' show device;
 import '../theme.dart';
 import 'buffering.dart';
 
@@ -22,7 +23,7 @@ class TvPlayerControls extends StatefulWidget {
   const TvPlayerControls({required this.title, this.subtitle, required this.position, required this.duration,
     required this.buffer, required this.playing, required this.panel, required this.tracks,
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
-    required this.muted, required this.onVolume, this.onSpeed, this.onTools, this.chapters = const [],
+    required this.muted, required this.onVolume, this.onSpeed, this.onTools, this.onFullscreen, this.chapters = const [],
     required this.onTracks, required this.onCloseTracks, required this.onRetry,
     this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onChooseSource, this.onSkip, this.skip, this.panelShown = false, this.panelHeld = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
@@ -40,6 +41,7 @@ class TvPlayerControls extends StatefulWidget {
   final VoidCallback onToggle, onExit, onTracks, onCloseTracks, onRetry;
   final Future<void> Function() onVolume;
   final Future<void> Function()? onSpeed, onTools;
+  final VoidCallback? onFullscreen;
   final List<Chapter> chapters;
   final VoidCallback? onNext, onQueue, onChooseSource, onLive;
 
@@ -67,19 +69,25 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   final _panel = FocusScopeNode(debugLabel: 'Tracks', directionalTraversalEdgeBehavior: TraversalEdgeBehavior.stop);
   Timer? _timer, _hintTimer;
   bool _bar = false;
+  bool _overControls = false;
+  Duration? _scrub;
   Duration? _hint, _heldAt;
   LogicalKeyboardKey? _heldKey;
 
   void _arm() {
     _timer?.cancel();
-    if (widget.modal || !_bar || !widget.playing || widget.panel || _card.hasFocus || widget.error != null) return;
+    if (widget.modal || !_bar || !widget.playing || widget.panel || _overControls || _scrub != null || _card.hasFocus || widget.error != null) return;
     _timer = Timer(const Duration(seconds: 4), _hide);
   }
 
-  void _show() {
-    setState(() => _bar = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && !widget.modal && !widget.panel) _play.requestFocus(); });
+  void _show({bool focus = true}) {
+    if (!_bar) setState(() => _bar = true);
+    if (focus) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && !widget.modal && !widget.panel) _play.requestFocus(); });
     _arm();
+  }
+
+  void _pointerShow() {
+    if (!widget.modal && !widget.panel && widget.error == null) _show(focus: false);
   }
 
   void _hide() {
@@ -130,6 +138,11 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     _arm();
     if (widget.modal) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    if (device.desktop && !widget.panel && _keys.hasPrimaryFocus && key == LogicalKeyboardKey.space) {
+      if (event is KeyDownEvent) widget.onToggle();
+      _show(focus: false);
+      return KeyEventResult.handled;
+    }
     if (widget.error != null && !widget.panel) {
       if (key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.goBack) {
         widget.onExit(); return KeyEventResult.handled;
@@ -221,7 +234,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   }
 
   Widget _button(IconData icon, String label, VoidCallback? action, {FocusNode? node, bool disc = false, bool selected = false}) =>
-    FocusFrame.button(focusNode: node, semanticLabel: label, onActivate: action,
+    Tooltip(message: label, child: FocusFrame.button(focusNode: node, semanticLabel: label, onActivate: action,
       radius: disc ? FlickTokens.minTouchTarget : FlickTokens.controlRadius,
       child: Container(constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
         padding: EdgeInsets.symmetric(horizontal: disc ? 12 : 16, vertical: 12),
@@ -229,32 +242,61 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
         child: Row(mainAxisSize: MainAxisSize.min, children: [if (selected) ...[const SlashMarker(), const SizedBox(width: 8)], Icon(icon, size: 24),
           if (!disc) ...[const SizedBox(width: 8), Text(label, style: FlickTv.body)],
         ])),
-    );
+    ));
+
+  Duration _timelineAt(double x, double width) {
+    final end = (widget.duration - const Duration(seconds: 1)).inMicroseconds.clamp(0, widget.duration.inMicroseconds);
+    return Duration(microseconds: ((x / width).clamp(0.0, 1.0) * end).round());
+  }
+
+  Widget _timeline() => Semantics(
+    label: '${playerTime(_scrub ?? widget.position)} of ${playerTime(widget.duration)}',
+    value: playerTime(_scrub ?? widget.position),
+    increasedValue: widget.duration > Duration.zero ? playerTime(tvSeek(widget.position, widget.duration, forward: true)!) : null,
+    decreasedValue: widget.duration > Duration.zero ? playerTime(tvSeek(widget.position, widget.duration, forward: false)!) : null,
+    onIncrease: widget.duration > Duration.zero ? () => widget.onSeek(tvSeek(widget.position, widget.duration, forward: true)!) : null,
+    onDecrease: widget.duration > Duration.zero ? () => widget.onSeek(tvSeek(widget.position, widget.duration, forward: false)!) : null,
+    child: LayoutBuilder(builder: (context, box) => GestureDetector(
+      key: const ValueKey('player-timeline'), behavior: HitTestBehavior.opaque,
+      onTapUp: widget.duration > Duration.zero ? (d) { widget.onSeek(_timelineAt(d.localPosition.dx, box.maxWidth)); _arm(); } : null,
+      onHorizontalDragStart: widget.duration > Duration.zero ? (d) {
+        _timer?.cancel();
+        setState(() => _scrub = _timelineAt(d.localPosition.dx, box.maxWidth));
+      } : null,
+      onHorizontalDragUpdate: widget.duration > Duration.zero ? (d) => setState(() => _scrub = _timelineAt(d.localPosition.dx, box.maxWidth)) : null,
+      onHorizontalDragEnd: widget.duration > Duration.zero ? (_) {
+        final target = _scrub;
+        setState(() => _scrub = null);
+        if (target != null) widget.onSeek(target);
+        _arm();
+      } : null,
+      onHorizontalDragCancel: () { setState(() => _scrub = null); _arm(); },
+      child: SizedBox(height: FlickTokens.minTouchTarget, child: Center(child: SizedBox(height: 4,
+        child: Stack(children: [
+          const Positioned.fill(child: ColoredBox(color: FlickTokens.outline)),
+          Align(alignment: Alignment.centerLeft, child: SizedBox(width: box.maxWidth * _fraction(widget.buffer), height: 4,
+            child: const ColoredBox(color: FlickTokens.textSecondary))),
+          Align(alignment: Alignment.centerLeft, child: SizedBox(width: box.maxWidth * _fraction(_scrub ?? widget.position), height: 4,
+            child: const ColoredBox(color: FlickTokens.activeMarker))),
+          if (hasChapterList(widget.chapters))
+            for (final chapter in widget.chapters)
+              if (chapter.start > Duration.zero && chapter.start < widget.duration)
+                Positioned(left: box.maxWidth * _fraction(chapter.start) - 1, top: 0, bottom: 0, width: 2,
+                  child: const ColoredBox(color: FlickTokens.background)),
+        ]),
+      ))),
+    )),
+  );
 
   Widget _barView() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    if (!widget.live) Semantics(label: '${playerTime(widget.position)} of ${playerTime(widget.duration)}', child: SizedBox(height: 4,
-      child: LayoutBuilder(builder: (context, box) => Stack(children: [
-        const Positioned.fill(child: ColoredBox(color: FlickTokens.outline)),
-        Align(alignment: Alignment.centerLeft, child: SizedBox(width: box.maxWidth * _fraction(widget.buffer), height: 4,
-          child: const ColoredBox(color: FlickTokens.textSecondary))),
-        Align(alignment: Alignment.centerLeft, child: SizedBox(width: box.maxWidth * _fraction(widget.position), height: 4,
-          child: const ColoredBox(color: FlickTokens.activeMarker))),
-        // Cut out of the bar, so they read over both the track and the fill.
-        if (hasChapterList(widget.chapters))
-          for (final chapter in widget.chapters)
-            if (chapter.start > Duration.zero && chapter.start < widget.duration)
-              Positioned(left: box.maxWidth * _fraction(chapter.start) - 1, top: 0, bottom: 0, width: 2,
-                child: const ColoredBox(color: FlickTokens.background)),
-      ])),
-    )),
-    const SizedBox(height: 20),
+    if (!widget.live) _timeline(),
     Row(children: [
       _button(widget.playing ? Icons.pause : Icons.play_arrow_rounded, widget.playing ? 'Pause' : 'Play',
         () { widget.onToggle(); _arm(); }, node: _play, disc: true),
       const SizedBox(width: 16),
       Expanded(child: widget.live && widget.onLive != null
         ? Align(alignment: Alignment.centerLeft, child: _button(Icons.live_tv, 'Live', () { widget.onLive!(); _arm(); }))
-        : Text(widget.live ? 'Live' : '${playerTime(widget.position)} / ${playerTime(widget.duration)}',
+        : Text(widget.live ? 'Live' : '${playerTime(_scrub ?? widget.position)} / ${playerTime(widget.duration)}',
           style: monoStyle.copyWith(fontSize: 16, height: 22 / 16))),
       _button(Icons.closed_caption_outlined, 'Subtitles', widget.onTracks, node: _tracks, selected: widget.subtitlesOn),
       if (widget.onSpeed != null) ...[
@@ -289,6 +331,9 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
           await widget.onVolume();
           if (mounted && !widget.modal) _arm();
         }, disc: true),
+      if (widget.onFullscreen != null) ...[
+        const SizedBox(width: 16), _button(Icons.fullscreen, 'Toggle fullscreen', widget.onFullscreen, disc: true),
+      ],
     ]),
   ]);
 
@@ -301,7 +346,9 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) { widget.panel ? widget.onCloseTracks() : _hide(); }
     },
-    child: Focus(focusNode: _keys, autofocus: true, skipTraversal: true, onKeyEvent: _key,
+    child: MouseRegion(onHover: device.desktop ? (_) => _pointerShow() : null,
+      child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: device.desktop ? _pointerShow : null,
+      child: Focus(focusNode: _keys, autofocus: true, skipTraversal: true, onKeyEvent: _key,
       child: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
         child: Stack(children: [
           if (_bar && widget.error == null) Positioned.fill(child: IgnorePointer(child: DecoratedBox(
@@ -319,16 +366,19 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
               Positioned.fill(child: TickerMode(enabled: !widget.panel, child: BufferingPanel(view: widget.buffering, title: widget.title, logo: widget.logo, poster: widget.poster, liveSport: widget.liveSport,
                 waiting: widget.waiting, initiallyShown: widget.panelShown, held: widget.panelHeld))),
               if (widget.upNext != null) Positioned(right: FlickTv.insetH + FlickTv.gridPad,
-                bottom: FlickTv.insetV + 112,
+                bottom: FlickTv.insetV + 136,
                 child: FocusScope(node: _card, child: widget.upNext!)),
               if (_bar) Positioned(left: FlickTv.insetH + FlickTv.gridPad, right: FlickTv.insetH + FlickTv.gridPad,
-                bottom: FlickTv.insetV + FlickTv.gridPad, child: _barView()),
+                bottom: FlickTv.insetV + FlickTv.gridPad, child: MouseRegion(
+                  onEnter: device.desktop ? (_) { _overControls = true; _arm(); } : null,
+                  onExit: device.desktop ? (_) { _overControls = false; _arm(); } : null,
+                  child: _barView())),
               if (_hint != null) Positioned(left: FlickTv.insetH, right: FlickTv.insetH, bottom: FlickTv.insetV + 40,
                 child: Center(child: Semantics(liveRegion: true, child: Text('Seeking ${playerTime(_hint!)}',
                   style: monoStyle.copyWith(fontSize: 18, backgroundColor: FlickTokens.surface1))))),
               // Just above the bar, at 1.3x text too.
               if (widget.skip != null) Positioned(key: const ValueKey('skip'), right: FlickTv.insetH + FlickTv.gridPad,
-                bottom: FlickTv.insetV + 92, child: widget.skip!),
+                bottom: FlickTv.insetV + 108, child: widget.skip!),
             ]))),
           if (widget.error != null) Positioned.fill(child: ExcludeFocus(excluding: widget.panel,
             child: ColoredBox(color: FlickTokens.background, child: Center(child: Padding(
@@ -353,6 +403,6 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
             ))),
         ]),
       ),
-    ),
+    ))),
   );
 }

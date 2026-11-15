@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'screens/windows_trailer.dart';
 
 typedef Trailer = ({String source, bool youtube});
 
@@ -28,9 +29,8 @@ List<Trailer> parseTrailers(Object? raw) {
 String trailerLink(Trailer trailer) => trailer.youtube
     ? 'https://www.youtube.com/watch?v=${trailer.source}' : trailer.source;
 
-/// Previews play in an Android WebView (TrailerView.kt). Elsewhere Discover keeps the artwork and the external
-/// Watch Trailer link, and Settings has no previews switch.
-bool get trailerPreviews => defaultTargetPlatform == TargetPlatform.android;
+/// Previews use the system browser on Android (including TV) and Windows.
+bool get trailerPreviews => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.windows;
 
 /// Previews never enter movie playback, history, PiP or Up Next.
 class TrailerPreview extends StatefulWidget {
@@ -52,7 +52,9 @@ class _TrailerPreviewState extends State<TrailerPreview> {
   }
 
   @override
-  Widget build(BuildContext context) => AndroidView(
+  Widget build(BuildContext context) => defaultTargetPlatform == TargetPlatform.windows
+      ? WindowsTrailer(widget.trailer, onEvent: widget.onEvent)
+      : AndroidView(
     viewType: 'flick/trailer',
     creationParams: {'source': widget.trailer.source, 'youtube': widget.trailer.youtube},
     creationParamsCodec: const StandardMessageCodec(),

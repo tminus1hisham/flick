@@ -5,9 +5,11 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flick/torrent.dart';
 import 'package:flick/torrent_engine.dart';
+import 'package:flick/state.dart' show device;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _mib = 1 << 20;
 const _magnet = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567';
@@ -30,6 +32,7 @@ class _Bridge {
   final String dir;
   final have = Uint8List(17);
   final calls = <MethodCall>[];
+  String? badPath;
 
   List<Map<Object?, Object?>> get deadlines =>
       [for (final c in calls) if (c.method == 'deadlines') c.arguments as Map<Object?, Object?>];
@@ -47,7 +50,7 @@ class _Bridge {
               ...sha1.convert(_content.sublist(p * _mib, p == 16 ? _total : (p + 1) * _mib)).bytes,
           ]),
           'files': [
-            {'index': 0, 'path': 'Show${_sep}a.mkv', 'offset': 0, 'size': _videoSize, 'pad': false},
+            {'index': 0, 'path': badPath ?? 'Show${_sep}a.mkv', 'offset': 0, 'size': _videoSize, 'pad': false},
             {'index': 1, 'path': '.pad${_sep}100', 'offset': _videoSize, 'size': _padSize, 'pad': true},
             {'index': 2, 'path': 'Show${_sep}b.txt', 'offset': _videoSize + _padSize, 'size': _textSize, 'pad': false},
           ],
@@ -121,6 +124,14 @@ void main() {
   });
 
   Future<String> open() async => engine.stream(await engine.add(_magnet, dir.path), 0);
+
+  test('torrent file paths cannot escape the data directory or name an NTFS alternate stream', () async {
+    for (final path in ['../outside.mkv', r'..\outside.mkv', r'C:\outside.mkv', '/outside.mkv', 'Show/a.mkv:secret']) {
+      bridge.badPath = path;
+      final id = await engine.add(_magnet, dir.path);
+      await expectLater(engine.download(id, 0), throwsA(isA<PlatformException>()));
+    }
+  });
 
   test('status takes the name from metadata; files skip pads and use forward slashes', () async {
     final id = await engine.add(_magnet, dir.path);
@@ -232,17 +243,124 @@ void main() {
     expect(bridge.calls.where((c) => c.method == 'remove'), isEmpty);
   });
 
-  test('a bad file fails and rolls back; download methods are unsupported off Android', () async {
+  test('a bad file fails and rolls back; an unpinned stream has no download status', () async {
     final id = await engine.add(_magnet, dir.path);
     expect(engine.stream(id, 1), throwsA(isA<PlatformException>().having((e) => e.message, 'message', 'no file 1')));
     await Future<void>.delayed(Duration.zero);
     expect(engine.stream(id, 9), throwsA(isA<PlatformException>()));
     await Future<void>.delayed(Duration.zero);
     expect(bridge.calls.where((c) => c.method == 'prioritize').every((c) => (c.arguments as Map)['ranges'].isEmpty), isTrue);
-    await expectLater(engine.downloadEnvironment(), throwsUnsupportedError);
     // The stream race asks this of a torrent with details and no peers yet; a throw there dropped the torrent.
     expect(await engine.downloadStatus(id), isNull);
     await engine.setPlaybackPriority(true, [id]);
+  });
+
+  test('Windows exposes torrent downloads; iOS does not', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      expect(device.torrentDownloads, isTrue);
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(device.torrentDownloads, isFalse);
+    } finally { debugDefaultTargetPlatformOverride = null; }
+  });
+
+  test('pinning a playing torrent reuses it and survives release and failed-open cleanup', () async {
+    final id = await engine.add(_magnet, dir.path);
+    await engine.stream(id, 0);
+    expect(await engine.add(_magnet, dir.path, downloadOnly: true), id);
+    await engine.download(id, 0);
+    await engine.remove(id, unlessKept: true);
+    await engine.release(id);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(await engine.status(id), isNotNull);
+    expect(bridge.calls.where((c) => c.method == 'add'), hasLength(1));
+    expect(bridge.calls.where((c) => c.method == 'remove'), isEmpty);
+    expect((bridge.calls.lastWhere((c) => c.method == 'prioritize').arguments as Map)['ranges'], [[0, 15]]);
+  });
+
+  test('download progress counts only the selected file and waits for flushed data', () async {
+    final id = await engine.add(_magnet, dir.path, downloadOnly: true);
+    await engine.download(id, 0);
+    bridge.have.fillRange(0, bridge.have.length, 1);
+    expect((await engine.progress(id, 0))!.state, 'downloading', reason: 'the file is still empty');
+    final f = File('${dir.path}${_sep}Show${_sep}a.mkv');
+    final opened = await f.open(mode: FileMode.write);
+    await opened.truncate(_videoSize);
+    await opened.close();
+    final progress = (await engine.progress(id, 0))!;
+    expect(progress.bytes, _videoSize);
+    expect(progress.total, _videoSize);
+    expect(progress.state, 'done');
+    expect(progress.path, f.path);
+    expect((await engine.downloadStatus(id))!.done, isTrue);
+  });
+
+  test('pause and playback priority stop pins while preserving a streaming file', () async {
+    final id = await engine.add(_magnet, dir.path, downloadOnly: true);
+    await engine.download(id, 0);
+    await engine.pause(id);
+    expect((await engine.progress(id, 0))!.state, 'paused');
+    expect((bridge.calls.lastWhere((c) => c.method == 'prioritize').arguments as Map)['ranges'], isEmpty);
+    await engine.resume(id);
+    await engine.setPlaybackPriority(true, []);
+    expect((await engine.progress(id, 0))!.state, 'playback');
+    await engine.stream(id, 0);
+    await engine.setPlaybackPriority(true, [id]);
+    expect((await engine.progress(id, 0))!.state, 'downloading');
+    await engine.setPlaybackPriority(false, []);
+    expect((bridge.calls.lastWhere((c) => c.method == 'prioritize').arguments as Map)['ranges'], [[0, 15]]);
+  });
+
+  test('deleting one pack file retains the other pin and rechecks shared pieces', () async {
+    final id = await engine.add(_magnet, dir.path, downloadOnly: true);
+    await engine.download(id, 0);
+    await engine.download(id, 2);
+    final first = File('${dir.path}${_sep}Show${_sep}a.mkv');
+    final second = File('${dir.path}${_sep}Show${_sep}b.txt')..writeAsStringSync('keep me');
+    expect(await engine.deleteFile(id, 0), isFalse);
+    expect(await first.exists(), isFalse);
+    expect(await second.readAsString(), 'keep me');
+    expect(bridge.calls.where((c) => c.method == 'recheck'), hasLength(1));
+    expect(await engine.progress(id, 0), isNull);
+    expect(await engine.progress(id, 2), isNotNull);
+    expect((bridge.calls.lastWhere((c) => c.method == 'prioritize').arguments as Map)['ranges'], [[16, 16]]);
+    expect(await engine.deleteFile(id, 2), isTrue);
+    expect(await engine.status(id), isNull);
+  });
+
+  test('deleting a completed unpinned sibling never removes the remaining download', () async {
+    final id = await engine.add(_magnet, dir.path, downloadOnly: true);
+    await engine.download(id, 2);
+    expect(await engine.deleteFile(id, 0), isFalse);
+    expect(await engine.status(id), isNotNull);
+    expect(await engine.progress(id, 2), isNotNull);
+    expect(bridge.calls.where((c) => c.method == 'remove'), isEmpty);
+  });
+
+  test('deleting the last active pin preserves completed siblings on disk', () async {
+    final id = await engine.add(_magnet, dir.path, downloadOnly: true);
+    final completed = File('${dir.path}${_sep}Show${_sep}a.mkv')..writeAsStringSync('completed film');
+    final downloading = File('${dir.path}${_sep}Show${_sep}b.txt')..writeAsStringSync('partial');
+    await engine.download(id, 2);
+    expect(await engine.deleteFile(id, 2), isTrue);
+    expect(await completed.readAsString(), 'completed film');
+    expect(await downloading.exists(), isFalse);
+    expect((bridge.calls.lastWhere((c) => c.method == 'remove').arguments as Map)['deleteFiles'], isFalse);
+  });
+
+  test('reopening a saved completed torrent never deletes its data during stream cleanup', () async {
+    SharedPreferences.setMockInitialValues({'downloads': jsonEncode([{'hash': infoHashOf(_magnet)}])});
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(paths, (_) async => dir.path);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      final id = await engine.add(_magnet, dir.path);
+      await engine.remove(id);
+      expect((bridge.calls.lastWhere((c) => c.method == 'remove').arguments as Map)['deleteFiles'], isFalse);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(paths, null);
+    }
   });
 
   test('off Android torrentEngine() is the shared Dart engine', () async {

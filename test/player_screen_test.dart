@@ -169,6 +169,36 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('TV player tools apply auto-skip changes now and turning skipping off clears its tracker', (tester) async {
+    device.tv = true;
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester);
+    await playTo(tester, const Duration(seconds: 20));
+    await engine.observers['chapter-list']!('[{"time":0,"title":"Intro"},{"time":60,"title":"Film"}]');
+    await tester.pump();
+    expect(engine.seeks, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.tune));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Auto-skip intros and recaps'));
+    await tester.pumpAndSettle();
+    expect(settings.autoSkip, isTrue);
+    engine.position(const Duration(seconds: 21));
+    await tester.pump();
+    expect(engine.seeks.last, const Duration(seconds: 60));
+    await tester.tap(find.text('Skip intro button'));
+    await tester.pumpAndSettle();
+    expect(settings.skipSegments, isFalse);
+    final count = engine.seeks.length;
+    engine.position(const Duration(seconds: 22));
+    await tester.pump();
+    expect(engine.seeks, hasLength(count));
+    await close(tester);
+  });
+
   testWidgets('the loading title holds through the first report, until playback has moved a second', (tester) async {
     await open(tester);
     expect(phase(tester), BufferPhase.starting);

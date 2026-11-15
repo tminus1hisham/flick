@@ -1,5 +1,6 @@
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/picture_fit.dart';
+import 'package:flick/screens/player_tools.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -34,6 +35,32 @@ Future<void> _load() async {
 }
 
 void main() {
+  for (final tv in [false, true]) {
+    testWidgets('playback options persist autoplay and skipping (${tv ? 'TV' : 'phone'})', (tester) async {
+      _Store(tester);
+      await _load();
+      device.tv = tv;
+      addTearDown(() => device.tv = false);
+      var changes = 0;
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: tv), home: Scaffold(
+        body: PlayerToolsPanel(rows: [PlaybackOptions(onChanged: () => changes++)]))));
+      await tester.tap(find.text('Autoplay next episode'));
+      await tester.pumpAndSettle();
+      expect(settings.autoplayNext, isFalse);
+      await tester.tap(find.text('Auto-skip intros and recaps'));
+      await tester.pumpAndSettle();
+      expect(settings.autoSkip, isTrue);
+      await tester.tap(find.text('Skip intro button'));
+      await tester.pumpAndSettle();
+      expect(settings.skipSegments, isFalse);
+      expect(find.text('Auto-skip intros and recaps'), findsNothing);
+      expect(changes, 3);
+      await settings.load();
+      expect(settings.autoplayNext, isFalse);
+      expect(settings.autoSkip, isTrue);
+      expect(settings.skipSegments, isFalse);
+    });
+  }
   group('Settings.videoFit', () {
     testWidgets('is Fit until a choice is saved', (tester) async {
       _Store(tester);

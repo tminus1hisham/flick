@@ -196,7 +196,7 @@ void main() {
     }
   });
 
-  testWidgets('l: on Windows Settings has no previews switch or update row, and Viewing history opens from App', (tester) async {
+  testWidgets('l: Windows Settings offers previews, hides Android updates, and opens Viewing history from App', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final semantics = tester.ensureSemantics();
     try {
@@ -207,7 +207,7 @@ void main() {
       }
       await key(tester, LogicalKeyboardKey.enter);
       expect(find.byType(SettingsScreen), findsOneWidget);
-      expect(find.text('Autoplay previews', skipOffstage: false), findsNothing);
+      expect(find.text('Autoplay previews', skipOffstage: false), findsOneWidget);
       expect(find.byType(UpdateRow, skipOffstage: false), findsNothing, reason: 'the updater installs Android APKs');
       // App stays for Viewing history; only its update row is Android-only.
       expect(tester.widget<SettingsStops>(find.byType(SettingsStops)).labels, ['Playback', 'Language', 'Sources', 'App']);

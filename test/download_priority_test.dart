@@ -118,8 +118,21 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  test('off Android, downloads start and hold for playback without the native torrent engine', () async {
+  test('Windows applies torrent playback priority and reads storage without Android kept records', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await manager.init();
+      await manager.beginPlayback(Object());
+      expect(engine.priorities.map((p) => p.$1), [false, true]);
+      expect(engine.priorities.every((p) => p.$2.isEmpty), isTrue);
+      expect(engine.nativeReads, 1);
+      expect(manager.torrentError, isFalse);
+      expect(manager.environmentError, isNull);
+    } finally { debugDefaultTargetPlatformOverride = null; }
+  });
+
+  test('iOS direct downloads hold for playback without the native torrent engine', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     try {
       downloader.database.rows.add(_row('auto', TaskStatus.running));
       await manager.init();

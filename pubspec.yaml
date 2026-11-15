@@ -43,6 +43,8 @@ dependencies:
   background_downloader: ^9.5.9
   path_provider: ^2.1.6
   flutter_ota_update: ^0.0.1
+  webview_windows:
+    path: third_party/webview_windows
 
 dev_dependencies:
   flutter_test:

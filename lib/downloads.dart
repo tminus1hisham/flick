@@ -485,8 +485,7 @@ class Downloads extends ChangeNotifier {
       _readEnvironment().whenComplete(() => _environmentRead = null);
 
   Future<void> _readEnvironment() async {
-    // Network and storage come from the Android engine; elsewhere downloads run on any network.
-    if (!device.android) return;
+    if (!device.torrentDownloads) return;
     try {
       final m = await (await _e).downloadEnvironment();
       wifiOnly = m['wifiOnly'] == true;
@@ -507,7 +506,7 @@ class Downloads extends ChangeNotifier {
       throw StateError('Could not apply the download network choice');
     }
     try {
-      if (device.torrentDownloads) await (await _e).setDownloadWifiOnly(on);
+      if (device.android) await (await _e).setDownloadWifiOnly(on);
     } catch (_) {
       await _fd.requireWiFi(old ? RequireWiFi.forAllTasks : RequireWiFi.forNoTasks);
       rethrow;
@@ -590,7 +589,7 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> restoreTorrents() async {
-    if (_restoringTorrents || !device.torrentDownloads) return;
+    if (_restoringTorrents || !device.android) return;
     _restoringTorrents = true;
     try {
       final engine = await torrentEngine();

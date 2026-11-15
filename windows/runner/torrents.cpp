@@ -218,5 +218,27 @@ EncodableValue Torrents::Impl::Handle(const std::string& method, const Encodable
     torrents_.erase(it);
     return EncodableValue();
   }
+  if (method == "pause") {
+    Find(args).pause();
+    return EncodableValue();
+  }
+  if (method == "recheck") {
+    Find(args).force_recheck();
+    return EncodableValue();
+  }
+  if (method == "downloadEnvironment") {
+    const auto dir = std::filesystem::u8path(std::get<std::string>(Arg(args, "dir")));
+    const auto space = std::filesystem::space(dir);
+    int64_t used = 0;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(dir)) {
+      if (entry.is_regular_file() && !entry.is_symlink()) used += static_cast<int64_t>(entry.file_size());
+    }
+    return EncodableMap{
+      {EncodableValue("free"), EncodableValue(static_cast<int64_t>(space.available))},
+      {EncodableValue("used"), EncodableValue(used)},
+      {EncodableValue("allowed"), EncodableValue(true)},
+      {EncodableValue("wifiOnly"), EncodableValue(false)},
+    };
+  }
   throw ChannelError("unimplemented", "unknown method " + method);
 }
