@@ -529,12 +529,15 @@ class PlayerScreen extends StatefulWidget {
     this.liveChannel,
     this.liveClient,
     this.onStarted,
+    this.exactResume = false,
     super.key,
   });
   final Playback? playback;
 
   /// Explicit start for this open; Retry continues from the current position.
   final Duration? start;
+  final bool exactResume;
+  bool get resumingExact => exactResume || starter?.resume != null;
   final bool live;
   final LiveEvent? liveEvent;
   final LiveChannel? liveChannel;
@@ -650,6 +653,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   final _languageSearch = TextEditingController();
   List<Subtitle> _catalogue = [];
   final _entryFocus = FocusNode();
+  final _speedEntryFocus = FocusNode(debugLabel: 'Playback speed');
+  final _speedOpen = ValueNotifier(false);
+  bool _speedUsed = false;
   final _headingFocus = FocusNode();
   final _tvLanguageFocus = FocusNode(debugLabel: 'Subtitle language');
   final _tvLanguageChoice = FocusNode(debugLabel: 'Selected subtitle language');
@@ -670,6 +676,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   Duration _pos = Duration.zero;
   Timer? _checkpoint;
   Duration? _savedPosition;
+  ResumeSource? _savedSource;
+  ResumeSource? _lastSource;
+  Duration? _resumePosition;
   Duration _duration = Duration.zero;
   // ±10 s seek (design/seek.md): taps add up and seek once, 400 ms after the
   // last, so a torrent clears its piece deadlines once per burst.
@@ -719,6 +728,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             playback.videoId,
             scope: playback.scope,
           );
+      if (_pos > Duration.zero) _resumePosition = _pos;
       _checkpoint = Timer.periodic(const Duration(seconds: 5), (_) {
         _saveProgress();
         _sampleRate();
@@ -773,6 +783,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           _pauseWait.position(p, DateTime.now());
           _syncPauseWait();
           if (!_started) {
+            _lastSource = widget.starter?.checkpointSource;
             // Errors before playback started weren't fatal after all.
             _started = true;
             if (_queueProgress.started()) {
@@ -1260,6 +1271,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _fatalError() {
     if (!mounted) return;
+    if (widget.resumingExact && !_starting && !_retrying) {
+      _showFailure();
+      return;
+    }
     switch (onStreamFailure(
       hasStarter: widget.starter != null,
       switching: _switching,
@@ -1290,6 +1305,9 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _showFailure() {
     if (mounted) {
+      if (widget.resumingExact && _player.state.playing) {
+        unawaited(_player.pause().catchError((Object e) => debugPrint('pause: $e')));
+      }
       setState(() {
         _error = 'playback';
         _panel = false;
@@ -1439,6 +1457,11 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<void> _switchStream({bool failed = false}) async {
     final starter = widget.starter;
     if (starter == null || _switching || !mounted) return;
+    if (widget.resumingExact) {
+      unawaited(_player.pause().catchError((Object e) => debugPrint('pause: $e')));
+      _showFailure();
+      return;
+    }
     _switching = true;
     _switches++;
     _failedWhileSwitching = failed;
@@ -1653,6 +1676,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       return;
     }
     _lastPlaybackError = '$e';
+    if (widget.resumingExact && (!_started || _retrying)) {
+      _showFailure();
+      return;
+    }
     // Before the first frame too, only a stopped player is a failure.
     _checkStopped();
     // mpv logs the error before it goes idle and media_kit reports no
@@ -2219,7 +2246,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       await _adopt(next);
       if (!mounted) return;
     }
-    _pos = startPastIntro(_segments, _pos, auto: settings.autoSkip);
+    if (_resumePosition == null) _pos = startPastIntro(_segments, _pos, auto: settings.autoSkip);
     await _open(_pos);
   }
 
@@ -2306,6 +2333,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     _pip.removeListener(_pipChanged);
     _pip.dispose();
     _entryFocus.dispose();
+    _speedEntryFocus.dispose();
+    _speedOpen.dispose();
     _headingFocus.dispose();
     _tvLanguageFocus.dispose();
     _tvLanguageChoice.dispose();
@@ -2358,6 +2387,8 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _saveProgress() {
     final p = widget.playback;
+    final source = widget.downloadId == null ? widget.starter?.checkpointSource ?? _lastSource :
+        ResumeSource('download', widget.downloadId!);
     // The card or its countdown moved on, which the bar's Next button doesn't count as finishing.
     final handedOff = _committed && !_forced;
     // open() emits temporary zeroes; a failed open must leave the previous checkpoint intact.
@@ -2365,10 +2396,14 @@ class _PlayerScreenState extends State<PlayerScreen>
         p == null ||
         !_started ||
         _opening ||
-        _savedPosition == _pos && !handedOff) {
+        _switching ||
+        _retrying ||
+        _savedPosition == _pos && _savedSource == source && !handedOff) {
       return;
     }
     _savedPosition = _pos;
+    _savedSource = source;
+    _lastSource = source;
     final progress = WatchProgress(
       type: p.type,
       videoId: p.videoId,
@@ -2376,6 +2411,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       title: p.title,
       subtitle: p.subtitle,
       poster: p.poster,
+      source: source,
+      artwork: p.meta?.videos.where((v) => v.id == p.videoId).firstOrNull?.thumbnail ?? p.meta?.background,
       position: checkpointPosition(_pos, _duration, handedOff: handedOff),
       duration: _duration,
     );
@@ -2426,16 +2463,26 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _showSpeed(BuildContext context) async {
-    final rate = await _sheet<double>(
-      context,
-      (_) => SpeedPanel(rate: _player.state.rate),
-    );
-    if (rate == null || !mounted) return;
+    _sheetShowing = true;
+    _speedUsed = true;
+    _speedOpen.value = true;
+    _tvRefresh.value++;
     try {
-      await _player.setRate(rate);
-    } catch (e) {
+      await showSpeedPopover(context, rate: _player.state.rate,
+        onChanged: (rate) async {
+          if (!mounted) return;
+          await _player.setRate(rate);
+        });
+    } finally {
+      _sheetShowing = false;
       if (mounted) {
-        _controlNotice.value = 'Could not change playback speed. Try again.';
+        _speedOpen.value = false;
+        _tvRefresh.value++;
+        if (!device.tv && !device.desktop) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _speedEntryFocus.requestFocus();
+          });
+        }
       }
     }
   }
@@ -2578,7 +2625,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _segments = segments;
     _skips = segments == null
         ? null
-        : SkipTracker(segments, auto: settings.autoSkip);
+        : SkipTracker(segments, auto: settings.autoSkip, resume: _resumePosition);
     _upNext();
     _syncSkip();
   }
@@ -2737,7 +2784,16 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Widget _touchControls(VideoState state) => Stack(
     children: [
-      MaterialVideoControls(state),
+      ValueListenableBuilder<bool>(valueListenable: _speedOpen, builder: (context, held, _) {
+        final theme = MaterialVideoControlsTheme.of(context);
+        MaterialVideoControlsThemeData hold(MaterialVideoControlsThemeData data) => data.copyWith(
+          visibleOnMount: _speedUsed || data.visibleOnMount,
+          // shortcut: media_kit has no timer hold API; one day covers this popover, replace when it exposes one.
+          controlsHoverDuration: held ? const Duration(days: 1) : data.controlsHoverDuration,
+        );
+        return MaterialVideoControlsTheme(normal: hold(theme.normal), fullscreen: hold(theme.fullscreen),
+          child: KeyedSubtree(key: ValueKey(held), child: MaterialVideoControls(state)));
+      }),
       Positioned.fill(
         child: IgnorePointer(
           ignoring: _panel,
@@ -2934,6 +2990,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           StreamBuilder<double>(
             stream: _player.stream.rate,
             builder: (context, _) => TextButton(
+              focusNode: _speedEntryFocus,
               style: TextButton.styleFrom(
                 foregroundColor: FlickTokens.textPrimary,
                 minimumSize: const Size(48, 48),
@@ -3186,7 +3243,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: FractionallySizedBox(
-                    widthFactor: _portraitLive ? 1 : .5,
+                    widthFactor: _portraitLive || MediaQuery.sizeOf(context).aspectRatio < 1 ? 1 : .5,
                     heightFactor: 1,
                     child: AnimatedSlide(
                       offset: _panel ? Offset.zero : const Offset(1, 0),
@@ -3255,11 +3312,13 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ),
                 TextButton(
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: widget.live && _hasQueue
+                  onPressed: widget.resumingExact
+                      ? () => Navigator.pop(context, const ChooseResumeServer())
+                      : widget.live && _hasQueue
                       ? () => _showQueue(context)
                       : () => Navigator.pop(context),
                   child: Text(
-                    widget.live && _hasQueue ? 'Choose another source' : 'Back',
+                    widget.resumingExact ? 'Choose another server' : widget.live && _hasQueue ? 'Choose another source' : 'Back',
                   ),
                 ),
               ],
@@ -3299,10 +3358,12 @@ class _PlayerScreenState extends State<PlayerScreen>
                 skip: SkipButton(kind: skip, onPressed: _skipOffered),
                 onQueue: _hasQueue ? () => _showQueue(context) : null,
                 modal: _queueShowing || _sheetShowing || _controlNotice.value != null,
-                onChooseSource: widget.live && _hasQueue
+                onChooseSource: widget.resumingExact
+                    ? () => Navigator.pop(context, const ChooseResumeServer())
+                    : widget.live && _hasQueue
                     ? () => _showQueue(context)
                     : null,
-                onSpeed: widget.live ? null : () => _showSpeed(context),
+                onSpeed: widget.live ? null : _showSpeed,
                 onTools: () => _showTools(context),
                 onFullscreen: device.desktop
                     ? () => Actions.invoke(context, const FullscreenIntent())
@@ -3443,10 +3504,16 @@ class _PlayerScreenState extends State<PlayerScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          _languages ? 'Languages' : 'Subtitles & audio',
-          style: FlickTv.railHeading,
-        ),
+        Row(children: [
+          Expanded(child: Text(
+            _languages ? 'Languages' : 'Subtitles & audio',
+            style: FlickTv.railHeading,
+          )),
+          Tooltip(message: 'Close subtitles', child: FocusFrame.button(
+            semanticLabel: 'Close subtitles', onActivate: () => _togglePanel(false),
+            child: const SizedBox(width: 48, height: 48, child: Icon(Icons.close, size: 20)),
+          )),
+        ]),
         const SizedBox(height: 12),
         Expanded(
           child: ListView(
@@ -3677,7 +3744,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         scopesRoute: true,
         explicitChildNodes: true,
         child: Material(
-          color: FlickTokens.surface1,
+          color: FlickTokens.surface1.withValues(alpha: 0.85),
           borderRadius: const BorderRadius.horizontal(
             left: Radius.circular(FlickTokens.modalRadius),
           ),
@@ -3686,7 +3753,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: 72,
+                height: MediaQuery.textScalerOf(context).scale(72),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

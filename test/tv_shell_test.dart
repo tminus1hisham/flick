@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flick/addons.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/kit/dial.dart';
@@ -61,7 +64,7 @@ void main() {
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic;
   });
 
-  Future<void> pumpApp(WidgetTester tester, {bool tv = true}) async {
+  Future<void> pumpApp(WidgetTester tester, {bool tv = true, Size? size, double scale = 1, GlobalKey? boundary}) async {
     const live = MethodChannel('flick/live');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(live, (call) async => call.method == 'events' ? [] : null);
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(live, null));
@@ -72,10 +75,12 @@ void main() {
     await settings.load();
     device.tv = tv;
     if (tv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
-    tester.view.physicalSize = tv ? const Size(1920, 1080) : const Size(1080, 1920);
+    tester.view.physicalSize = size == null ? (tv ? const Size(1920, 1080) : const Size(1080, 1920)) : size * 2;
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     tester.view.devicePixelRatio = tv ? 2 : 3;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const FlickApp());
+    await tester.pumpWidget(RepaintBoundary(key: boundary, child: const FlickApp()));
     await tester.pumpAndSettle();
   }
 
@@ -119,6 +124,82 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final desktop in [false, true]) {
+    testWidgets('slim rail keeps targets, safe rings and content offset on desktop=$desktop', (tester) async {
+      debugDefaultTargetPlatformOverride = desktop ? TargetPlatform.windows : TargetPlatform.android;
+      try {
+      await tester.runAsync(() async {
+        final font = FontLoader('Manrope')..addFont(rootBundle.load('assets/fonts/Manrope-500.ttf'));
+        await font.load();
+      });
+      await pumpApp(tester, scale: 1.3);
+      expect(FlickTv.railColumn, desktop ? 64 : 108);
+      expect(FlickTv.railExpanded, desktop ? 192 : 224);
+      final start = tester.getTopLeft(find.byType(DiscoverScreen));
+      await systemBack(tester);
+      final target = find.descendant(of: find.byType(FlickRail),
+        matching: find.byWidgetPredicate((w) => w is FocusFrame && w.semanticLabel == 'Discover'));
+      final rect = tester.getRect(target);
+      expect(rect.height, 48);
+      expect(rect.left - FlickTv.ringGap - FlickTv.ringWidth, greaterThanOrEqualTo(desktop ? 0 : FlickTv.insetH));
+      expect(tester.widget<Icon>(find.descendant(of: find.byType(FlickRail),
+        matching: find.byIcon(Icons.explore_outlined))).size, 20);
+      expect(tester.widget<Text>(railLabel('Discover')).style!.fontSize, 16);
+      for (final label in ['Discover', 'Anime', 'Live', 'Downloads', 'Sources', 'Settings']) {
+        expect(tester.renderObject<RenderParagraph>(railLabel(label)).didExceedMaxLines, isFalse, reason: label);
+      }
+      expect(tester.getTopLeft(find.byType(DiscoverScreen)), start);
+      expect(tester.takeException(), isNull);
+      } finally { debugDefaultTargetPlatformOverride = null; }
+    });
+  }
+
+  if (const bool.fromEnvironment('EXPORT_HOME')) {
+    for (final (name, size, desktop) in [
+      ('desktop-min', const Size(960, 540), true),
+      ('desktop-wide', const Size(1280, 720), true),
+      ('tv', const Size(960, 540), false),
+    ]) {
+      for (final scale in [1.0, 1.3]) {
+        testWidgets('export full shell $name at $scale', (tester) async {
+          debugDefaultTargetPlatformOverride = desktop ? TargetPlatform.windows : TargetPlatform.android;
+          try {
+          tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+          await tester.runAsync(() async {
+            final font = FontLoader('Manrope');
+            for (final weight in [400, 500, 600, 700, 800]) {
+              font.addFont(rootBundle.load('assets/fonts/Manrope-$weight.ttf'));
+            }
+            await font.load();
+            final icons = FontLoader('MaterialIcons')..addFont(File(
+              '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/materialicons-regular.otf')
+              .readAsBytes().then((b) => ByteData.sublistView(b)));
+            await icons.load();
+          });
+          final boundary = GlobalKey();
+          await pumpApp(tester, size: size, scale: scale, boundary: boundary);
+          Future<void> capture(String state) async {
+            await tester.runAsync(() async {
+              final image = await (boundary.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage();
+              try {
+                final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+                await Directory('build/home-refine').create(recursive: true);
+                await File('build/home-refine/$name-$scale-$state.png').writeAsBytes(bytes!.buffer.asUint8List());
+              } finally { image.dispose(); }
+            });
+          }
+          await capture('home');
+          await systemBack(tester);
+          await capture('rail');
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+          } finally { debugDefaultTargetPlatformOverride = null; }
+        });
+      }
+    }
+  }
+
   testWidgets('a: TV shows the rail and no bottom bar', (tester) async {
     await pumpApp(tester);
     expect(find.byType(FlickRail), findsOneWidget);
@@ -145,12 +226,12 @@ void main() {
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
-      await mouse.addPointer(location: const Offset(FlickTv.railColumn / 2, 270));
+      await mouse.addPointer(location: Offset(FlickTv.railColumn / 2, 270));
       await tester.pumpAndSettle();
       expect(tester.getSize(find.byKey(const ValueKey('rail-panel'))).width, FlickTv.railExpanded);
       expect(railFocus(), isNull, reason: 'hovering opens the rail without taking focus from the content');
       // Still over the open panel, past the closed column: it stays open.
-      await mouse.moveTo(const Offset(FlickTv.railExpanded - 8, 270));
+      await mouse.moveTo(Offset(FlickTv.railExpanded - 8, 270));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('rail-panel')), findsOneWidget);
       await mouse.moveTo(const Offset(700, 270));

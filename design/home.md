@@ -2,6 +2,14 @@
 
 Approved 2026-11-03: replace the landing page on phone and Android TV, retain Browse/search, rotate movie picks, inline muted previews, separate My List and Favourites, and use existing catalog popularity ordering.
 
+## TV and desktop refinement (2026-11-15)
+
+Home keeps the existing content, catalog ordering and interactions with a quieter cinematic hierarchy. The desktop rail is 64 dp collapsed / 192 dp expanded; TV is 108 / 224 dp with overscan clearance. Both overlay expanded labels without shifting the content, retain the 24 dp content gap and 48 dp targets, and use 20 dp icons with 16 dp labels.
+
+Home-only desktop/TV type is: brand 22/24 dp, hero 24/28 dp, section headings 18/20 dp and poster captions 14 dp. Logos fit within 220×56 / 240×64 dp; the synopsis is at most 480/560 dp wide. Artwork heroes have a 360/320 dp minimum height, grow with content, and use 24 dp internal padding plus horizontal and vertical readability gradients. Loading uses the same minimum height. Trailer details remain below the video with its controls unobstructed.
+
+Poster sizes and 16 dp gaps are retained; row headings align with the artwork and adjacent sections have 28 dp vertical padding in total. Continue Watching opts into Home styling without changing Browse. Phone geometry and typography are retained. `FlickHome` holds Home tokens; the rest of the TV type scale remains unchanged.
+
 ## Experience and states
 
 The vertically scrolling home contains the Flick mark/wordmark, Search and a dedicated playback queue icon beside it, category pills, a featured carousel, existing Continue Watching, nonempty My List and Favourites, Popular Movies, Popular Series, and other enabled movie/series catalogs with source labels. Settings is a phone bottom tab and the bottom TV rail destination, containing the persisted autoplay preview preference and Viewing history. TV Sources remains a separate rail destination. Rankings use provider ordering; no live, regional, or audience-measured Top 10 claim is made. See all opens the existing catalog feed. Browse retains type/genre filters, submitted search and pagination.

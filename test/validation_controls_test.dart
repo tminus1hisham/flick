@@ -31,9 +31,8 @@ void main() {
           data: MediaQuery.of(context).copyWith(disableAnimations: true, textScaler: const TextScaler.linear(1.3)),
           child: child!),
         home: Scaffold(body: Builder(builder: (context) => Column(children: [
-          TextButton(onPressed: () async {
-            selected = await showFlickSheet<double>(context, (_) => const SpeedPanel(rate: 1));
-          }, child: const Text('Speed')),
+          TextButton(onPressed: () => showSpeedPopover(context, rate: 1,
+            onChanged: (rate) async { selected = rate; }), child: const Text('Speed')),
           TextButton(onPressed: () => showFlickSheet<void>(context, (_) => VolumePanel(
             stream: const Stream<double>.empty(), readVolume: () => 60, onChanged: (_) {}, onMute: () {})),
             child: const Text('Open volume')),
@@ -41,19 +40,19 @@ void main() {
       ));
       await tester.tap(find.text('Speed'));
       await tester.pumpAndSettle();
-      final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
-      expect(sheet.animationController!.duration, Duration.zero);
-      final current = find.ancestor(of: find.text('1×'), matching: find.byType(Semantics));
-      expect(current.evaluate().any((e) => (e.widget as Semantics).properties.selected == true), isTrue);
+      final route = ModalRoute.of(tester.element(find.byType(SpeedPanel)))!;
+      expect(route.transitionDuration, Duration.zero);
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 1);
       if (tv) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-        await tester.sendKeyEvent(LogicalKeyboardKey.select);
       } else {
-        await tester.ensureVisible(find.text('4×'));
-        await tester.tap(find.text('4×'));
+        final slider = find.byType(Slider);
+        await tester.tapAt(tester.getTopRight(slider) + const Offset(-24, 24));
       }
       await tester.pumpAndSettle();
       expect(selected, tv ? 1.25 : 4);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
       expect(find.byType(SpeedPanel), findsNothing);
       await tester.tap(find.text('Open volume'));
       await tester.pumpAndSettle();

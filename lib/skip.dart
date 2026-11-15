@@ -126,7 +126,14 @@ Duration? outroStart(Segments? s, Duration duration) {
 /// in it. With [auto] on, each is also left by itself once, and any jump that lands inside one means the viewer went
 /// there on purpose.
 class SkipTracker {
-  SkipTracker(this.segments, {required this.auto});
+  SkipTracker(this.segments, {required this.auto, Duration? resume}) {
+    if (resume != null) {
+      for (final kind in SkipKind.values) {
+        final segment = _of(kind);
+        if (segment != null && resume >= segment.start && resume < segment.end) _done.add(kind);
+      }
+    }
+  }
   final Segments segments;
   final bool auto;
   final _done = <SkipKind>{};

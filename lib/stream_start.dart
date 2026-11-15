@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 
 import 'addons.dart';
+import 'history.dart';
+import 'resume_source.dart';
 import 'playback.dart' show Playback;
 import 'state.dart';
 import 'stream_memory.dart';
@@ -22,6 +24,7 @@ typedef StartedStream = ({
   List<Subtitle> subtitles,
   AddonStream stream,
   Addon? addon,
+  int? fileIndex,
   String quality,
 });
 
@@ -29,7 +32,7 @@ typedef StartedStream = ({
 /// tapped, or the same release of the next episode; without one the best stream is looked up. Failures and slow
 /// streams move on to the next stream. See design/autostream.md.
 class StreamStarter {
-  StreamStarter(this.playback, {this.first, this.addon, Future<TorrentEngine> Function()? engine,
+  StreamStarter(this.playback, {this.first, this.addon, this.resume, this.source, this.resolveResume, Future<TorrentEngine> Function()? engine,
       Future<SessionDir> Function()? dir, Duration? window, Duration? poll, DateTime Function()? now})
       : _engineOf = engine ?? torrentEngine,
         _now = now ?? DateTime.now,
@@ -40,6 +43,10 @@ class StreamStarter {
   final Playback playback;
   final AddonStream? first;
   final Addon? addon;
+  final ResumeSource? resume, source;
+  final Future<AddonStream> Function()? resolveResume;
+  ResumeSource? get checkpointSource => current == null ? null : current!.addon == null ? source :
+    addonResumeSource(current!.stream, current!.addon, file: current!.fileIndex);
   final Future<TorrentEngine> Function() _engineOf;
   final Future<SessionDir> Function() _dirOf;
   final Duration _window, _poll;
@@ -111,6 +118,29 @@ class StreamStarter {
   Future<StartedStream?> start({int? maxQuality, Duration? duration}) async {
     final generation = ++_generation;
     bool stale() => _closed || generation != _generation;
+    final saved = resume;
+    if (saved != null) {
+      // Exact resume never enters the automatic race, even after a failed open.
+      if (_firstTried) return null;
+      _firstTried = true;
+      final AddonStream? stream;
+      Addon? owner;
+      if (resolveResume != null) {
+        stream = await resolveResume!();
+      } else {
+        owner = addons.active.where((a) => a.scopeId == saved.provider).firstOrNull;
+        if (owner == null) throw StateError('The saved server is disabled or removed.');
+        addons.forget();
+        final found = owner.isMoviepire
+          ? await addons.moviepireStreams(playback.type, playback.videoId, owner: _moviepireOwner)
+          : await addons.streams(owner, playback.type, playback.videoId);
+        stream = resumeAddon(found, owner, saved);
+      }
+      if (stale()) return null;
+      if (stream == null) throw StateError('The saved server is no longer available.');
+      if (stream.url == null && stream.infoHash == null) throw StateError('The saved server cannot play this video.');
+      return _try([(stream: stream, addon: owner)], stale);
+    }
     var tapped = first;
     if (tapped != null && !_firstTried) {
       _firstTried = true;
@@ -157,7 +187,7 @@ class StreamStarter {
     if (direct.stream.url != null) {
       final s = direct.stream;
       return _adopt((url: s.url!, headers: s.headers, torrent: null, filename: s.filename, size: s.videoSize,
-          hash: s.videoHash, subtitles: s.subtitles, stream: s, addon: direct.addon, quality: describe(s).quality));
+          hash: s.videoHash, subtitles: s.subtitles, stream: s, addon: direct.addon, fileIndex: null, quality: describe(s).quality));
     }
     if (!await confirmTorrents()) {
       declined = true;
@@ -219,7 +249,7 @@ class StreamStarter {
           if (stale()) break;
           entries.remove(id);
           winner = ((url: url, headers: const {}, torrent: (engine: engine, id: id), filename: file.name, size: file.size,
-              hash: c.stream.videoHash, subtitles: c.stream.subtitles, stream: c.stream, addon: c.addon,
+              hash: c.stream.videoHash, subtitles: c.stream.subtitles, stream: c.stream, addon: c.addon, fileIndex: file.index,
               quality: describe(c.stream).quality));
         } catch (_) {
           await _drop(engine, id);
@@ -242,6 +272,9 @@ class StreamStarter {
   TorrentFile? _file(List<TorrentFile> files, AddonStream s) {
     final videos = files.where((f) => isVideo(f.name)).toList();
     if (videos.isEmpty) return null;
+    if (resume?.kind == 'torrent') {
+      return videos.where((f) => f.index == resume!.file).firstOrNull;
+    }
     for (final f in videos) {
       if (f.index == s.fileIdx) return f;
     }

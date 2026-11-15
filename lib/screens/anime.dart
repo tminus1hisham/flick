@@ -10,6 +10,7 @@ import '../kit/focus.dart';
 import '../kit/refresh.dart';
 import '../miruro_browser.dart';
 import '../playback.dart';
+import '../resume_source.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -554,7 +555,8 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
           setState(() => _notice = 'Copied. Links may expire.');
         }
       } else {
-        await play(context, animeStream(fresh, target), playback, start: over ? Duration.zero : null);
+        await play(context, animeStream(fresh, target), playback, start: over ? Duration.zero : null,
+          source: miruroResumeSource(fresh, target));
       }
     } catch (e) {
       if (mounted && token == _generation) setState(() => _error = _message(e));

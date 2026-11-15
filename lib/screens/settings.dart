@@ -28,6 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   final _stops = ['Playback', 'Language', 'Sources', 'App'];
   final _pages = PageController();
   late final _tabs = [for (final _ in _stops) FocusNode(debugLabel: 'Settings tab')];
+  late final _panelScopes = [for (final _ in _stops) FocusScopeNode(debugLabel: 'Settings panel')];
   late final AnimationController _fade;
   int _stop = 0;
   bool _typing = false;
@@ -48,6 +49,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     _pages.dispose();
     for (final tab in _tabs) {
       tab.dispose();
+    }
+    for (final panel in _panelScopes) {
+      panel.dispose();
     }
     _fade.dispose();
     super.dispose();
@@ -302,10 +306,17 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     appBar: context.tv ? null : AppBar(title: const Text('Settings'), toolbarHeight: 48),
     body: TvSurface(title: 'Settings', back: Navigator.canPop(context), child: context.tv
       ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          InitialFocus(child: SettingsStops(labels: _stops, selected: _stop, onSelect: _selectTv, focusNodes: _tabs)),
+          InitialFocus(child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: (_, event) {
+            if (event is KeyUpEvent || event.logicalKey != LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
+            enterScope(_panelScopes[_stop]);
+            return KeyEventResult.handled;
+          }, child: SettingsStops(labels: _stops, selected: _stop, onSelect: _selectTv, focusNodes: _tabs))),
           const SizedBox(height: FlickTokens.railGap),
           Expanded(child: Focus(canRequestFocus: false, skipTraversal: true, includeSemantics: false, onKeyEvent: _panelKey,
-            child: FadeTransition(opacity: _fade, child: IndexedStack(index: _stop, children: _panels())))),
+            child: FadeTransition(opacity: _fade, child: IndexedStack(index: _stop, children: [
+              for (final (i, panel) in _panels().indexed)
+                ExcludeFocus(excluding: i != _stop, child: FocusScope(node: _panelScopes[i], child: panel)),
+            ])))),
         ])
       : LayoutBuilder(builder: (context, constraints) {
           // Round, the dial lies over the panels' foot and rows pass behind its curve, so each list ends the

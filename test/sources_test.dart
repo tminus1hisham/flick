@@ -99,7 +99,7 @@ Future<void> _pump(WidgetTester tester, {double textScale = 1, bool tv = false, 
 
 Future<void> _open(WidgetTester tester) async {
   if (find.byType(TextField).evaluate().isNotEmpty) return;
-  await tester.tap(find.text('Add a source'));
+  await tester.tap(find.byTooltip('Add a source'));
   await tester.pumpAndSettle();
 }
 
@@ -192,14 +192,14 @@ void main() {
   testWidgets('the form opens with the field focused and collapsing keeps the draft', (tester) async {
     await _pump(tester);
     expect(find.byType(TextField), findsNothing);
-    await tester.tap(find.text('Add a source'));
+    await tester.tap(find.byTooltip('Add a source'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
     await tester.enterText(find.byType(TextField), 'https://draft.example');
-    await tester.tap(find.text('Add a source'));
+    await tester.tap(find.byTooltip('Add a source'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
-    await tester.tap(find.text('Add a source'));
+    await tester.tap(find.byTooltip('Add a source'));
     await tester.pumpAndSettle();
     expect(find.text('https://draft.example'), findsOneWidget);
   });
@@ -216,7 +216,7 @@ void main() {
   testWidgets('sources you added sit above the built-ins, so a new one is seen arriving', (tester) async {
     await _pump(tester);
     expect(tester.getTopLeft(find.text('Added by you')).dy, lessThan(tester.getTopLeft(find.text('Built-in')).dy));
-    expect(tester.getTopLeft(find.text('Add a source')).dy, lessThan(tester.getTopLeft(find.text('Added by you')).dy));
+    expect(tester.getTopLeft(find.byTooltip('Add a source')).dy, lessThan(tester.getTopLeft(find.text('Added by you')).dy));
   });
 
   testWidgets('bundled rows have switches; Cinemeta is locked on', (tester) async {

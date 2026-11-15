@@ -165,8 +165,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
 
   Widget _header(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Row(children: [
-      const ExcludeSemantics(child: FlickMark(size: 32)), const SizedBox(width: 8),
-      Expanded(child: Text('Flick', style: context.tv ? FlickTv.page : FlickText.pageTitle)),
+      ExcludeSemantics(child: FlickMark(size: context.tv ? 24 : 32)), const SizedBox(width: 8),
+      Expanded(child: Text('Flick', style: context.tv ? FlickHome.brand : FlickText.pageTitle)),
       InitialFocus(child: HomeAction('Browse / Search', Icons.search, () => _browse(), compact: true)),
       const SizedBox(width: 8),
       HomeAction('Playback queue', Icons.playlist_play, _queue, compact: true),
@@ -214,7 +214,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
                 active: widget.active && _foreground && !_covered && _visible,
                 autoplay: settings.autoplayPreviews && trailerPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,
                 onOpen: (p) => _open(TitleScreen(p)), onWatch: _watch, onRetry: _sourcesChanged); }
-          if (index == 2) return const ContinueWatching();
+          if (index == 2) return const ContinueWatching(home: true);
           if (index == 3 || index == 4) {
             final items = index == 3 ? saved.myList : saved.favourites;
             if (items.isEmpty) return const SizedBox.shrink();
@@ -274,8 +274,9 @@ class HomeAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final iconOnly = compact || (context.tv && icon != null && !primary && !pill);
     final colour = primary || (pill && selected) ? FlickTokens.onAccent : selected || link ? FlickTokens.accent : FlickTokens.textPrimary;
-    final content = IconTheme(data: IconThemeData(color: colour, size: 24), child: compact
+    final content = IconTheme(data: IconThemeData(color: colour, size: context.tv ? 20 : 24), child: iconOnly
       ? SizedBox.square(dimension: FlickTokens.minTouchTarget, child: Icon(icon))
       : ConstrainedBox(constraints: BoxConstraints(minWidth: pill ? FlickTokens.minTouchTarget : 0,
           minHeight: pill ? 32 : FlickTokens.minTouchTarget),
@@ -286,16 +287,18 @@ class HomeAction extends StatelessWidget {
               .copyWith(color: colour))),
             if (link) ...[const SizedBox(width: 8), Icon(icon, size: 20, color: FlickTokens.accent)],
           ]))));
-    final background = primary || (pill && selected) ? FlickTokens.accent : link ? FlickTokens.background : compact ? FlickTokens.surface1 : FlickTokens.surface2;
+    final background = primary || (pill && selected) ? FlickTokens.accent : link ? FlickTokens.background : iconOnly ? (context.tv ? FlickTokens.background : FlickTokens.surface1) : FlickTokens.surface2;
     final radius = BorderRadius.circular(pill ? FlickTokens.modalRadius : FlickTokens.controlRadius);
     final surface = DecoratedBox(decoration: BoxDecoration(color: background, borderRadius: radius), child: content);
     final target = pill ? Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: surface) : surface;
-    return Semantics(selected: pill ? selected : selected ? true : null, child: Tooltip(message: label, excludeFromSemantics: true, child: context.tv ? RevealArea(child: FocusFrame.button(semanticLabel: label, onActivate: onTap,
-      child: target))
-      : Semantics(button: true, label: compact ? label : null, onTap: compact ? onTap : null,
-          excludeSemantics: compact, child: Material(color: pill ? background.withValues(alpha: 0) : background,
+    final control = Semantics(selected: pill ? selected : selected ? true : null, child: Tooltip(message: label, excludeFromSemantics: true, child: context.tv ? RevealArea(
+      child: FocusFrame.button(semanticLabel: label, onActivate: onTap, child: target))
+      : Semantics(button: true, label: iconOnly ? label : null, onTap: iconOnly ? onTap : null,
+          excludeSemantics: iconOnly, child: Material(color: pill ? background.withValues(alpha: 0) : background,
           borderRadius: radius,
           child: InkWell(borderRadius: radius, onTap: onTap, child: pill ? target : content)))));
+    return context.tv && iconOnly ? Align(alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1, heightFactor: 1, child: control) : control;
   }
 }
 
@@ -317,9 +320,10 @@ class _CatalogRowState extends State<_CatalogRow> {
     return FutureBuilder<List<MetaPreview>>(future: _items, builder: (context, snapshot) {
       if (snapshot.hasData) { return HomeRow(label: widget.label, items: snapshot.data!.take(20).toList(),
         onOpen: widget.onOpen, onAll: widget.onAll); }
-      return Padding(padding: const EdgeInsets.symmetric(vertical: FlickTokens.railGap),
+      return Padding(padding: EdgeInsets.symmetric(vertical: context.tv ? FlickTokens.sectionGap / 2 : FlickTokens.railGap),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.label, style: context.tv ? FlickTv.railHeading : FlickText.railHeading),
+          Padding(padding: EdgeInsets.symmetric(horizontal: context.tv ? 8 : 0),
+            child: Text(widget.label, style: context.tv ? FlickHome.heading : FlickText.railHeading)),
           const SizedBox(height: 12),
           if (snapshot.hasError) ...[
             Text('Could not connect to this catalog. Check your connection or source.', style: FlickText.body),
@@ -353,10 +357,11 @@ class HomeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final width = tile(context);
-    return Padding(padding: const EdgeInsets.symmetric(vertical: FlickTokens.railGap),
+    return Padding(padding: EdgeInsets.symmetric(vertical: context.tv ? FlickTokens.sectionGap / 2 : FlickTokens.railGap),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(label, style: context.tv ? FlickTv.railHeading : FlickText.railHeading)),
+          Expanded(child: Padding(padding: EdgeInsets.only(left: context.tv ? 8 : 0),
+            child: Text(label, style: context.tv ? FlickHome.heading : FlickText.railHeading))),
           if (onAll != null) ...[const SizedBox(width: 8), HomeAction('See all', Icons.arrow_forward, onAll!, link: true)],
         ]),
         if (items.isEmpty) Text('No titles listed yet.', style: FlickText.body)
@@ -517,7 +522,7 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
       Text('Featured titles could not connect.', style: FlickText.body),
       HomeAction('Retry featured titles', Icons.refresh, widget.onRetry),
     ]); }
-    if (_picks == null) return const Skeleton(height: 300);
+    if (_picks == null) return Skeleton(height: context.tv ? FlickHome.heroHeight : 300);
     if (_picks!.isEmpty) { return Text('No featured titles listed yet.', style: FlickText.body); }
     final p = _picks![_index], meta = _details[previewKey(_picks![_index])];
     final trailer = meta?.trailers.firstOrNull;
@@ -545,16 +550,20 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
                 final velocity = details.primaryVelocity ?? 0;
                 if (velocity.abs() > 100) _next(velocity < 0 ? 1 : -1);
               },
-              child: Stack(key: widget.previewKey, children: [
+              child: ConstrainedBox(constraints: BoxConstraints(minHeight: context.tv ? FlickHome.heroHeight : 0),
+                child: Stack(key: widget.previewKey, alignment: Alignment.bottomLeft, children: [
                 Positioned.fill(child: ClipRRect(borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
                   child: artwork == null ? const Skeleton() : NetImage(artwork, icon: false))),
                 Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
                   begin: Alignment.topCenter, end: Alignment.bottomCenter,
                   colors: [FlickTokens.background.withValues(alpha: 0.05), FlickTokens.background.withValues(alpha: 0.85), FlickTokens.background],
                   stops: const [0, 0.65, 1])))),
-                Padding(padding: EdgeInsets.fromLTRB(12, context.tv ? 80 : 140, 12, 8),
+                if (context.tv) Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+                  colors: [FlickTokens.background.withValues(alpha: 0.8), FlickTokens.background.withValues(alpha: 0)],
+                  stops: const [0, 1])))),
+                Padding(padding: context.tv ? const EdgeInsets.all(24) : const EdgeInsets.fromLTRB(12, 140, 12, 8),
                   child: _detailsPanel(p, meta, trailer)),
-              ])),
+              ]))),
             if (_picks!.length > 1) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Expanded(child: Align(alignment: Alignment.centerLeft,
@@ -583,10 +592,10 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
   }
 
   Widget _detailsPanel(MetaPreview p, Meta? meta, Trailer? trailer) => Align(
-    alignment: Alignment.bottomLeft, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: context.tv ? 640 : double.infinity),
+    alignment: Alignment.bottomLeft, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: context.tv ? FlickHome.synopsisWidth : double.infinity),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (meta?.logo != null) ConstrainedBox(constraints: BoxConstraints(maxWidth: context.tv ? 320 : 220),
-          child: Image(image: CachedImage(meta!.logo!), height: context.tv ? 88 : 64, fit: BoxFit.contain, alignment: Alignment.centerLeft,
+        if (meta?.logo != null) ConstrainedBox(constraints: BoxConstraints(maxWidth: context.tv ? FlickHome.logoWidth : 220),
+          child: Image(image: CachedImage(meta!.logo!), height: context.tv ? FlickHome.logoHeight : 64, fit: BoxFit.contain, alignment: Alignment.centerLeft,
             semanticLabel: p.name, errorBuilder: (_, _, _) => _title(p.name)))
         else _title(p.name),
         if (meta?.description != null) Padding(padding: const EdgeInsets.only(top: 8),
@@ -607,7 +616,7 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
               saved.inMyList(p) ? 'Remove from My List' : 'My List',
               saved.inMyList(p) ? Icons.check : Icons.add, () => _save(p), selected: saved.inMyList(p))),
           ];
-          if (MediaQuery.textScalerOf(context).scale(14) > 16 || constraints.maxWidth < 300) {
+          if (context.tv || MediaQuery.textScalerOf(context).scale(14) > 16 || constraints.maxWidth < 300) {
             return Wrap(spacing: 8, runSpacing: 8, children: actions);
           }
           return Row(children: [Expanded(child: actions[0]), const SizedBox(width: 8), Expanded(child: actions[1])]);
@@ -619,6 +628,6 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
         ]),
       ])));
 
-  Widget _title(String name) => Text(name, style: context.tv ? FlickTv.hero : FlickText.heroTitle,
+  Widget _title(String name) => Text(name, style: context.tv ? FlickHome.hero : FlickText.heroTitle,
     maxLines: 2, overflow: TextOverflow.ellipsis);
 }

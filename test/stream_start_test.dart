@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flick/addons.dart';
+import 'package:flick/history.dart';
+import 'package:flick/resume_source.dart';
 import 'package:flick/moviepire.dart';
 import 'package:flick/playback.dart' show Playback;
 import 'package:flick/state.dart';
@@ -37,6 +39,13 @@ class _Addons extends Addons {
     lookups++;
     return found;
   }
+}
+
+class _ResumeAddons extends _Addons {
+  _ResumeAddons(super.found);
+  bool enabled = true;
+  @override
+  List<Addon> get active => enabled ? [_addon] : [];
 }
 
 final _moviepire = Addon({'id': moviepireId, 'name': 'Moviepire', 'resources': const []}, 'https://moviepire.sc', bundled: true);
@@ -149,6 +158,53 @@ void main() {
     engine = _Engine();
   });
   tearDown(() => addons = Addons());
+
+  test('exact resume refreshes its provider and Retry stays on that server', () async {
+    final fake = _ResumeAddons([_direct('https://fresh.test/token')]);
+    addons = fake;
+    final source = addonResumeSource(_direct('https://expired.test/token'), _addon)!;
+    final s = StreamStarter(_movie, resume: source);
+    expect((await s.start())!.url, 'https://fresh.test/token');
+    expect(s.checkpointSource, source);
+    expect(await s.start(), isNull);
+    s.reset();
+    expect((await s.start())!.url, 'https://fresh.test/token');
+    expect(fake.lookups, 2);
+    await s.close();
+  });
+
+  test('removed provider and ambiguous server fail without automatic fallback', () async {
+    final fake = _ResumeAddons([_direct('https://fresh.test/1'), _direct('https://fresh.test/2')]);
+    addons = fake;
+    final source = addonResumeSource(_direct('https://expired.test/token'), _addon)!;
+    final s = StreamStarter(_movie, resume: source);
+    await expectLater(s.start(), throwsStateError);
+    expect(fake.lookups, 1);
+    fake.enabled = false;
+    s.reset();
+    await expectLater(s.start(), throwsStateError);
+    expect(fake.lookups, 1);
+    await s.close();
+  });
+
+  test('exact torrent resume uses the recorded file and never guesses another one', () async {
+    addons = _ResumeAddons([_torrent('abc')]);
+    engine.ready.add('abc');
+    engine.videoFiles = [(index: 0, name: 'wrong.mp4', size: 2000), (index: 7, name: 'right.mp4', size: 1000)];
+    final s = StreamStarter(_movie, resume: ResumeSource('torrent', 'abc', provider: _addon.scopeId, file: 7),
+      engine: () async => engine, dir: () async => (path: 'dir', delete: () async {}),
+      window: const Duration(seconds: 1), poll: const Duration(milliseconds: 1));
+    expect((await s.start())!.fileIndex, 7);
+    expect(engine.streamed, ['abc:7']);
+    expect(s.checkpointSource!.file, 7);
+    await s.close();
+    final missing = StreamStarter(_movie, resume: ResumeSource('torrent', 'abc', provider: _addon.scopeId, file: 9),
+      engine: () async => engine, dir: () async => (path: 'dir', delete: () async {}),
+      window: const Duration(seconds: 1), poll: const Duration(milliseconds: 1));
+    expect(await missing.start(), isNull);
+    expect(engine.streamed, ['abc:7']);
+    await missing.close();
+  });
 
   test('a direct link starts at once, with its headers, and asks nothing about torrents', () async {
     addons = _Addons([_direct('https://x.test/a'), _torrent('t1')]);

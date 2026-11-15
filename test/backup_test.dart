@@ -133,7 +133,8 @@ void main() {
         {'id': 'tt3', 'title': 'Queued here', 'provider': base},
         {'id': 'tt4', 'title': 'Queued elsewhere', 'provider': 'https://bundled.example'},
       ]),
-      'viewingHistory': jsonEncode([{'type': 'movie', 'videoId': 'tt5', 'title': 'Seen', 'poster': '$base/poster/5.jpg', 'position': 1, 'duration': 9}]),
+      'viewingHistory': jsonEncode([{'type': 'movie', 'videoId': 'tt5', 'title': 'Seen', 'poster': '$base/poster/5.jpg',
+        'artwork': '$base/background/5.jpg', 'position': 1, 'duration': 9}]),
       'watchedVideos': jsonEncode([
         {'type': 'movie', 'videoId': 'custom1', 'scope': {'provider': base}},
         {'type': 'movie', 'videoId': 'tt6'},
@@ -186,7 +187,8 @@ void main() {
       'audioLanguage': 'fr',
       'downloadQuality': 'best',
       'streamMarks': '{}',
-      'viewingHistory': jsonEncode([{'type': 'movie', 'videoId': 'tt9', 'title': 'Half seen', 'position': 1000, 'duration': 9000}]),
+      'viewingHistory': jsonEncode([{'type': 'movie', 'videoId': 'tt9', 'title': 'Half seen', 'position': 1234, 'duration': 9000,
+        'source': {'kind': 'torrent', 'identity': 'abc', 'provider': 'local-1', 'file': 7}}]),
       'movieQueue': jsonEncode([{'id': 'tt8', 'title': 'Next', 'provider': 'https://old.example'}]),
       'likesV2': ['["tt7"]'],
       'downloads': '["kept"]',
@@ -207,6 +209,9 @@ void main() {
       expect(settings.audioLanguage, 'fr');
       expect(settings.downloadQuality.name, 'best');
       expect(history.entries.single.title, 'Half seen');
+      expect(history.entries.single.position.inMilliseconds, 1234);
+      expect(history.entries.single.source!.provider, 'local-1');
+      expect(history.entries.single.source!.file, 7);
       expect(movieQueue.items.single.title, 'Next');
       expect(saved.isLiked('tt7'), isTrue);
       final prefs = await SharedPreferences.getInstance();

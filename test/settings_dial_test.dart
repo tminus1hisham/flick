@@ -204,7 +204,7 @@ void main() {
         await tester.pumpAndSettle();
         double label() => tester.getTopLeft(find.text('Added by you')).dy;
         final closed = label();
-        await tester.tap(find.text('Add a source'));
+        await tester.tap(find.byTooltip('Add a source'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 60));
         final mid = label();
@@ -247,7 +247,7 @@ void main() {
       final dial = tester.getRect(find.byType(SettingsDial));
       // Inside the strip's top, at the screen's edge: outside the rim's circle.
       final corner = Offset(4, dial.top + 8);
-      final list = find.ancestor(of: find.text('Add a source'), matching: find.byType(Scrollable)).first;
+      final list = find.ancestor(of: find.byTooltip('Add a source'), matching: find.byType(Scrollable)).first;
       final position = tester.state<ScrollableState>(list).position;
       // Bring a row under the corner.
       final rows = find.byType(ToggleRow);
@@ -406,7 +406,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sources'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Add a source'));
+      await tester.tap(find.byTooltip('Add a source'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'https://draft.example');
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -428,11 +428,11 @@ void main() {
       final pages = tester.widget<PageView>(find.byType(PageView)).controller!;
       pages.jumpToPage(2);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Add a source'));
+      await tester.tap(find.byTooltip('Add a source'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'https://draft.example');
       await tester.pumpAndSettle();
-      final list = find.ancestor(of: find.text('Add a source'), matching: find.byType(Scrollable)).first;
+      final list = find.ancestor(of: find.byTooltip('Add a source'), matching: find.byType(Scrollable)).first;
       tester.state<ScrollableState>(list).position.jumpTo(40);
       // The keyboard goes first: a focused field keeps its own page alive, which would hide a broken panel.
       FocusManager.instance.primaryFocus?.unfocus();
@@ -546,7 +546,7 @@ void main() {
       final stops = <String, Finder>{
         'Playback': find.text('Autoplay previews'),
         'Language': find.text('Audio language'),
-        'Sources': find.text('Add a source'),
+        'Sources': find.byTooltip('Add a source'),
         'App': find.byType(UpdateRow),
       };
       for (final MapEntry(key: stop, value: panel) in stops.entries) {
@@ -554,6 +554,7 @@ void main() {
         await _key(tester, LogicalKeyboardKey.arrowDown);
         expect(_focusOn(find.text(stop)), isFalse, reason: '$stop: Down enters the panel');
         expect(panel.hitTestable(), findsOneWidget, reason: stop);
+        if (stop == 'Sources') expect(_focusOn(find.byIcon(Icons.add)), isTrue, reason: 'Down enters the compact first action');
         await _key(tester, LogicalKeyboardKey.arrowUp);
         expect(_focusOn(find.text(stop)), isTrue, reason: '$stop: the same tab has focus');
         expect(panel.hitTestable(), findsOneWidget, reason: '$stop: the same stop is selected');
@@ -612,7 +613,7 @@ void main() {
         final owner = FocusManager.instance.primaryFocus!.context!.widget;
         expect(find.byWidget(owner).hitTestable(), findsWidgets, reason: 'step $i');
       }
-      expect(find.text('Add a source').hitTestable(), findsNothing);
+      expect(find.byTooltip('Add a source').hitTestable(), findsNothing);
     });
 
     testWidgets('OK toggles the focused row', (tester) async {

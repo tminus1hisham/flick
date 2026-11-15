@@ -285,7 +285,7 @@ class TvActionButton extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter, vertical: FlickTokens.railGap),
+              padding: const EdgeInsets.symmetric(horizontal: FlickTokens.railGap, vertical: FlickTokens.grid * 2),
               child: Center(widthFactor: 1, heightFactor: 1, child: ExcludeSemantics(child: Text(
                 label,
                 style: FlickTv.body.copyWith(color: primary ? FlickTokens.onAccent : FlickTokens.textPrimary),

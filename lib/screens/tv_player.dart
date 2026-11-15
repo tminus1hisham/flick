@@ -40,7 +40,8 @@ class TvPlayerControls extends StatefulWidget {
   final BufferView buffering;
   final VoidCallback onToggle, onExit, onTracks, onCloseTracks, onRetry;
   final Future<void> Function() onVolume;
-  final Future<void> Function()? onSpeed, onTools;
+  final Future<void> Function(BuildContext)? onSpeed;
+  final Future<void> Function()? onTools;
   final VoidCallback? onFullscreen;
   final List<Chapter> chapters;
   final VoidCallback? onNext, onQueue, onChooseSource, onLive;
@@ -63,6 +64,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   final _keys = FocusNode(debugLabel: 'Player keys');
   final _play = FocusNode(debugLabel: 'Play pause');
   final _tracks = FocusNode(debugLabel: 'Subtitles');
+  final _speed = FocusNode(debugLabel: 'Speed');
   final _next = FocusNode(debugLabel: 'Next episode');
   final _retry = FocusNode(debugLabel: 'Retry playback');
   final _card = FocusScopeNode(debugLabel: 'Up Next', directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope);
@@ -229,20 +231,21 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   void dispose() {
     _timer?.cancel(); _hintTimer?.cancel();
     _panel.removeListener(_panelFocus); _card.removeListener(_cardFocus);
-    for (final node in [_keys, _play, _tracks, _next, _retry, _card, _panel]) { node.dispose(); }
+    for (final node in [_keys, _play, _tracks, _speed, _next, _retry, _card, _panel]) { node.dispose(); }
     super.dispose();
   }
 
-  Widget _button(IconData icon, String label, VoidCallback? action, {FocusNode? node, bool disc = false, bool selected = false}) =>
-    Tooltip(message: label, child: FocusFrame.button(focusNode: node, semanticLabel: label, onActivate: action,
+  Widget _button(IconData icon, String label, VoidCallback? action, {FocusNode? node, bool disc = false, bool iconOnly = false, bool selected = false}) =>
+    Tooltip(message: label, excludeFromSemantics: true, child: Semantics(toggled: selected ? true : null, child: FocusFrame.button(focusNode: node, semanticLabel: label, onActivate: action,
       radius: disc ? FlickTokens.minTouchTarget : FlickTokens.controlRadius,
       child: Container(constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-        padding: EdgeInsets.symmetric(horizontal: disc ? 12 : 16, vertical: 12),
+        padding: EdgeInsets.symmetric(horizontal: disc || iconOnly ? 14 : 16, vertical: disc || iconOnly ? 14 : 12),
         decoration: disc ? const BoxDecoration(color: FlickTokens.surface2, shape: BoxShape.circle) : null,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [if (selected) ...[const SlashMarker(), const SizedBox(width: 8)], Icon(icon, size: 24),
-          if (!disc) ...[const SizedBox(width: 8), Text(label, style: FlickTv.body)],
+        child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: disc || iconOnly ? 20 : 24,
+          color: selected ? FlickTokens.accent : FlickTokens.textPrimary),
+          if (!disc && !iconOnly) ...[const SizedBox(width: 8), Text(label, style: FlickTv.meta)],
         ])),
-    ));
+    )));
 
   Duration _timelineAt(double x, double width) {
     final end = (widget.duration - const Duration(seconds: 1)).inMicroseconds.clamp(0, widget.duration.inMicroseconds);
@@ -293,46 +296,46 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     Row(children: [
       _button(widget.playing ? Icons.pause : Icons.play_arrow_rounded, widget.playing ? 'Pause' : 'Play',
         () { widget.onToggle(); _arm(); }, node: _play, disc: true),
-      const SizedBox(width: 16),
+      const SizedBox(width: 8),
       Expanded(child: widget.live && widget.onLive != null
         ? Align(alignment: Alignment.centerLeft, child: _button(Icons.live_tv, 'Live', () { widget.onLive!(); _arm(); }))
         : Text(widget.live ? 'Live' : '${playerTime(_scrub ?? widget.position)} / ${playerTime(widget.duration)}',
           style: monoStyle.copyWith(fontSize: 16, height: 22 / 16))),
-      _button(Icons.closed_caption_outlined, 'Subtitles', widget.onTracks, node: _tracks, selected: widget.subtitlesOn),
+      _button(widget.subtitlesOn ? Icons.closed_caption : Icons.closed_caption_outlined, 'Subtitles', widget.onTracks, node: _tracks, iconOnly: true, selected: widget.subtitlesOn),
       if (widget.onSpeed != null) ...[
-        const SizedBox(width: 16),
-        _button(Icons.speed, 'Speed', () async {
+        const SizedBox(width: 8),
+        Builder(builder: (context) => _button(Icons.speed, 'Speed', () async {
           _timer?.cancel();
-          await widget.onSpeed!();
-          if (mounted && !widget.modal) _arm();
-        }, disc: true),
+          await widget.onSpeed!(context);
+          if (mounted) { _speed.requestFocus(); _arm(); }
+        }, node: _speed, iconOnly: true)),
       ],
       if (widget.onTools != null) ...[
-        const SizedBox(width: 16),
+        const SizedBox(width: 8),
         _button(Icons.tune, 'Player tools', () async {
           _timer?.cancel();
           await widget.onTools!();
           if (mounted && !widget.modal) _arm();
-        }, disc: true),
+        }, iconOnly: true),
       ],
       if (widget.onQueue != null) ...[
-        const SizedBox(width: 16), _button(Icons.playlist_play, widget.live ? 'Live queue and servers' : 'Playback queue', () {
+        const SizedBox(width: 8), _button(Icons.playlist_play, widget.live ? 'Live queue and servers' : 'Playback queue', () {
           _timer?.cancel();
           widget.onQueue!();
-        }, disc: true),
+        }, iconOnly: true),
       ],
       if (widget.onNext != null) ...[
-        const SizedBox(width: 16), _button(Icons.skip_next, 'Next episode', widget.onNext, node: _next, disc: widget.onSpeed != null),
+        const SizedBox(width: 8), _button(Icons.skip_next, 'Next episode', widget.onNext, node: _next, iconOnly: true),
       ],
-      const SizedBox(width: 16),
+      const SizedBox(width: 8),
       _button(widget.muted ? Icons.volume_off : Icons.volume_up,
         widget.muted ? 'Volume (muted)' : 'Volume', () async {
           _timer?.cancel();
           await widget.onVolume();
           if (mounted && !widget.modal) _arm();
-        }, disc: true),
+        }, iconOnly: true),
       if (widget.onFullscreen != null) ...[
-        const SizedBox(width: 16), _button(Icons.fullscreen, 'Toggle fullscreen', widget.onFullscreen, disc: true),
+        const SizedBox(width: 8), _button(Icons.fullscreen, 'Toggle fullscreen', widget.onFullscreen, iconOnly: true),
       ],
     ]),
   ]);
@@ -359,10 +362,17 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
           if (widget.error == null) ExcludeFocus(excluding: widget.panel, child: ExcludeSemantics(excluding: widget.panel,
             child: Stack(children: [
               if (_bar) Positioned(left: FlickTv.insetH, right: FlickTv.insetH, top: FlickTv.insetV,
-                child: IgnorePointer(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickTv.page),
-                  if (widget.subtitle != null) Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickTv.body),
-                ]))),
+                child: MouseRegion(
+                  onEnter: device.desktop ? (_) { _overControls = true; _arm(); } : null,
+                  onExit: device.desktop ? (_) { _overControls = false; _arm(); } : null,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    _button(Icons.arrow_back, 'Back', widget.onExit, iconOnly: true),
+                    const SizedBox(width: 12),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickTv.page),
+                      if (widget.subtitle != null) Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickTv.body),
+                    ])),
+                  ]))),
               Positioned.fill(child: TickerMode(enabled: !widget.panel, child: BufferingPanel(view: widget.buffering, title: widget.title, logo: widget.logo, poster: widget.poster, liveSport: widget.liveSport,
                 waiting: widget.waiting, initiallyShown: widget.panelShown, held: widget.panelHeld))),
               if (widget.upNext != null) Positioned(right: FlickTv.insetH + FlickTv.gridPad,
@@ -391,12 +401,12 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                 const SizedBox(height: 8), Text("The source didn't respond or the file can't be played.", style: FlickTv.body),
                 const SizedBox(height: 24), Wrap(spacing: 16, runSpacing: 16, children: [
                   _button(Icons.refresh, widget.retrying ? 'Retrying…' : 'Retry', widget.retrying ? null : widget.onRetry, node: _retry),
-                  _button(Icons.arrow_back, widget.onChooseSource == null ? 'Back' : 'Choose another source', widget.onChooseSource ?? widget.onExit),
+                  _button(Icons.arrow_back, widget.onChooseSource == null ? 'Back' : widget.live ? 'Choose another source' : 'Choose another server', widget.onChooseSource ?? widget.onExit),
                 ]),
               ]),
             ))))),
           if (widget.panel) Positioned(top: 0, right: 0, bottom: 0, width: FlickTv.tracksPanel,
-            child: Material(color: FlickTokens.surface1, child: Padding(
+            child: Material(color: FlickTokens.surface1.withValues(alpha: 0.85), child: Padding(
               padding: const EdgeInsets.fromLTRB(16, FlickTv.insetV + FlickTv.gridPad,
                 FlickTv.insetH + FlickTv.gridPad, FlickTv.insetV + FlickTv.gridPad),
               child: FocusScope(node: _panel, child: widget.tracks),

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 abstract final class FlickTokens {
@@ -132,15 +133,27 @@ abstract final class FlickText {
   );
 }
 
+/// Home's restrained hierarchy; other TV screens keep their existing type.
+abstract final class FlickHome {
+  static bool get _desktop => defaultTargetPlatform == TargetPlatform.windows;
+  static TextStyle get brand => FlickTv.page.copyWith(fontSize: _desktop ? 22 : 24, height: 1.25);
+  static TextStyle get hero => FlickTv.hero.copyWith(fontSize: _desktop ? 24 : 28, height: 1.2);
+  static TextStyle get heading => FlickTv.railHeading.copyWith(fontSize: _desktop ? 18 : 20, height: 1.3);
+  static double get logoWidth => _desktop ? 220 : 240;
+  static double get logoHeight => _desktop ? 56 : 64;
+  static double get synopsisWidth => _desktop ? 480 : 560;
+  static double get heroHeight => _desktop ? 360 : 320;
+}
+
 /// Android TV (10-foot UI) sizes, type and motion; colours stay [FlickTokens]. Spec: design/tv.md.
 abstract final class FlickTv {
   // Overscan-safe insets: all chrome and focusable items sit inside them.
   static const insetH = 48.0;
   static const insetV = 27.0;
 
-  // Rail: the inset plus the 72 dp collapsed rail; expands over the content, never shifting it.
-  static const railColumn = 120.0;
-  static const railExpanded = 248.0;
+  // TV keeps overscan clearance; desktop needs no overscan gutter.
+  static double get railColumn => defaultTargetPlatform == TargetPlatform.windows ? 64 : 108;
+  static double get railExpanded => defaultTargetPlatform == TargetPlatform.windows ? 192 : 224;
   static const contentGap = 24.0;
 
   // Poster grid: the padding leaves room for the ring and the lift.

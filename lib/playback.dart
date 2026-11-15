@@ -73,7 +73,8 @@ WatchProgress? nextUpAfter(Meta meta, String videoId) {
   if (video == null) return null;
   final p = episodePlayback(meta, video);
   return WatchProgress(type: p.type, videoId: p.videoId, scope: p.scope, title: p.title, subtitle: p.subtitle,
-    poster: p.poster, position: Duration.zero, duration: Duration.zero, isNext: true);
+    poster: p.poster, artwork: video.thumbnail ?? meta.background,
+    position: Duration.zero, duration: Duration.zero, isNext: true);
 }
 
 WatchProgress? nextUpFor(Playback p) {
@@ -105,10 +106,16 @@ final class PickStream extends AddonNext {
   final Video video;
 }
 
+/// Leaves a failed exact resume for the existing server picker.
+class ChooseResumeServer {
+  const ChooseResumeServer();
+}
+
 /// Plays [s], or the best stream for [p] when it is null: externalUrl goes to the service's app or site, anything else
 /// to the player, which starts it and moves to another stream if it fails or is too slow. [addon] (the source of [s])
 /// lets Up Next find the next episode's stream in the same binge group. Returns when the user is back on a stream list.
-Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addon, Duration? start, QueuedMovie? queued, bool fade = false}) async {
+Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addon, Duration? start, QueuedMovie? queued, bool fade = false,
+    ResumeSource? resume, ResumeSource? source, Future<AddonStream> Function()? resolveResume, VoidCallback? onChooseServer}) async {
   queued ??= movieQueue.items.where((m) => m.sameMovie(p.videoId, addon?.base, scope: p.scope) && p.type == 'movie').firstOrNull;
   final lock = TouchLock();
   for (var moved = false;; moved = true) {
@@ -119,7 +126,7 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
     }
     if (s != null && s.url == null && s.infoHash == null) throw ArgumentError('Stream has no playable source');
     final title = p.subtitle == null ? p.title : '${p.title} · ${p.subtitle}';
-    final starter = StreamStarter(p, first: s, addon: addon);
+    final starter = StreamStarter(p, first: s, addon: addon, resume: resume, source: source, resolveResume: resolveResume);
     final pending = queued;
     void started() {
       if (pending != null) movieQueue.remove(pending);
@@ -132,6 +139,12 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
     // Before the next episode's add (same season pack), or this release would remove the torrent under it.
     await starter.close();
     if (!context.mounted) return;
+    if (result is ChooseResumeServer) {
+      onChooseServer?.call();
+      return;
+    }
+    resume = source = null;
+    resolveResume = null;
     switch (result) {
       case MovieNext r:
         final choice = r.choice;

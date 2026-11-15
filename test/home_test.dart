@@ -10,6 +10,7 @@ import 'package:flick/screens/movie_queue.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flick/widgets.dart' show Skeleton;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -68,6 +69,35 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final desktop in [false, true]) {
+    testWidgets('restrained home hierarchy and growing hero on desktop=$desktop', (tester) async {
+      debugDefaultTargetPlatformOverride = desktop ? TargetPlatform.windows : TargetPlatform.android;
+      try {
+      final preview = GlobalKey();
+      final longFilm = (id: film.id, type: film.type, name: 'A very long featured title that wraps across two lines',
+        poster: film.poster, scope: film.scope, releaseInfo: film.releaseInfo);
+      await pump(tester, FeaturedTitles(candidates: Future.value([longFilm]), active: true, autoplay: false,
+        previewKey: preview, onOpen: (_) {}, onWatch: (_) {}, onRetry: () {}), tv: true, reduce: true);
+      final title = tester.widget<Text>(find.text(longFilm.name));
+      expect(title.style!.fontSize, desktop ? 24 : 28);
+      expect(tester.getSize(find.byKey(preview)).height, greaterThanOrEqualTo(desktop ? 360 : 320));
+      final synopsis = tester.getRect(find.text('A featured story.'));
+      expect(synopsis.width, lessThanOrEqualTo(desktop ? 480 : 560));
+      final hero = tester.getRect(find.byKey(preview));
+      expect(synopsis.left, hero.left + 24);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await pump(tester, DiscoverScreen(), tv: true, reduce: true);
+      expect(tester.widget<Text>(find.text('Flick')).style!.fontSize, desktop ? 22 : 24);
+      await tester.scrollUntilVisible(find.text('Popular Movies'), 200,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+      expect(tester.widget<Text>(find.text('Popular Movies')).style!.fontSize, desktop ? 18 : 20);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      } finally { debugDefaultTargetPlatformOverride = null; }
+    });
+  }
+
   test('previews default off and retain an explicit preference after reload', () async {
     expect(settings.autoplayPreviews, isFalse);
     await settings.saveAutoplayPreviews(true);
@@ -77,6 +107,27 @@ void main() {
     await restored.saveAutoplayPreviews(false);
     await settings.load();
     expect(settings.autoplayPreviews, isFalse);
+  });
+
+  for (final tv in [false, true]) {
+    testWidgets('secondary home actions keep labels and compact targets on tv=$tv', (tester) async {
+      var taps = 0;
+      await pump(tester, Center(child: HomeAction('More Info', Icons.info_outline, () => taps++, link: true)), tv: tv);
+      expect(find.text('More Info'), tv ? findsNothing : findsOneWidget);
+      if (tv) expect(tester.getSize(find.byType(HomeAction)), const Size(48, 48));
+      await tester.tap(find.byIcon(Icons.info_outline));
+      await tester.pump();
+      expect(taps, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('TV icon targets stay compact inside a stretched list row', (tester) async {
+    await pump(tester, ListView(children: [HomeAction('Add a source', Icons.add, () {})]), tv: true);
+    final target = find.descendant(of: find.byType(HomeAction), matching: find.byType(FocusFrame));
+    expect(tester.getSize(target), const Size(48, 48));
+    expect(tester.getSize(find.byTooltip('Add a source')), const Size(48, 48));
+    expect(tester.getTopLeft(target).dx, 0);
   });
 
   testWidgets('home fits small phone and opens the preserved browser', (tester) async {
@@ -292,7 +343,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('TV labelled actions retain focus on save and title return', (tester) async {
+  testWidgets('TV icon actions retain focus on save and title return', (tester) async {
     await pump(tester, FeaturedTitles(candidates: Future.value([film, other]), active: true, autoplay: false,
       onOpen: (_) => Navigator.of(tester.element(find.byType(FeaturedTitles))).push(MaterialPageRoute<void>(
         builder: (_) => const Scaffold(body: Text('Title details')))), onWatch: (_) {}, onRetry: () {}), tv: true, reduce: true);
@@ -302,7 +353,7 @@ void main() {
     focus.requestFocus(); await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.select); await tester.pumpAndSettle();
     expect(focus.hasFocus, isTrue);
-    expect(find.text('Remove from My List'), findsOneWidget);
+    expect(find.byTooltip('Remove from My List'), findsOneWidget);
     final info = find.byTooltip('More Info');
     final infoFocus = tester.widget<FocusableActionDetector>(find.descendant(of: info,
       matching: find.byType(FocusableActionDetector))).focusNode!;
@@ -394,7 +445,8 @@ void main() {
   if (const bool.fromEnvironment('EXPORT_HOME')) {
     for (final tv in [false, true]) {
       for (final scale in [1.0, 1.3]) {
-      testWidgets('export compact ${tv ? 'TV' : 'phone'} layout at $scale', (tester) async {
+      for (final mode in tv ? ['normal', 'loading', 'error', 'preview', 'long'] : ['normal']) {
+      testWidgets('export $mode compact ${tv ? 'TV' : 'phone'} layout at $scale', (tester) async {
         await tester.runAsync(() async {
           final text = FontLoader('Manrope');
           for (final weight in [400, 500, 600, 700, 800]) {
@@ -407,16 +459,28 @@ void main() {
           await icons.load();
         });
         final boundary = GlobalKey();
+        final pending = Completer<List<MetaPreview>>();
+        final longFilm = (id: film.id, type: film.type, name: 'A very long featured title that needs two lines to remain readable',
+          poster: film.poster, scope: film.scope, releaseInfo: film.releaseInfo);
+        final page = mode == 'normal' ? DiscoverScreen(onAnime: () {}, onLive: () {}) : FeaturedTitles(
+          candidates: mode == 'loading' || mode == 'error' ? pending.future : Future.value([mode == 'long' ? longFilm : film]),
+          active: true, autoplay: mode == 'preview', onOpen: (_) {}, onWatch: (_) {}, onRetry: () {},
+          previewBuilder: (_, _) => const ColoredBox(color: FlickTokens.surface2, child: Center(child: Text('Preview fixture'))));
         await pump(tester, RepaintBoundary(key: boundary,
-          child: ColoredBox(color: FlickTokens.background, child: DiscoverScreen(onAnime: () {}, onLive: () {}))), tv: tv, reduce: true, scale: scale);
+          child: ColoredBox(color: FlickTokens.background, child: mode == 'normal' ? page : SingleChildScrollView(child: page))),
+          tv: tv, reduce: mode != 'preview', scale: scale);
+        if (mode == 'error') { pending.completeError(StateError('offline')); await tester.pumpAndSettle(); }
+        if (mode == 'preview') expect(find.text('Preview fixture'), findsOneWidget);
+        if (mode == 'normal') {
         final heading = tester.renderObject<RenderParagraph>(find.text('Flick'));
         expect(heading.getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 5)), hasLength(1));
+        }
         await tester.runAsync(() async {
           final image = await (boundary.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage();
           try {
             final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-            await Directory('build/discover-controls').create(recursive: true);
-            await File('build/discover-controls/${tv ? 'tv' : 'phone'}-$scale.png').writeAsBytes(bytes!.buffer.asUint8List());
+            await Directory('build/home-refine').create(recursive: true);
+            await File('build/home-refine/${tv ? 'tv' : 'phone'}-$scale-$mode.png').writeAsBytes(bytes!.buffer.asUint8List());
           } finally {
             image.dispose();
           }
@@ -424,6 +488,7 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       });
+      }
       }
     }
   }

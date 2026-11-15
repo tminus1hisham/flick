@@ -1,5 +1,10 @@
 # Flick on TV: brief (build-mobile phase 1, delta)
 
+## Current Home and shell geometry (2026-11-15)
+
+This supersedes the original rail geometry and landing-screen composition below. The TV rail is 108 dp collapsed / 224 dp expanded; Windows uses 64 / 192 dp without a TV overscan gutter. Content starts at rail width + 24 dp. Rail icons are 20 dp in 48 dp targets, labels are 16 dp, and expanded labels overlay content without reflow. TV targets and focus rings remain inside the 48 dp safe inset. Home uses the cinematic carousel/rows and Home-specific typography documented in `design/home.md`; Browse retains the catalog grid.
+
+
 Plan: `~/.claude/plans/come-up-with-a-snoopy-cocke.md`. Codex rounds: tv-codex.md, tv-codex2.md (scratch). Applies on top of design/brief.md and design/spec.md. Afterglow palette and Manrope stay.
 
 ## User and job

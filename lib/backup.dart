@@ -109,7 +109,8 @@ Map<String, Object> withoutSources(Map<String, Object> values, Iterable<String> 
     clean[key] = jsonEncode([
       for (final row in rows)
         if (!leaks(row)) row
-        else if (row is Map && !leaks({...row}..remove('poster'))) {...row}..remove('poster'),
+        else if (row is Map && !leaks({...row}..remove('poster')..remove('artwork')))
+          {...row}..remove('poster')..remove('artwork'),
     ]);
   }
   return clean;

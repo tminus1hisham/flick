@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flick/addons.dart';
 import 'package:flick/downloads.dart';
+import 'package:flick/history.dart';
 import 'package:flick/player_engine.dart';
 import 'package:flick/playback.dart';
 import 'package:flick/screens/buffering.dart';
@@ -49,6 +50,7 @@ class FakeEngine implements PlayerEngine {
   final properties = <String, String>{};
   final observers = <String, Future<void> Function(String)>{};
   final seeks = <Duration>[];
+  final rates = <double>[];
 
   /// What mpv would answer for `idle-active` and `eof-reached`.
   var idle = false;
@@ -75,7 +77,10 @@ class FakeEngine implements PlayerEngine {
   @override
   Future<void> seek(Duration position) async => seeks.add(position);
   @override
-  Future<void> setRate(double rate) async {}
+  Future<void> setRate(double rate) async {
+    rates.add(rate);
+    state = state.copyWith(rate: rate);
+  }
   @override
   Future<void> setVolume(double volume) async {}
   @override
@@ -88,7 +93,10 @@ class FakeEngine implements PlayerEngine {
   @override
   Future<void> setProperty(String name, String value) async => properties[name] = value;
   @override
-  Future<void> observeProperty(String name, Future<void> Function(String) listener) async => observers[name] = listener;
+  Future<void> observeProperty(String name, Future<void> Function(String) listener) async {
+    observers[name] = listener;
+    if (properties[name] case final value?) await listener(value);
+  }
   @override
   Widget video({
     Key? key,
@@ -140,11 +148,11 @@ void main() {
     await tester.pump();
   }
 
-  Future<void> open(WidgetTester tester, {bool live = false, Duration? start, StreamStarter? starter}) async {
+  Future<void> open(WidgetTester tester, {bool live = false, Duration? start, StreamStarter? starter, bool exactResume = false}) async {
     await tester.pumpWidget(MaterialApp(
       theme: flickTheme(tv: device.tv),
       home: PlayerScreen(title: 'The Kid', source: starter == null ? 'https://example.test/film.mp4' : '',
-          starter: starter, playback: live ? null : _film, live: live, start: start),
+          starter: starter, playback: live ? null : _film, live: live, start: start, exactResume: exactResume),
     ));
     await tester.pump();
     await tester.pump();
@@ -154,6 +162,161 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   }
+
+  for (final exact in [false, true]) {
+  testWidgets('resume preserves milliseconds and suppresses an intro arriving after open (exact: $exact)', (tester) async {
+    await settings.saveAutoSkip(true);
+    const at = Duration(milliseconds: 12345);
+    await open(tester, start: at, exactResume: exact);
+    expect(engine.opened.single.start, at);
+    await engine.observers['chapter-list']!('[{"time":0,"title":"Intro"},{"time":60,"title":"Film"}]');
+    engine.duration(const Duration(hours: 1));
+    engine.playing(true);
+    engine.position(at);
+    engine.position(const Duration(milliseconds: 13345));
+    await tester.pump();
+    expect(engine.seeks, isEmpty);
+    await close(tester);
+  });
+  }
+
+  for (final resume in [false, true]) {
+    testWidgets('an intro known before open respects resume and Start Over (resume: $resume)', (tester) async {
+      await settings.saveAutoSkip(true);
+      engine.properties['chapter-list'] = '[{"time":0,"title":"Intro"},{"time":60,"title":"Film"}]';
+      final at = resume ? const Duration(milliseconds: 12345) : Duration.zero;
+      await open(tester, start: at, exactResume: resume);
+      expect(engine.opened.single.start, resume ? at : const Duration(seconds: 60));
+      await close(tester);
+    });
+  }
+
+  testWidgets('a short session saves its server and updates it even at the same timestamp', (tester) async {
+    final starter = _Starter()..saved = const ResumeSource('addon', 'server-a', provider: 'p');
+    await open(tester, starter: starter);
+    await playTo(tester, const Duration(milliseconds: 12345));
+    engine.playing(false);
+    await tester.pump();
+    expect(history.entries.single.position.inMilliseconds, 12345);
+    expect(history.entries.single.source, starter.saved);
+    starter.saved = const ResumeSource('addon', 'server-b', provider: 'p');
+    engine.playing(false);
+    await tester.pump();
+    expect(history.entries.single.source, starter.saved);
+    await close(tester);
+  });
+
+  testWidgets('a failed exact resume offers server selection without starting another server', (tester) async {
+    device.tv = true;
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final starter = _Starter(resume: const ResumeSource('addon', 'server', provider: 'p'));
+    await open(tester, starter: starter, start: const Duration(milliseconds: 12345));
+    await playTo(tester, const Duration(minutes: 10));
+    engine.idle = true;
+    engine.completed(true);
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump();
+    expect(starter.starts, 1);
+    expect(find.text('Choose another server'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('closing the starter before the route finishes cannot erase the saved server', (tester) async {
+    const source = ResumeSource('addon', 'server-a', provider: 'p');
+    final starter = _Starter()..saved = source;
+    await open(tester, starter: starter);
+    await playTo(tester, const Duration(milliseconds: 12345));
+    await starter.close();
+    await close(tester);
+    expect(history.entries.single.source, source);
+    expect(history.entries.single.position.inMilliseconds, 12345);
+  });
+
+  testWidgets('speed popover holds player controls and changes the engine without pausing', (tester) async {
+    device.tv = true;
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester);
+    await playTo(tester, const Duration(seconds: 20));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.speed));
+    await tester.pumpAndSettle();
+    expect(engine.state.playing, isTrue);
+    expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).modal, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(engine.rates, [1.25]);
+    expect(engine.seeks, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).modal, isFalse);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Speed');
+    expect(engine.state.playing, isTrue);
+    await close(tester);
+  });
+
+  for (final languages in [false, true]) {
+      testWidgets('subtitle X closes the whole TV panel (languages: $languages)', (tester) async {
+        device.tv = true;
+        tester.view.physicalSize = const Size(960, 540);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        engine.state = engine.state.copyWith(tracks: const Tracks(subtitle: [SubtitleTrack('1', 'English', 'en')]));
+        await open(tester);
+        await playTo(tester, const Duration(seconds: 20));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Subtitles'));
+        await tester.pumpAndSettle();
+        if (languages) {
+          await tester.ensureVisible(find.text('Language'));
+          await tester.tap(find.text('Language'));
+          await tester.pumpAndSettle();
+          expect(find.text('Languages'), findsOneWidget);
+        }
+        expect(find.byWidgetPredicate((w) => w is Material && w.color == FlickTokens.surface1.withValues(alpha: 0.85)), findsWidgets);
+        final closeButton = find.byTooltip('Close subtitles');
+        expect(tester.getSize(closeButton).height, greaterThanOrEqualTo(48));
+        if (languages) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          await tester.pumpAndSettle();
+          await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        } else {
+          await tester.tap(closeButton);
+        }
+        await tester.pumpAndSettle();
+        expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).panel, isFalse);
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'Subtitles');
+        await close(tester);
+      });
+  }
+
+  testWidgets('player Back returns to the previous route while controls are showing', (tester) async {
+    device.tv = true;
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(navigatorKey: navigator, theme: flickTheme(tv: true),
+      home: const Scaffold(body: Text('Previous screen'))));
+    unawaited(navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const PlayerScreen(
+      title: 'The Kid', source: 'https://example.test/film.mp4', playback: _film))));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(find.text('Previous screen'), findsOneWidget);
+    await close(tester);
+  });
 
   testWidgets('the screen opens its source on the engine it is given', (tester) async {
     await open(tester, start: const Duration(minutes: 3));
@@ -274,7 +437,11 @@ void main() {
 
 /// Hands out one direct link per start; the second (the automatic switch) finds nothing.
 class _Starter extends StreamStarter {
-  _Starter() : super(_film);
+  _Starter({ResumeSource? resume}) : super(_film, resume: resume);
+  ResumeSource? saved;
+  bool closed = false;
+  @override
+  ResumeSource? get checkpointSource => closed ? null : saved;
   int starts = 0;
   Completer<void>? gate;
 
@@ -286,7 +453,7 @@ class _Starter extends StreamStarter {
     const AddonStream stream = (name: null, title: null, infoHash: null, fileIdx: null, url: 'x', externalUrl: null,
         trackers: [], filename: null, headers: {}, subtitles: [], videoSize: null, videoHash: null, bingeGroup: null);
     return (url: 'https://example.test/$n.mp4', headers: const <String, String>{}, torrent: null, filename: null,
-        size: null, hash: null, subtitles: const <Subtitle>[], stream: stream, addon: null, quality: '1080p');
+        size: null, hash: null, subtitles: const <Subtitle>[], stream: stream, addon: null, fileIndex: null, quality: '1080p');
   }
 
   @override
@@ -296,5 +463,5 @@ class _Starter extends StreamStarter {
   @override
   Future<void> keepPrevious() async {}
   @override
-  Future<void> close() async {}
+  Future<void> close() async { closed = true; }
 }

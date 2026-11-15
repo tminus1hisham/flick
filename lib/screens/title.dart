@@ -552,7 +552,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
       policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
       child: Stack(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(FlickTv.railColumn + FlickTv.contentGap, FlickTv.insetV,
+          padding: EdgeInsets.fromLTRB(FlickTv.railColumn + FlickTv.contentGap, FlickTv.insetV,
             FlickTv.insetH, FlickTv.insetV),
           child: FutureBuilder<Meta>(future: _meta, builder: (context, snapshot) => LayoutBuilder(
             builder: (context, box) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -580,11 +580,11 @@ class _TvTitleAction extends StatelessWidget {
   final bool? selected;
 
   @override
-  Widget build(BuildContext context) => Semantics(toggled: selected, child: FocusFrame.button(
+  Widget build(BuildContext context) => Tooltip(message: label, excludeFromSemantics: true, child: Semantics(toggled: selected, child: FocusFrame.button(
     semanticLabel: label, onActivate: onActivate,
     child: SizedBox.square(dimension: FlickTokens.minTouchTarget,
-      child: Icon(icon, color: selected == true ? FlickTokens.accent : FlickTokens.textPrimary)),
-  ));
+      child: Icon(icon, size: 20, color: selected == true ? FlickTokens.accent : FlickTokens.textPrimary)),
+  )));
 }
 
 /// A loading slot hands focus to its replacement only while this pane still owns focus.
@@ -1068,12 +1068,12 @@ class _StreamRowState extends State<_StreamRow> {
         label: [i.quality, release, if (seeders != null) '$seeders seeders', ?i.size].join(', '),
         onTap: () async => play(context, stream, playback, addon: addon, start: widget.start),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 72),
-          padding: const EdgeInsets.all(14),
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(color: FlickTokens.surface1,
             borderRadius: BorderRadius.circular(FlickTokens.controlRadius)),
           child: Row(children: [
-            const Icon(Icons.play_arrow_rounded, size: 28),
+            const Icon(Icons.play_arrow_rounded, size: 24),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(i.quality, style: streamMonoStyle.copyWith(fontSize: 16, height: 22 / 16)),

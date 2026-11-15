@@ -1,28 +1,50 @@
 import 'dart:async';
-import 'dart:ui' show SemanticsAction, SemanticsActionEvent;
+import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flick/addons.dart';
 import 'package:flick/anime.dart';
+import 'package:flick/downloads.dart';
 import 'package:flick/history.dart';
+import 'package:flick/player_engine.dart';
+import 'package:flick/resume_source.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/anime.dart';
 import 'package:flick/screens/continue_watching.dart';
 import 'package:flick/screens/discover.dart';
 import 'package:flick/screens/title.dart';
+import 'package:flick/screens/player.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'player_screen_test.dart' show FakeEngine;
 
 const _video = (id: 'tt1:2:3', title: 'Third episode', season: 2, episode: 3,
   released: null, thumbnail: null, imdb: null);
 const _source = {'id': 'test', 'name': 'Test source', 'types': ['movie', 'series'],
   'resources': ['stream'], 'catalogs': []};
+final _testAddon = Addon(_source, 'https://example.test', scopeId: 'resume-provider');
+const AddonStream _freshStream = (name: 'Server A', title: '1080p release', infoHash: null, fileIdx: null,
+  url: 'https://fresh.test/video?token=new', externalUrl: null, trackers: [], filename: 'episode.mp4',
+  headers: {'X-Fresh': 'yes'}, subtitles: [], videoSize: null, videoHash: null, bingeGroup: null);
+
+class _PlayerDownloads extends Downloads {
+  @override
+  Future<void> beginPlayback(Object owner, {int? torrentId}) async {}
+  @override
+  Future<void> endPlayback(Object owner) async {}
+}
 
 class _Addons extends Addons {
   bool fail = false, missing = false;
+  bool enabled = true;
+  List<AddonStream> found = [];
+  @override
+  List<Addon> get active => enabled ? [_testAddon] : [];
   Completer<Meta>? pending;
   final metas = <(String, String)>[], videos = <String>[];
   @override
@@ -43,12 +65,13 @@ class _Addons extends Addons {
   @override
   Future<List<AddonStream>> streams(Addon addon, String type, String videoId) async {
     videos.add(videoId);
-    return [];
+    return found;
   }
 }
 
 class _Anime extends Anime {
   final ids = <int>[], resolved = <AnimeEpisode>[];
+  List<AnimeVariant> variants = [];
   @override
   Future<List<AnimeEpisode>> episodes(int id) async {
     ids.add(id);
@@ -57,7 +80,7 @@ class _Anime extends Anime {
   @override
   Future<AnimeResolution> resolve(AnimeEpisode episode) async {
     resolved.add(episode);
-    return (episode: episode, variants: <AnimeVariant>[]);
+    return (episode: episode, variants: variants);
   }
 }
 
@@ -67,6 +90,7 @@ WatchProgress progress({String type = 'series', String id = 'tt1:2:3', String ti
 
 void main() {
   final original = addons;
+  final originalDownloads = downloads;
   late _Addons fake;
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -77,11 +101,13 @@ void main() {
   });
   tearDown(() {
     addons = original;
+    downloads = originalDownloads;
+    newPlayerEngine = MediaKitEngine.new;
     device.tv = false;
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic;
   });
 
-  Future<void> pump(WidgetTester tester, Widget home, {bool tv = false}) async {
+  Future<void> pump(WidgetTester tester, Widget home, {bool tv = false, bool settle = true}) async {
     device.tv = tv;
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
     tester.view.physicalSize = tv ? const Size(960, 540) : const Size(360, 640);
@@ -91,7 +117,152 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: tv), shortcuts: tv ? tvShortcuts : null,
       home: home));
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
+  }
+
+  for (final tv in [false, true]) {
+    testWidgets('artwork card resumes directly on saved server at millisecond checkpoint ($tv)', (tester) async {
+      final engine = FakeEngine();
+      newPlayerEngine = () => engine;
+      downloads = _PlayerDownloads();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('flick/torrent'), (c) async => c.method == 'online' ? true : null);
+      fake.found = [_freshStream];
+      final source = addonResumeSource(_freshStream, _testAddon)!;
+      await history.save(WatchProgress(type: 'series', videoId: _video.id, title: 'Saved title',
+        subtitle: 'Saved episode', source: source, position: const Duration(milliseconds: 123456),
+        duration: const Duration(minutes: 20)));
+      await pump(tester, const Scaffold(body: ContinueWatching()), tv: tv);
+      expect(tester.widget<AspectRatio>(find.byType(AspectRatio)).aspectRatio, 16 / 9);
+      expect(find.text('17:56 left'), findsOneWidget);
+      await tester.tap(find.text('Resume · 2:03'));
+      for (var i = 0; i < 15; i++) { await tester.pump(const Duration(milliseconds: 100)); }
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      expect(find.byType(StreamsScreen), findsNothing);
+      expect(engine.opened.single.url, _freshStream.url);
+      expect(engine.opened.single.start, const Duration(milliseconds: 123456));
+      expect(fake.videos, [_video.id]);
+      final screen = tester.widget<PlayerScreen>(find.byType(PlayerScreen));
+      expect(screen.starter!.current!.headers, {'X-Fresh': 'yes'});
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+  }
+
+  testWidgets('missing saved server offers Retry and explicit picker without losing progress', (tester) async {
+    final engine = FakeEngine();
+    newPlayerEngine = () => engine;
+    downloads = _PlayerDownloads();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('flick/torrent'), (c) async => c.method == 'online' ? true : null);
+    final source = addonResumeSource(_freshStream, _testAddon)!;
+    final p = WatchProgress(type: 'series', videoId: _video.id, title: 'Saved title', source: source,
+      position: const Duration(milliseconds: 123456), duration: const Duration(minutes: 20));
+    await history.save(p);
+    await pump(tester, WatchSourcesScreen(p));
+    for (var i = 0; i < 15; i++) { await tester.pump(const Duration(milliseconds: 100)); }
+    expect(engine.opened, isEmpty);
+    expect(find.text('Choose another server'), findsOneWidget);
+    expect(history.entries.single.position, p.position);
+    await tester.tap(find.text('Choose another server'));
+    for (var i = 0; i < 15; i++) { await tester.pump(const Duration(milliseconds: 100)); }
+    expect(find.byType(StreamsScreen), findsOneWidget);
+    expect(history.entries.single.position, p.position);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Miruro resumes the saved dub and server using fresh resolution', (tester) async {
+    final engine = FakeEngine();
+    newPlayerEngine = () => engine;
+    downloads = _PlayerDownloads();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('flick/torrent'), (c) async => c.method == 'online' ? true : null);
+    const AnimeLink link = (url: 'https://fresh.test/anime', quality: '720p', server: 'beta',
+      kind: AnimeLinkKind.hls, headers: {'X-Fresh': 'anime'});
+    const AnimeVariant variant = (provider: 'provider', language: 'dub', streams: [link], downloads: [], subtitles: []);
+    final anime = _Anime()..variants = [variant];
+    addTearDown(anime.close);
+    final p = WatchProgress(type: 'anime', videoId: 'anilist:20:3', title: 'Anime',
+      source: miruroResumeSource(variant, link), position: const Duration(milliseconds: 123456),
+      duration: const Duration(minutes: 20));
+    await history.save(p);
+    await pump(tester, WatchSourcesScreen(p, anime: anime), settle: false);
+    for (var i = 0; i < 15; i++) { await tester.pump(const Duration(milliseconds: 100)); }
+    expect(engine.opened.single.url, link.url);
+    expect(engine.opened.single.start, p.position);
+    expect(anime.resolved.single.number, 3);
+    final player = tester.widget<PlayerScreen>(find.byType(PlayerScreen));
+    expect(player.starter!.checkpointSource, p.source);
+    expect(player.starter!.current!.headers, link.headers);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a saved download resumes locally without contacting a provider', (tester) async {
+    final root = Directory.systemTemp.createTempSync('continue-download');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final file = File('${root.path}/film.mp4')..writeAsStringSync('fixture');
+    final engine = FakeEngine();
+    newPlayerEngine = () => engine;
+    final local = _PlayerDownloads();
+    downloads = local;
+    const playback = (title: 'Offline movie', subtitle: null, logo: null, poster: null, type: 'movie',
+      videoId: 'tt123', scope: null, season: null, episode: null, meta: null);
+    final download = Download(hash: 'abc', magnet: 'magnet', file: 0, playback: playback, path: file.path);
+    local.items.add(download);
+    final p = WatchProgress(type: 'movie', videoId: 'tt123', title: 'Offline movie',
+      source: ResumeSource('download', download.taskId), position: const Duration(milliseconds: 123456),
+      duration: const Duration(minutes: 20));
+    await history.save(p);
+    await pump(tester, WatchSourcesScreen(p), settle: false);
+    for (var i = 0; i < 15; i++) { await tester.pump(const Duration(milliseconds: 100)); }
+    expect(engine.opened.single.url, contains('film.mp4'));
+    expect(engine.opened.single.start, p.position);
+    expect(fake.metas, isEmpty);
+    expect(fake.videos, isEmpty);
+    expect(tester.widget<PlayerScreen>(find.byType(PlayerScreen)).downloadId, download.taskId);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  if (const bool.fromEnvironment('EXPORT_CONTINUE')) {
+    for (final tv in [false, true]) {
+      for (final scale in [1.0, 1.3]) {
+        testWidgets('export Continue Watching artwork cards ($tv, $scale)', (tester) async {
+          await tester.runAsync(() async {
+            final font = FontLoader('Manrope');
+            for (final weight in [400, 500, 600, 700, 800]) {
+              font.addFont(rootBundle.load('assets/fonts/Manrope-$weight.ttf'));
+            }
+            await font.load();
+            final icons = FontLoader('MaterialIcons')..addFont(File(
+              '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/materialicons-regular.otf')
+              .readAsBytes().then((bytes) => ByteData.sublistView(bytes)));
+            await icons.load();
+          });
+          await history.save(progress(title: 'A very long series title that spans the card'));
+          await history.save(WatchProgress(type: 'movie', videoId: 'tt9', title: 'A quiet evening',
+            position: const Duration(minutes: 42), duration: const Duration(minutes: 100)));
+          final boundary = GlobalKey();
+          await pump(tester, RepaintBoundary(key: boundary, child: const Scaffold(
+            body: SafeArea(child: SingleChildScrollView(child: ContinueWatching())))), tv: tv);
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          await tester.pumpAndSettle();
+          await tester.runAsync(() async {
+            final image = await (boundary.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage();
+            try {
+              final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+              await Directory('build/continue-watching-visual').create(recursive: true);
+              await File('build/continue-watching-visual/${tv ? 'tv' : 'phone'}-$scale.png')
+                .writeAsBytes(bytes!.buffer.asUint8List());
+            } finally { image.dispose(); }
+          });
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        });
+      }
+    }
   }
 
   for (final tv in [false, true]) {

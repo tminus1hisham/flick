@@ -1,5 +1,6 @@
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -80,9 +81,10 @@ class _FlickRailState extends State<FlickRail> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    const target = FlickTokens.minTouchTarget, icon = target / 2, margin = (target - icon) / 2;
-    // Targets centred in the column right of the inset; labels end a content gap inside the panel.
-    const left = FlickTv.insetH + (FlickTv.railColumn - FlickTv.insetH - target) / 2;
+    const target = FlickTokens.minTouchTarget, icon = 20.0, margin = (target - icon) / 2;
+    // Targets clear overscan; the panel's trailing inset leaves room for the ring and longer labels.
+    final inset = defaultTargetPlatform == TargetPlatform.windows ? 0.0 : FlickTv.insetH;
+    final left = inset + (FlickTv.railColumn - inset - target) / 2;
     final open = !_t.isDismissed;
     final all = _all;
     while (_nodes.length < all.length) {
@@ -101,7 +103,7 @@ class _FlickRailState extends State<FlickRail> with SingleTickerProviderStateMix
           animation: _curve,
           builder: (_, child) => SizedBox(
             height: target,
-            width: lerpDouble(target, FlickTv.railExpanded - left - FlickTv.contentGap, _curve.value),
+            width: lerpDouble(target, FlickTv.railExpanded - left - FlickTokens.grid * 2, _curve.value),
             child: child,
           ),
           child: Row(children: [
@@ -122,7 +124,7 @@ class _FlickRailState extends State<FlickRail> with SingleTickerProviderStateMix
                       animation: _curve,
                       builder: (_, child) =>
                           Transform.translate(offset: Offset(-FlickTokens.grid * 3 * (1 - _curve.value), 0), child: child),
-                      child: Text(d.label, style: FlickTv.card.copyWith(color: color), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      child: Text(d.label, style: FlickTv.body.copyWith(color: color), maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
                   ),
                 ),
@@ -153,12 +155,12 @@ class _FlickRailState extends State<FlickRail> with SingleTickerProviderStateMix
             }),
           },
           child: Stack(children: [
-            const Positioned(
+            Positioned(
               left: 0,
               top: 0,
               bottom: 0,
               width: FlickTv.railColumn,
-              child: ColoredBox(color: FlickTokens.surface1),
+              child: const ColoredBox(color: FlickTokens.surface1),
             ),
             if (open)
               Positioned(
@@ -169,7 +171,7 @@ class _FlickRailState extends State<FlickRail> with SingleTickerProviderStateMix
                 // Slides out from behind the column's edge: translate only, never width.
                 child: SlideTransition(
                   position: Tween(
-                    begin: const Offset(-(FlickTv.railExpanded - FlickTv.railColumn) / FlickTv.railExpanded, 0),
+                    begin: Offset(-(FlickTv.railExpanded - FlickTv.railColumn) / FlickTv.railExpanded, 0),
                     end: Offset.zero,
                   ).animate(_curve),
                   child: const ColoredBox(key: ValueKey('rail-panel'), color: FlickTokens.surface1),

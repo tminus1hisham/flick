@@ -195,7 +195,7 @@ class _ShellState extends State<Shell> {
         child: Scaffold(
           body: Stack(children: [
             Padding(
-              padding: const EdgeInsets.only(left: FlickTv.railColumn + FlickTv.contentGap),
+              padding: EdgeInsets.only(left: FlickTv.railColumn + FlickTv.contentGap),
               child: IndexedStack(index: _tab, children: [
                 for (final (i, tab) in [
                   DiscoverScreen(active: _tab == 0, onAddSources: () => _select(4), onAnime: () => _select(1), onLive: () => _select(2)),

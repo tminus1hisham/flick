@@ -70,7 +70,7 @@ class _HarnessState extends State<_Harness> {
   Widget build(BuildContext context) => Scaffold(body: TvPlayerControls(
     live: widget.live,
     onLive: () { liveCalls++; },
-    onSpeed: speed ? () async { speedCalls++; } : null,
+    onSpeed: speed ? (_) async { speedCalls++; } : null,
     onTools: tools ? () async { toolCalls++; } : null,
     onQueue: extras ? () => queueCalls++ : null,
     onFullscreen: extras ? () => fullscreenCalls++ : null,
@@ -204,6 +204,38 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
+  testWidgets('desktop Back is a compact exit target and stays visible while hovered', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(400, 250));
+    await mouse.moveTo(const Offset(401, 250));
+    await tester.pumpAndSettle();
+    final button = find.byTooltip('Back');
+    expect(tester.getSize(button), const Size(48, 48));
+    await mouse.moveTo(tester.getCenter(button));
+    await tester.pump(const Duration(seconds: 5));
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pump();
+    expect(h.currentState!.exits, 1);
+    expect(h.currentState!.toggles, 0);
+    await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('remote Up reaches Back and Select exits once', (tester) async {
+    final h = await pump(tester);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(focused(), 'Pause');
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(focused(), 'Back');
+    await key(tester, LogicalKeyboardKey.select);
+    expect(h.currentState!.exits, 1);
+    expect(h.currentState!.toggles, 0);
+  });
+
   testWidgets('live controls refuse seeking without a cache range even when duration is known', (tester) async {
     final h = await pump(tester, live: true);
     await key(tester, LogicalKeyboardKey.arrowRight);
@@ -425,7 +457,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('offline state keeps valid focus and offers nothing to press', (tester) async {
+  testWidgets('offline state keeps valid focus and Back can exit', (tester) async {
     final h = await pump(tester);
     h.currentState!.wait(); await tester.pumpAndSettle();
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'Player keys');
@@ -433,7 +465,9 @@ void main() {
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(focused(), 'Pause');
     await key(tester, LogicalKeyboardKey.arrowUp);
-    expect(focused(), 'Pause');
+    expect(focused(), 'Back');
+    await key(tester, LogicalKeyboardKey.select);
+    expect(h.currentState!.exits, 1);
   });
 
   group('Skip button', () {
@@ -518,7 +552,7 @@ void main() {
         final h = await pump(tester, scale: scale);
         h.currentState!.offerSkip(SkipKind.intro); await tester.pumpAndSettle();
         await key(tester, LogicalKeyboardKey.select);
-        expect(find.text('Subtitles'), findsOneWidget, reason: 'the bar is showing');
+        expect(find.byTooltip('Subtitles'), findsOneWidget, reason: 'the bar is showing');
         final bar = find.descendant(of: find.byKey(const ValueKey('player-timeline')),
           matching: find.byWidgetPredicate((w) => w is ColoredBox && w.color == FlickTokens.outline));
         final gap = tester.getTopLeft(bar).dy - tester.getBottomLeft(find.byType(SkipButton)).dy;
@@ -574,13 +608,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the full desktop control row fits at 1.3x text with every action available', (tester) async {
-    final h = await pump(tester, size: const Size(960, 540), scale: 1.3);
+  testWidgets('compact control row fits 720px at 1.3x text with every action available', (tester) async {
+    final h = await pump(tester, size: const Size(720, 480), scale: 1.3);
     h.currentState!.enableAll();
     await key(tester, LogicalKeyboardKey.arrowUp);
     expect(tester.takeException(), isNull);
     for (final icon in [Icons.speed, Icons.tune, Icons.playlist_play, Icons.skip_next, Icons.fullscreen]) {
       expect(find.byIcon(icon), findsWidgets);
+    }
+    for (final label in ['Subtitles', 'Speed', 'Player tools', 'Playback queue', 'Next episode', 'Volume', 'Toggle fullscreen']) {
+      final control = find.descendant(of: find.byTooltip(label), matching: find.byType(FocusFrame));
+      expect(tester.getSize(control), const Size(48, 48));
+      expect(find.descendant(of: control, matching: find.byType(Text)), findsNothing);
     }
     await tester.tap(find.byIcon(Icons.fullscreen));
     await tester.pump();

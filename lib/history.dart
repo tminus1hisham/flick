@@ -28,16 +28,46 @@ Duration checkpointPosition(Duration position, Duration duration, {required bool
 
 typedef VideoKey = (String, String, ContentScope?);
 
-/// Only content identity and progress are saved, never stream URLs or request headers.
+/// A source locator, never a saved media URL or its authorization headers.
+class ResumeSource {
+  const ResumeSource(this.kind, this.identity, {this.provider, this.file});
+  final String kind, identity;
+  final String? provider;
+  final int? file;
+
+  Map<String, Object?> toJson() => {'kind': kind, 'identity': identity,
+    if (provider != null) 'provider': provider, if (file != null) 'file': file};
+
+  static ResumeSource? read(Object? value) {
+    if (value is! Map || !['torrent', 'addon', 'miruro', 'download'].contains(value['kind']) ||
+        value['identity'] is! String || (value['identity'] as String).isEmpty ||
+        (value['identity'] as String).contains('://') ||
+        value['provider'] != null && value['provider'] is! String ||
+        value['file'] != null && (value['file'] is! int || (value['file'] as int) < 0)) {
+      return null;
+    }
+    return ResumeSource(value['kind'] as String, value['identity'] as String,
+      provider: value['provider'] as String?, file: value['file'] as int?);
+  }
+
+  @override
+  bool operator ==(Object other) => other is ResumeSource && kind == other.kind &&
+    identity == other.identity && provider == other.provider && file == other.file;
+  @override
+  int get hashCode => Object.hash(kind, identity, provider, file);
+}
+
+/// Content identity, progress and a source locator; never stream URLs or request headers.
 /// [isNext] is an episode nobody has started: the one after a finished episode, at position zero.
 class WatchProgress {
   const WatchProgress({required this.type, required this.videoId, required this.title,
-    this.subtitle, this.poster, this.scope, required this.position, required this.duration, this.isNext = false});
+    this.subtitle, this.poster, this.artwork, this.scope, this.source, required this.position, required this.duration, this.isNext = false});
 
   final String type, videoId, title;
-  final String? subtitle, poster;
+  final String? subtitle, poster, artwork;
   final Duration position, duration;
   final ContentScope? scope;
+  final ResumeSource? source;
   final bool isNext;
 
   VideoKey get key => (type, videoId, videoScope(videoId, scope));
@@ -48,13 +78,17 @@ class WatchProgress {
     'position': position.inMilliseconds, 'duration': duration.inMilliseconds,
     if (videoScope(videoId, scope) != null) 'scope': writeContentScope(scope),
     if (isNext) 'isNext': true,
+    if (source != null) 'source': source!.toJson(),
+    if (artwork != null) 'artwork': artwork,
   };
 
   factory WatchProgress.fromJson(Map<String, dynamic> j) {
     final progress = WatchProgress(
       type: j['type'] as String, videoId: j['videoId'] as String, title: j['title'] as String,
       subtitle: j['subtitle'] as String?, poster: j['poster'] as String?,
+      artwork: j['artwork'] is String ? j['artwork'] as String : null,
       scope: readContentScope(j['scope']),
+      source: ResumeSource.read(j['source']),
       position: Duration(milliseconds: j['position'] as int),
       duration: Duration(milliseconds: j['duration'] as int),
       isNext: j['isNext'] == true,
