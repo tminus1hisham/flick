@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../kit/download_button.dart' show DownloadRing;
 import '../kit/focus.dart';
+import '../kit/choice.dart';
 import '../kit/sheet.dart';
+import '../kit/task_panel.dart';
 import '../season_download.dart' show DownloadQuality;
 import '../theme.dart';
 
@@ -789,217 +791,27 @@ class _SeasonSheetState extends State<_SeasonSheet> {
         : '${_episodeCount(widget.episodes)} · '
             '$skipped already here or downloading';
 
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(FlickTokens.pageGutter),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  'Download ${_seasonName(widget.season)}',
-                  style: (tv ? FlickTv.page : FlickText.pageTitle).copyWith(
-                    color: FlickTokens.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: FlickTokens.grid * 2),
-              Text(countLine, style: meta),
-              const SizedBox(height: FlickTokens.grid * 4),
-              if (hasEligible) ...[
-                Text(
-                  'Quality',
-                  style: (tv ? FlickTv.card : FlickText.cardTitle).copyWith(
-                    color: FlickTokens.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: FlickTokens.grid * 2),
-                for (final quality in DownloadQuality.values)
-                  _QualityOption(
-                    quality: quality,
-                    selected: quality == _quality,
-                    onSelect: _saving ? null : () => _choose(quality),
-                  ),
-                if (_saveError != null) ...[
-                  const SizedBox(height: FlickTokens.grid * 2),
-                  Semantics(
-                    container: true,
-                    liveRegion: true,
-                    label: _saveError,
-                    child: ExcludeSemantics(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.error_outline_rounded,
-                            size: FlickTokens.grid * 4,
-                            color: context.flick.danger,
-                          ),
-                          const SizedBox(width: FlickTokens.grid * 2),
-                          Expanded(
-                            child: Text(_saveError!, style: meta),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: FlickTokens.railGap),
-                Text(
-                  'Closing this page stops the search',
-                  style: meta,
-                ),
-                const SizedBox(height: FlickTokens.grid * 4),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _SheetButton(
-                        label: 'Download ${_episodeCount(widget.eligible)}',
-                        onPressed: _saving ? null : _confirm,
-                        primary: true,
-                        autofocus: true,
-                      ),
-                    ),
-                    const SizedBox(width: FlickTokens.grid * 2),
-                    _SheetButton(
-                      label: 'Cancel',
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                Row(
-                  children: [
-                    ExcludeSemantics(
-                      child: Icon(
-                        Icons.check_rounded,
-                        size: FlickTokens.grid * 6,
-                        color: context.flick.success,
-                      ),
-                    ),
-                    const SizedBox(width: FlickTokens.grid * 2),
-                    Expanded(
-                      child: Text(
-                        'Nothing left to download',
-                        style: (tv ? FlickTv.body : FlickText.body).copyWith(
-                          color: FlickTokens.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: FlickTokens.grid * 4),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: _SheetButton(
-                    label: 'Close',
-                    onPressed: () => Navigator.of(context).pop(),
-                    autofocus: true,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _QualityOption extends StatelessWidget {
-  const _QualityOption({
-    required this.quality,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  final DownloadQuality quality;
-  final bool selected;
-  final VoidCallback? onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final tv = context.tv;
-    final style = tv ? FlickTv.body : FlickText.body;
-    final face = ColoredBox(
-      color: selected ? FlickTokens.surface2 : FlickTokens.surface1,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minHeight: FlickTokens.minTouchTarget,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: FlickTokens.railGap,
-            vertical: FlickTokens.grid * 2,
-          ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: _slashWidth(context),
-                child: selected
-                    ? const Center(child: SlashMarker())
-                    : null,
-              ),
-              const SizedBox(width: FlickTokens.grid * 2),
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: quality.label,
-                        style: style.copyWith(
-                          color: FlickTokens.textPrimary,
-                          fontWeight: selected
-                              ? FlickText.button.fontWeight
-                              : style.fontWeight,
-                        ),
-                      ),
-                      TextSpan(
-                        text: ' · up to ${quality.cap}',
-                        style: style.copyWith(
-                          color: FlickTokens.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    return Semantics(
-      container: true,
-      selected: selected,
-      enabled: onSelect != null,
-      inMutuallyExclusiveGroup: true,
-      child: tv
-          ? FocusFrame.button(
-              radius: 0,
-              semanticLabel: quality.full,
-              onActivate: onSelect,
-              child: ExcludeSemantics(child: face),
-            )
-          : Semantics(
-              button: true,
-              label: quality.full,
-              onTap: onSelect,
-              excludeSemantics: true,
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  excludeFromSemantics: true,
-                  onTap: onSelect,
-                  child: face,
-                ),
-              ),
-            ),
-    );
+    return FlickTaskPanel(title: 'Download ${_seasonName(widget.season)}', details: [
+      Text(countLine, style: meta), const SizedBox(height: 12),
+      if (hasEligible) ...[
+        Text('Quality', style: tv ? FlickTv.card : FlickText.cardTitle),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final quality in DownloadQuality.values) FlickChoice(selected: quality == _quality,
+            onSelected: _saving ? null : (_) => _choose(quality), label: Text(quality.full)),
+        ]),
+        if (_saveError != null) Semantics(liveRegion: true, label: _saveError, child: ExcludeSemantics(child: Padding(padding: const EdgeInsets.only(top: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.error_outline_rounded, size: 16, color: context.flick.danger), const SizedBox(width: 8),
+            Expanded(child: Text(_saveError!, style: meta.copyWith(color: context.flick.danger))),
+          ])))),
+        const SizedBox(height: 12), Text('Closing this page stops the search', style: meta),
+      ] else Text('Nothing left to download', style: tv ? FlickTv.body : FlickText.body),
+    ], actions: [
+      if (hasEligible) ...[
+        _SheetButton(label: 'Cancel', onPressed: () => Navigator.pop(context)),
+        _SheetButton(label: 'Download ${_episodeCount(widget.eligible)}', onPressed: _saving ? null : _confirm, primary: true, autofocus: true),
+      ] else _SheetButton(label: 'Close', onPressed: () => Navigator.pop(context), autofocus: true),
+    ]);
   }
 }

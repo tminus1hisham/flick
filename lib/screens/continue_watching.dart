@@ -79,7 +79,7 @@ class ContinueWatching extends StatelessWidget {
                   ])),
                 ]),
               );
-              if (context.tv) { return RevealArea(child: FocusFrame.button(
+              if (context.tv) { return RevealArea(child: FocusFrame.button(compact: false,
                 semanticLabel: label, onActivate: open, child: content)); }
               return Semantics(label: label, button: true, onTap: open, excludeSemantics: true,
                 child: InkWell(onTap: open, borderRadius: BorderRadius.circular(FlickTokens.controlRadius), child: content));

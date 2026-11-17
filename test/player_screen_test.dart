@@ -2,6 +2,8 @@
 import 'dart:async';
 
 import 'package:flick/addons.dart';
+import 'package:flick/companion.dart';
+import 'package:flick/companion_playback.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/history.dart';
 import 'package:flick/player_engine.dart';
@@ -14,6 +16,8 @@ import 'package:flick/stream_start.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
@@ -51,6 +55,9 @@ class FakeEngine implements PlayerEngine {
   final observers = <String, Future<void> Function(String)>{};
   final seeks = <Duration>[];
   final rates = <double>[];
+  final volumes = <double>[];
+  final subtitleChanges = <String>[];
+  bool failSubtitle = false;
 
   /// What mpv would answer for `idle-active` and `eof-reached`.
   var idle = false;
@@ -82,11 +89,18 @@ class FakeEngine implements PlayerEngine {
     state = state.copyWith(rate: rate);
   }
   @override
-  Future<void> setVolume(double volume) async {}
+  Future<void> setVolume(double volume) async {
+    volumes.add(volume);
+    state = state.copyWith(volume: volume);
+  }
   @override
   Future<void> setAudioTrack(AudioTrack track) async {}
   @override
-  Future<void> setSubtitleTrack(SubtitleTrack track) async {}
+  Future<void> setSubtitleTrack(SubtitleTrack track) async {
+    subtitleChanges.add(track.id);
+    if (failSubtitle) throw StateError('subtitle failed');
+    state = state.copyWith(track: state.track.copyWith(subtitle: track));
+  }
   @override
   Future<String> getProperty(String name) async =>
       name == 'idle-active' || name == 'eof-reached' ? (idle ? 'yes' : 'no') : properties[name] ?? '';
@@ -132,9 +146,49 @@ void main() {
   tearDown(() {
     newPlayerEngine = MediaKitEngine.new;
     device.tv = false;
+    debugDefaultTargetPlatformOverride = null;
   });
 
   final failed = find.text("Couldn't play this video");
+
+  testWidgets('Episodes keeps playing on lookup failure and hands the chosen episode back through the player route', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    try {
+      const first = (id: 'tt1:1:1', title: 'First', season: 1, episode: 1, released: null, thumbnail: null, imdb: null);
+      const second = (id: 'tt1:1:2', title: 'Second', season: 1, episode: 2, released: null, thumbnail: null, imdb: null);
+      const Meta meta = (id: 'tt1', type: 'series', name: 'Show', poster: null, background: null, logo: null, description: null,
+        scope: null, releaseInfo: null, runtime: null, imdbRating: null, genres: [], trailers: [], videos: [first, second]);
+      var fail = true;
+      Object? result;
+      final chosen = Object();
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: Builder(builder: (context) => TextButton(
+        onPressed: () async { result = await Navigator.push<Object?>(context, MaterialPageRoute(builder: (_) => PlayerScreen(
+          title: 'Show', source: 'https://example.test/episode1', playback: episodePlayback(meta, first),
+          resolveEpisode: (video) async {
+            expect(video.id, second.id);
+            if (fail) throw StateError('not available');
+            return chosen;
+          }))); }, child: const Text('Open player')))));
+      await tester.tap(find.text('Open player')); await tester.pump(); await tester.pump(const Duration(milliseconds: 400));
+      engine.duration(const Duration(hours: 1));
+      engine.playing(true);
+      engine.position(const Duration(milliseconds: 40));
+      engine.position(const Duration(seconds: 2));
+      engine.position(const Duration(seconds: 10));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Episodes')); await tester.pumpAndSettle();
+      await tester.tap(find.text('S1 E2 · Second')); await tester.pumpAndSettle();
+      expect(find.textContaining('Could not open'), findsOneWidget);
+      expect(engine.state.playing, isTrue);
+      fail = false;
+      await tester.tap(find.text('S1 E2 · Second')); await tester.pumpAndSettle();
+      expect(result, same(chosen));
+      expect(engine.state.playing, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    } finally { debugDefaultTargetPlatformOverride = null; }
+  });
 
   BufferPhase phase(WidgetTester tester) => tester.widget<BufferingPanel>(find.byType(BufferingPanel)).view.phase;
 
@@ -163,6 +217,47 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   }
 
+  testWidgets('phone commands use player seek/volume paths and reject stale sessions', (tester) async {
+    device.tv = true;
+    await open(tester);
+    await playTo(tester, const Duration(seconds: 20));
+    final session = companionPlayback.session;
+    Future<Map<String, dynamic>> command(String action, [Map<String, dynamic> args = const {}]) =>
+      companionPlayback.handle({'session': session, 'action': action, 'args': args});
+    await command('pause');
+    expect(engine.state.playing, isFalse);
+    await command('resume');
+    expect(engine.state.playing, isTrue);
+    await command('seek', {'position': 999999999});
+    expect(engine.seeks.last, const Duration(hours: 1));
+    await command('volume', {'volume': 35});
+    expect(engine.volumes.last, 35);
+    await expectLater(command('volume', {'volume': 101}), throwsA(isA<CompanionException>()));
+    await expectLater(command('next'), throwsA(isA<CompanionException>()));
+    await companionPlayback.handle({'session': session, 'action': 'subtitle', 'args': {'id': 'off'}});
+    expect(engine.subtitleChanges.last, 'no');
+    expect(companionPlayback.snapshot.toString(), isNot(contains('https://example.test/film.mp4')));
+    await close(tester);
+    await expectLater(command('pause'), throwsA(isA<CompanionException>()));
+  });
+
+  testWidgets('handoff state waits for advancing playback and keeps the start request', (tester) async {
+    device.tv = true;
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: const PlayerScreen(
+      title: 'The Kid', source: 'https://example.test/film.mp4', playback: _film, companionRequest: 'handoff-1')));
+    await tester.pump(); await tester.pump();
+    expect(companionPlayback.snapshot['advancing'], isFalse);
+    expect(companionPlayback.snapshot['startRequest'], 'handoff-1');
+    await playTo(tester, const Duration(seconds: 20));
+    expect(companionPlayback.snapshot['advancing'], isFalse, reason: 'A resume/seek jump is not sustained playback.');
+    engine.position(const Duration(seconds: 21));
+    engine.position(const Duration(seconds: 22));
+    expect(companionPlayback.snapshot['advancing'], isTrue);
+    engine.buffering(true);
+    expect(companionPlayback.snapshot['advancing'], isFalse);
+    await close(tester);
+  });
+
   for (final exact in [false, true]) {
   testWidgets('resume preserves milliseconds and suppresses an intro arriving after open (exact: $exact)', (tester) async {
     await settings.saveAutoSkip(true);
@@ -190,6 +285,61 @@ void main() {
       await close(tester);
     });
   }
+
+  testWidgets('desktop C restores captions through selection and keeps the previous track on failure', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    engine.state = engine.state.copyWith(
+      tracks: const Tracks(subtitle: [SubtitleTrack('1', 'English', 'en')]),
+      track: const Track(subtitle: SubtitleTrack('1', 'English', 'en')),
+    );
+    await open(tester);
+    await playTo(tester, const Duration(seconds: 20));
+    // Mimic a current, manually selected embedded track after automatic selection settles.
+    engine.state = engine.state.copyWith(track: const Track(subtitle: SubtitleTrack('1', 'English', 'en')));
+    final controls = tester.widget<TvPlayerControls>(find.byType(TvPlayerControls));
+    controls.onToggleCaptions!();
+    await tester.pumpAndSettle();
+    expect(engine.subtitleChanges.last, 'no');
+    controls.onToggleCaptions!();
+    await tester.pumpAndSettle();
+    expect(engine.subtitleChanges.last, '1');
+    engine.failSubtitle = true;
+    controls.onToggleCaptions!();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).subtitlesOn, isTrue);
+    engine.failSubtitle = false;
+    await close(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop keyboard volume clamps and C without a selected track opens choices', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester);
+    await playTo(tester, const Duration(seconds: 20));
+    engine.state = engine.state.copyWith(volume: 98);
+    var controls = tester.widget<TvPlayerControls>(find.byType(TvPlayerControls));
+    controls.onVolumeStep!(5);
+    await tester.pump();
+    expect(engine.volumes.last, 100);
+    engine.state = engine.state.copyWith(volume: 2);
+    controls.onVolumeStep!(-5);
+    await tester.pump();
+    expect(engine.volumes.last, 0);
+    controls.onToggleCaptions!();
+    await tester.pumpAndSettle();
+    controls = tester.widget<TvPlayerControls>(find.byType(TvPlayerControls));
+    expect(controls.panel, isTrue);
+    await close(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('a short session saves its server and updates it even at the same timestamp', (tester) async {
     final starter = _Starter()..saved = const ResumeSource('addon', 'server-a', provider: 'p');
@@ -232,6 +382,67 @@ void main() {
     await close(tester);
     expect(history.entries.single.source, source);
     expect(history.entries.single.position.inMilliseconds, 12345);
+  });
+
+  testWidgets('desktop panels close with the mouse and the controls then hide', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester);
+    await playTo(tester, const Duration(seconds: 20));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(400, 250));
+    await mouse.moveTo(const Offset(401, 250));
+    await tester.pumpAndSettle();
+    await mouse.moveTo(tester.getCenter(find.byTooltip('Player tools')));
+    await mouse.down(tester.getCenter(find.byTooltip('Player tools')));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    await mouse.moveTo(tester.getCenter(find.byTooltip('Close Player tools')));
+    await mouse.down(tester.getCenter(find.byTooltip('Close Player tools')));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Close Player tools'), findsNothing);
+    await mouse.moveTo(tester.getCenter(find.byTooltip('Subtitles')));
+    await mouse.down(tester.getCenter(find.byTooltip('Subtitles')));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).panel, isTrue);
+    await mouse.moveTo(const Offset(200, 250));
+    await mouse.down(const Offset(200, 250));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).panel, isFalse);
+    expect(engine.state.playing, isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.pause), findsNothing);
+    await mouse.removePointer();
+    await close(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('tools detail Back returns to index and chapter selection seeks without a second surface', (tester) async {
+    device.tv = true;
+    tester.view.physicalSize = const Size(960, 540); tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester); await playTo(tester, const Duration(seconds: 20));
+    await engine.observers['chapter-list']!('[{"time":0,"title":"Opening"},{"time":60,"title":"Film"}]');
+    await tester.pump(); await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Player tools')); await tester.pumpAndSettle();
+    await tester.tap(find.text('Picture')); await tester.pumpAndSettle();
+    expect(find.text('Sleep timer'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); await tester.pumpAndSettle();
+    expect(find.text('Sleep timer'), findsOneWidget); expect(engine.state.playing, isTrue);
+    await tester.tap(find.text('Chapters')); await tester.pumpAndSettle();
+    expect(find.text('Film'), findsOneWidget);
+    await tester.tap(find.text('Film')); await tester.pumpAndSettle();
+    expect(engine.seeks.last, const Duration(seconds: 60));
+    expect(find.text('Player tools'), findsNothing);
+    expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).modal, isFalse);
+    await close(tester);
   });
 
   testWidgets('speed popover holds player controls and changes the engine without pausing', (tester) async {
@@ -346,6 +557,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.tune));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Playback options')); await tester.pumpAndSettle();
     await tester.tap(find.text('Auto-skip intros and recaps'));
     await tester.pumpAndSettle();
     expect(settings.autoSkip, isTrue);

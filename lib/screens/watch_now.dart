@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../addons.dart';
+import '../companion.dart';
+import '../companion_playback.dart' show companionTitle;
 import '../history.dart';
 import '../kit/focus.dart';
 import '../kit/route.dart';
@@ -88,7 +90,10 @@ class _WatchNowScreenState extends State<WatchNowScreen> {
               videoId: meta.id, season: null, episode: null, scope: videoScope(meta.id, meta.scope), meta: meta)
           : video == null ? null : episodePlayback(meta, video);
       // The title page explains what's missing: no episodes yet, or no stream source switched on.
-      if (playback == null || addons.autoSources(playback.type, playback.videoId).isEmpty) return _openTitle();
+      final remote = !device.tv && companion.connected && playback != null && companionTitle({
+        'type': playback.type, 'videoId': playback.videoId, 'position': 0,
+      });
+      if (playback == null || !remote && addons.autoSources(playback.type, playback.videoId).isEmpty) return _openTitle();
       final played = widget.player(context, null, playback);
       // Once the player has faded in, leaving it shows nothing here but the way back.
       await Future<void>.delayed(FlickTokens.artworkFadeDuration * 2);

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/choice.dart';
 import '../kit/refresh.dart';
 import '../kit/sidebar.dart';
 import '../state.dart';
@@ -462,12 +463,11 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
                 child: Row(children: [
                   if (favourites.isNotEmpty) ...[
-                    ChoiceChip(
+                    FlickChoice(
                       avatar: const Icon(Icons.favorite_rounded),
                       label: const Text('Favourites'),
                       selected: showFavourites,
-                      showCheckmark: false,
-                      materialTapTargetSize: MaterialTapTargetSize.padded,
+
                       onSelected: (_) {
                         if (!showFavourites) _pick(() => _selected = _favourites);
                       },
@@ -476,11 +476,10 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                   ],
                   for (final c in catalogs) ...[
                     if (c != catalogs.first) const SizedBox(width: 8),
-                    ChoiceChip(
+                    FlickChoice(
                       label: Text(c.name),
                       selected: !showFavourites && c == selected,
-                      showCheckmark: false,
-                      materialTapTargetSize: MaterialTapTargetSize.padded,
+
                       onSelected: (_) {
                         if (showFavourites || c != selected) _pick(() => _selected = _key(c));
                       },
@@ -587,8 +586,8 @@ class TvChoice extends StatelessWidget {
           focusNode: focusNode,
           onActivate: onActivate,
           radius: segment ? FlickTv.segmentRadius : FlickTokens.controlRadius,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 40),
+          child: Padding(padding: EdgeInsets.all(device.desktop ? 8 : 0), child: Container(
+            constraints: BoxConstraints(minHeight: device.desktop ? 32 : 40),
             decoration: BoxDecoration(
               color: segment && selected ? FlickTokens.surface2 : null,
               // Catalog chips are outlined (the mockup); segments sit on their track instead.
@@ -596,7 +595,7 @@ class TvChoice extends StatelessWidget {
               borderRadius: BorderRadius.circular(FlickTv.segmentRadius),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              padding: device.desktop ? const EdgeInsets.all(6) : const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (selected) ...[
                   const SlashMarker(),
@@ -606,12 +605,12 @@ class TvChoice extends StatelessWidget {
                   Icon(icon, size: 20, color: FlickTokens.textSecondary),
                   const SizedBox(width: 8),
                 ],
-                Text(label, style: FlickTv.body.copyWith(
+                Text(label, style: (device.desktop ? FlickText.button : FlickTv.body).copyWith(
                   color: selected ? FlickTokens.textPrimary : FlickTokens.textSecondary,
                 )),
               ]),
             ),
-          ),
+          )),
         ),
       );
 }
@@ -713,11 +712,10 @@ class _CatalogFeedState extends State<CatalogFeed> {
                 onActivate: () => _pickGenre(genre),
               )
             else
-              ChoiceChip(
+              FlickChoice(
                 label: Text(genre ?? 'All genres'),
                 selected: _genre == genre,
-                showCheckmark: false,
-                materialTapTargetSize: MaterialTapTargetSize.padded,
+
                 onSelected: (_) => _pickGenre(genre),
               ),
           ],
@@ -1243,7 +1241,7 @@ class TvNotice extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(FlickTv.gridPad, 16, FlickTv.gridPad, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: 32, color: FlickTokens.textSecondary),
+            Icon(icon, size: device.desktop ? 24 : 32, color: FlickTokens.textSecondary),
             const SizedBox(height: 12),
             Text(text, style: FlickTv.body),
             if (action != null && onAction != null) ...[
@@ -1282,7 +1280,7 @@ class CatalogNotice extends StatelessWidget {
         child: Semantics(
           liveRegion: true,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: 32, color: FlickTokens.textSecondary),
+            Icon(icon, size: device.desktop ? 24 : 32, color: FlickTokens.textSecondary),
             const SizedBox(height: 12),
             Text(text, style: FlickText.body),
             if (action != null) ...[

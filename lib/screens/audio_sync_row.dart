@@ -24,6 +24,7 @@ class AudioSyncRow extends StatelessWidget {
         label: 'Audio sync',
         child: ToolStepper(
           status: sync.label,
+          position: .5 + sync.milliseconds / 10000,
           earlierLabel: 'Earlier',
           laterLabel: 'Later',
           onEarlier: tv || sync.canStepEarlier ? sync.earlier : null,

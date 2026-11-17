@@ -1,5 +1,7 @@
 # Player tools: brief and spec delta
 
+**Presentation update (2026-11-16):** [Cinematic controls](cinematic-controls.md) supersedes the sheet geometry and stacked-control descriptions below. Tools now has an index and one detail view, Chapters stays in that surface, and Windows/TV use anchored popovers. Playback, persistence and safety behavior described below remains applicable.
+
 Six player improvements that share one entry point. Follows `design/RULES.md`. Uses the existing Afterglow tokens and kit: no new directions, presets or packages.
 
 ## Users and jobs

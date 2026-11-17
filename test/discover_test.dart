@@ -279,6 +279,7 @@ void main() {
     await tester.pump();
     expect(_fake.genres.last, 'Action');
     expect(_fake.requests.last.$4, 0);
+    await tester.ensureVisible(find.text('Sci-Fi'));
     await tester.tap(find.text('Sci-Fi'));
     await tester.pumpAndSettle();
     expect(_fake.genres.last, 'Sci-Fi');

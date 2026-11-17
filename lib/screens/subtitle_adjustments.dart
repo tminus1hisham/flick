@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../kit/focus.dart';
+import '../kit/calibration.dart';
+import '../kit/choice.dart';
 import '../subtitles.dart';
 import '../theme.dart';
 
@@ -19,10 +21,11 @@ SubtitleViewConfiguration subtitleView(SubtitleAppearance appearance) => Subtitl
 
 class SubtitleAdjustments extends StatefulWidget {
   const SubtitleAdjustments({required this.appearance, required this.delay, required this.timingEnabled,
-    required this.onDelay, required this.onAppearance, super.key});
+    required this.onDelay, required this.onAppearance, this.initiallyExpanded = false, super.key});
   final SubtitleAppearance appearance;
   final int delay;
   final bool timingEnabled;
+  final bool initiallyExpanded;
   final Future<void> Function(int) onDelay;
   final Future<void> Function(SubtitleAppearance) onAppearance;
   @override
@@ -30,7 +33,8 @@ class SubtitleAdjustments extends StatefulWidget {
 }
 
 class _SubtitleAdjustmentsState extends State<SubtitleAdjustments> {
-  bool _busy = false, _expanded = false;
+  bool _busy = false;
+  late bool _expanded = widget.initiallyExpanded;
   String? _error;
   Future<void> Function()? _retry;
 
@@ -52,7 +56,11 @@ class _SubtitleAdjustmentsState extends State<SubtitleAdjustments> {
 
   Widget _button(String label, VoidCallback? action, {bool? selected}) {
     final enabled = _busy ? null : action;
-    final text = Text(label, style: context.tv ? FlickTv.meta : FlickText.button);
+    if (selected != null) {
+      return FlickChoice(label: Text(label), selected: selected,
+      onSelected: enabled == null ? null : (_) => enabled());
+    }
+    final text = Text(label, style: context.tv ? FlickTv.body : FlickText.button);
     final child = context.tv ? ExcludeFocus(excluding: enabled == null, child: RevealArea(
       child: FocusFrame.button(semanticLabel: label, onActivate: enabled,
         child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -74,6 +82,7 @@ class _SubtitleAdjustmentsState extends State<SubtitleAdjustments> {
         if (_expanded) ...[
         const SizedBox(height: 8),
         Semantics(liveRegion: true, child: Text('Timing · $time', style: meta)),
+        CalibrationRail(value: .5 + delay / 60000, centered: true),
         Wrap(spacing: 8, children: [
           _button('Earlier −0.25 s', widget.timingEnabled && delay > -30000 ? () => _delay(delay - 250) : null),
           _button('Later +0.25 s', widget.timingEnabled && delay < 30000 ? () => _delay(delay + 250) : null),

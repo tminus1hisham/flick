@@ -20,13 +20,13 @@ abstract interface class PlayerEngine {
   Future<void> setProperty(String name, String value);
   Future<void> observeProperty(String name, Future<void> Function(String) listener);
 
-  /// The picture, with [controls] over it. Null callbacks keep media_kit's defaults.
+  /// Null [controls] disables them; null fullscreen callbacks keep media_kit's defaults.
   Widget video({
     Key? key,
     required BoxFit fit,
     required SubtitleViewConfiguration subtitleViewConfiguration,
     bool pauseUponEnteringBackgroundMode = true,
-    VideoControlsBuilder? controls,
+    VideoControlsBuilder? controls = AdaptiveVideoControls,
     Future<void> Function()? onEnterFullscreen,
     Future<void> Function()? onExitFullscreen,
   });
@@ -74,7 +74,7 @@ class MediaKitEngine implements PlayerEngine {
     required BoxFit fit,
     required SubtitleViewConfiguration subtitleViewConfiguration,
     bool pauseUponEnteringBackgroundMode = true,
-    VideoControlsBuilder? controls,
+    VideoControlsBuilder? controls = AdaptiveVideoControls,
     Future<void> Function()? onEnterFullscreen,
     Future<void> Function()? onExitFullscreen,
   }) => Video(
@@ -83,7 +83,7 @@ class MediaKitEngine implements PlayerEngine {
         fit: fit,
         subtitleViewConfiguration: subtitleViewConfiguration,
         pauseUponEnteringBackgroundMode: pauseUponEnteringBackgroundMode,
-        controls: controls ?? AdaptiveVideoControls,
+        controls: controls,
         onEnterFullscreen: onEnterFullscreen ?? defaultEnterNativeFullscreen,
         onExitFullscreen: onExitFullscreen ?? defaultExitNativeFullscreen,
       );

@@ -5,7 +5,8 @@ import 'focus.dart';
 import 'sheet.dart';
 
 /// A modal route owns focus and Back even above media_kit's fullscreen route.
-Future<T?> showPlaybackSidebar<T>(BuildContext context, WidgetBuilder builder, {bool mobileSheet = true}) {
+Future<T?> showPlaybackSidebar<T>(BuildContext context, WidgetBuilder builder,
+    {bool mobileSheet = true, String barrierLabel = 'Close playback queue'}) {
   final focus = FocusManager.instance.primaryFocus;
   if (!context.tv && mobileSheet) {
     return showFlickSheet<T>(context, builder, draggable: true)
@@ -13,7 +14,7 @@ Future<T?> showPlaybackSidebar<T>(BuildContext context, WidgetBuilder builder, {
   }
   final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.sheetDuration;
   return Navigator.of(context).push<T>(PageRouteBuilder<T>(
-    opaque: false, barrierDismissible: true, barrierLabel: 'Close playback queue',
+    opaque: false, barrierDismissible: true, barrierLabel: barrierLabel,
     barrierColor: FlickTokens.background.withValues(alpha: 0.25),
     transitionDuration: duration, reverseTransitionDuration: duration,
     pageBuilder: (context, _, _) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),

@@ -223,14 +223,16 @@ void main() {
     expect(find.byType(CatalogFeed), findsOneWidget);
     expect(_catalogs.requests.single, ('anime', 'trending', null, 0));
     expect(find.text('Kitsu trending'), findsOneWidget);
-    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Trending')).selected, isTrue);
+    expect(find.ancestor(of: find.text('Trending'), matching: find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.selected == true)), findsOneWidget);
     expect(find.text('Latest episodes'), findsNothing);
 
     await tester.tap(find.text('Airing'));
     await tester.pumpAndSettle();
     expect(_catalogs.requests.last, ('anime', 'airing', null, 0));
     expect(find.text('Kitsu airing'), findsOneWidget);
-    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Airing')).selected, isTrue);
+    expect(find.ancestor(of: find.text('Airing'), matching: find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.selected == true)), findsOneWidget);
   });
 
   testWidgets('anime genre tabs filter the catalog and All genres clears it', (tester) async {

@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../trailers.dart';
 import '../widgets.dart';
 import 'continue_watching.dart';
+import 'companion.dart';
 import 'discover.dart' show BrowseScreen;
 import 'movie_queue.dart';
 import 'title.dart';
@@ -167,6 +168,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     Row(children: [
       ExcludeSemantics(child: FlickMark(size: context.tv ? 24 : 32)), const SizedBox(width: 8),
       Expanded(child: Text('Flick', style: context.tv ? FlickHome.brand : FlickText.pageTitle)),
+      if (!context.tv) const CompanionButton(),
       InitialFocus(child: HomeAction('Browse / Search', Icons.search, () => _browse(), compact: true)),
       const SizedBox(width: 8),
       HomeAction('Playback queue', Icons.playlist_play, _queue, compact: true),
@@ -277,7 +279,7 @@ class HomeAction extends StatelessWidget {
     final iconOnly = compact || (context.tv && icon != null && !primary && !pill);
     final colour = primary || (pill && selected) ? FlickTokens.onAccent : selected || link ? FlickTokens.accent : FlickTokens.textPrimary;
     final content = IconTheme(data: IconThemeData(color: colour, size: context.tv ? 20 : 24), child: iconOnly
-      ? SizedBox.square(dimension: FlickTokens.minTouchTarget, child: Icon(icon))
+      ? SizedBox.square(dimension: device.desktop ? 32 : FlickTokens.minTouchTarget, child: Icon(icon))
       : ConstrainedBox(constraints: BoxConstraints(minWidth: pill ? FlickTokens.minTouchTarget : 0,
           minHeight: pill ? 32 : FlickTokens.minTouchTarget),
         child: Padding(padding: EdgeInsets.symmetric(horizontal: link ? 8 : pill ? 10 : 12, vertical: pill ? 4 : 8),
@@ -290,7 +292,8 @@ class HomeAction extends StatelessWidget {
     final background = primary || (pill && selected) ? FlickTokens.accent : link ? FlickTokens.background : iconOnly ? (context.tv ? FlickTokens.background : FlickTokens.surface1) : FlickTokens.surface2;
     final radius = BorderRadius.circular(pill ? FlickTokens.modalRadius : FlickTokens.controlRadius);
     final surface = DecoratedBox(decoration: BoxDecoration(color: background, borderRadius: radius), child: content);
-    final target = pill ? Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: surface) : surface;
+    final target = pill ? Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: surface)
+      : device.desktop && iconOnly ? Padding(padding: const EdgeInsets.all(8), child: surface) : surface;
     final control = Semantics(selected: pill ? selected : selected ? true : null, child: Tooltip(message: label, excludeFromSemantics: true, child: context.tv ? RevealArea(
       child: FocusFrame.button(semanticLabel: label, onActivate: onTap, child: target))
       : Semantics(button: true, label: iconOnly ? label : null, onTap: iconOnly ? onTap : null,
@@ -351,8 +354,11 @@ class HomeRow extends StatelessWidget {
 
   /// Poster width and the row's height, shared with the loading row so nothing moves when titles arrive.
   static double tile(BuildContext context) => context.tv ? 156.0 : 100.0;
-  static double height(BuildContext context) => tile(context) * 1.5 + 28 +
-      MediaQuery.textScalerOf(context).scale(context.tv ? FlickTv.meta.fontSize! : FlickText.cardTitle.fontSize!) * 3;
+  static double height(BuildContext context) {
+    final style = context.tv ? FlickTv.meta : FlickText.cardTitle;
+    return tile(context) * 1.5 + 32 +
+      (MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height! * 2).ceilToDouble();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -379,7 +385,7 @@ class HomeRow extends StatelessWidget {
               Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: context.tv ? FlickTv.meta : FlickText.cardTitle),
             ]));
-            return context.tv ? RevealArea(child: FocusFrame.button(semanticLabel: p.name,
+            return context.tv ? RevealArea(child: FocusFrame.button(compact: false, semanticLabel: p.name,
               onActivate: () => onOpen(p), child: content)) : Semantics(button: true,
                 child: InkWell(onTap: () => onOpen(p), child: content));
           })),

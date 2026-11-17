@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flick/kit/focus.dart';
+import 'package:flick/desktop_fullscreen.dart';
 import 'package:flick/kit/sheet.dart';
 import 'package:flick/player_keys.dart';
 import 'package:flick/screens/buffering.dart';
@@ -38,7 +39,8 @@ class _HarnessState extends State<_Harness> {
   void enableSpeed() => setState(() => speed = true);
   bool tools = false;
   bool extras = false;
-  int queueCalls = 0, fullscreenCalls = 0;
+  int queueCalls = 0, fullscreenCalls = 0, episodeCalls = 0;
+  int captionCalls = 0;
   int toolCalls = 0;
   void enableTools() => setState(() => tools = true);
   void enableAll() => setState(() { tools = speed = extras = true; });
@@ -71,14 +73,17 @@ class _HarnessState extends State<_Harness> {
     live: widget.live,
     onLive: () { liveCalls++; },
     onSpeed: speed ? (_) async { speedCalls++; } : null,
-    onTools: tools ? () async { toolCalls++; } : null,
+    onTools: tools ? (_) async { toolCalls++; } : null,
     onQueue: extras ? () => queueCalls++ : null,
+    onEpisodes: extras ? () => episodeCalls++ : null,
     onFullscreen: extras ? () => fullscreenCalls++ : null,
+    onToggleCaptions: () => captionCalls++,
+    onVolumeStep: (delta) => setVolume((volume + delta).clamp(0.0, 100.0)),
     liveRange: widget.liveRange,
     title: 'Flash Gordon', subtitle: 'S1 E2 · The Tunnel of Terror',
     position: const Duration(minutes: 2), duration: widget.duration, buffer: const Duration(minutes: 3),
     playing: playing, panel: panel, error: error,
-    muted: muted, onVolume: () async {
+    muted: muted, onVolume: (_) async {
       await showFlickSheet<void>(context, (_) => VolumePanel(
         stream: volumeChanges.stream, readVolume: () => volume, onChanged: setVolume,
         onMute: () {
@@ -97,7 +102,7 @@ class _HarnessState extends State<_Harness> {
       episode: (label: 'S1 E3', title: 'Captured by Shark Men', thumbnail: null),
       autoplay: false, onNext: () => nextCalls++, onDismiss: () => showNext(false), onAutoplay: (_) {}),
     tracks: ListView(padding: const EdgeInsets.all(10), children: [
-      const Text('Subtitles & audio', style: FlickTv.railHeading),
+      Text('Subtitles & audio', style: FlickTv.railHeading),
       InitialFocus(child: FocusFrame.button(semanticLabel: 'Off', onActivate: () {},
         child: const Padding(padding: EdgeInsets.all(12), child: Text('Off')))),
       const SizedBox(height: 16),
@@ -143,7 +148,7 @@ void main() {
   });
 
   Future<GlobalKey<_HarnessState>> pump(WidgetTester tester, {Duration duration = const Duration(minutes: 10),
-      Size size = const Size(960, 540), double scale = 1, bool waiting = false, bool live = false, LiveSeekRange? liveRange, Widget? overlay}) async {
+      Size size = const Size(960, 540), double scale = 1, bool waiting = false, bool live = false, LiveSeekRange? liveRange, Widget? overlay, bool reducedMotion = false}) async {
     device.tv = true;
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
     tester.view.physicalSize = size;
@@ -153,6 +158,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final harness = GlobalKey<_HarnessState>();
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), shortcuts: tvShortcuts,
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: reducedMotion), child: child!),
       home: Stack(children: [
         Positioned.fill(child: _Harness(key: harness, duration: duration, waiting: waiting, live: live, liveRange: liveRange)),
         ?overlay == null ? null : Positioned.fill(child: overlay),
@@ -170,6 +176,203 @@ void main() {
       const JSONMethodCodec().encodeMethodCall(const MethodCall('popRoute')), (_) {});
     await tester.pumpAndSettle();
   }
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('desktop skip and Up Next follow toolbar visibility at $scale text', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final h = await pump(tester, scale: scale);
+      h.currentState!.offerSkip(SkipKind.recap);
+      await tester.pumpAndSettle();
+      final skip = find.byType(SkipButton);
+      final hiddenBottom = tester.getBottomRight(skip).dy;
+      expect(hiddenBottom, 540 - FlickTv.insetV - FlickTv.gridPad);
+      expect(find.text('Press Up'), findsNothing);
+      await tester.tap(find.text('Skip recap'));
+      await tester.pumpAndSettle();
+      expect(h.currentState!.skips, 1);
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(tester.getBottomRight(skip).dy, 540 - FlickTv.insetV - 108);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5));
+      expect(tester.getBottomRight(skip).dy, hiddenBottom);
+      h.currentState!.offerSkip(null);
+      h.currentState!.showNext(true);
+      await tester.pumpAndSettle();
+      final card = find.byType(UpNextCard);
+      expect(tester.getBottomRight(card).dy, hiddenBottom);
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(tester.getBottomRight(card).dy, 540 - FlickTv.insetV - 136);
+      expect(tester.takeException(), isNull);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  testWidgets('desktop shortcuts precede toolbar focus, repeat only continuous actions and leave panels alone', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester);
+    h.currentState!.enableAll();
+    await tester.pump();
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(h.currentState!.volume, 95);
+    await key(tester, LogicalKeyboardKey.tab);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Player keys'));
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, LogicalKeyboardKey.arrowLeft);
+    expect(h.currentState!.seeks, [const Duration(seconds: 130), const Duration(seconds: 120)]);
+    for (final k in [LogicalKeyboardKey.keyC, LogicalKeyboardKey.keyF]) {
+      await tester.sendKeyDownEvent(k);
+      await tester.sendKeyRepeatEvent(k);
+      await tester.sendKeyUpEvent(k);
+    }
+    expect(h.currentState!.captionCalls, 1);
+    expect(h.currentState!.fullscreenCalls, 1);
+    h.currentState!.setVolume(98);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(h.currentState!.volume, 100);
+    h.currentState!.setVolume(2);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(h.currentState!.volume, 0);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await key(tester, LogicalKeyboardKey.keyC);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(h.currentState!.captionCalls, 1);
+    expect(h.currentState!.seeks, hasLength(2));
+    await tester.tap(find.byTooltip('Subtitles'));
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.keyC);
+    await key(tester, LogicalKeyboardKey.keyF);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(h.currentState!.captionCalls, 1);
+    expect(h.currentState!.fullscreenCalls, 1);
+    expect(h.currentState!.seeks, hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop keyboard activity restarts five seconds and fading excludes focus and clicks', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester);
+    h.currentState!.enableAll();
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byIcon(Icons.pause), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byIcon(Icons.pause), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byIcon(Icons.pause).hitTestable(), findsNothing);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Player keys');
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.pause), findsNothing);
+    await key(tester, LogicalKeyboardKey.keyC);
+    expect(h.currentState!.captionCalls, 1);
+    expect(find.byIcon(Icons.pause), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.space);
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop shortcuts respect live cache bounds with controls visible', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester, live: true,
+      liveRange: (start: const Duration(seconds: 115), end: const Duration(seconds: 125)));
+    await key(tester, LogicalKeyboardKey.arrowLeft);
+    expect(h.currentState!.seeks.last, const Duration(seconds: 115));
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(h.currentState!.seeks.last, const Duration(seconds: 124));
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop shortcuts also work when the native video sibling owns focus', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final videoFocus = FocusNode();
+    final editFocus = FocusNode();
+    final h = await pump(tester, overlay: Column(children: [
+      Focus(focusNode: videoFocus, child: const SizedBox(height: 10)),
+      Material(child: TextField(focusNode: editFocus)),
+    ]));
+    videoFocus.requestFocus();
+    await tester.pump();
+    expect(videoFocus.hasPrimaryFocus, isTrue);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(h.currentState!.seeks, [const Duration(seconds: 130)]);
+    await key(tester, LogicalKeyboardKey.keyC);
+    expect(h.currentState!.captionCalls, 1);
+    editFocus.requestFocus();
+    await tester.pump();
+    await key(tester, LogicalKeyboardKey.keyC);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(h.currentState!.captionCalls, 1);
+    expect(h.currentState!.seeks, hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+    videoFocus.dispose();
+    editFocus.dispose();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('revealing halfway through a fade keeps one toolbar and its focus nodes', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pump();
+    expect(find.byIcon(Icons.pause), findsOneWidget);
+    expect(h.currentState!.captionCalls, 1);
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.tab);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Player keys'));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop reduced motion hides immediately and an unrelated editable route owns its keys', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester, reducedMotion: true);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.byIcon(Icons.pause), findsNothing);
+    final playerContext = tester.element(find.byType(TvPlayerControls));
+    unawaited(Navigator.of(playerContext).push(MaterialPageRoute<void>(builder: (_) => const Scaffold(
+      body: TextField(autofocus: true)))));
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.keyC);
+    await key(tester, LogicalKeyboardKey.keyF);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(h.currentState!.captionCalls, 0);
+    expect(h.currentState!.fullscreenCalls, 0);
+    expect(h.currentState!.volume, 95);
+    expect(h.currentState!.seeks, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('fullscreen toolbar icon and tooltip react without rebuilding the player', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    desktopFullscreen.value = false;
+    addTearDown(() => desktopFullscreen.value = false);
+    final h = await pump(tester);
+    h.currentState!.enableAll();
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(find.byTooltip('Enter fullscreen'), findsOneWidget);
+    desktopFullscreen.value = true;
+    await tester.pump();
+    expect(find.byIcon(Icons.fullscreen_exit), findsOneWidget);
+    expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+    await tester.tap(find.byTooltip('Exit fullscreen'));
+    expect(h.currentState!.fullscreenCalls, 1);
+    desktopFullscreen.value = false;
+    await tester.pump();
+    expect(find.byIcon(Icons.fullscreen), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('Windows mouse reveals controls, scrubs once and keeps buttons reachable', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
@@ -191,7 +394,7 @@ void main() {
     expect(h.currentState!.seeks, hasLength(1));
     expect(h.currentState!.seeks.single.inSeconds, closeTo(450, 5));
     await mouse.moveTo(tester.getCenter(find.byIcon(Icons.skip_next).last));
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 4));
     expect(find.byIcon(Icons.skip_next), findsWidgets);
     await tester.tap(find.byIcon(Icons.skip_next).last);
     await tester.pump();
@@ -204,7 +407,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
-  testWidgets('desktop Back is a compact exit target and stays visible while hovered', (tester) async {
+  testWidgets('desktop video clicks toggle playback and seek buttons do not toggle it', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester);
+    await tester.tapAt(const Offset(400, 250));
+    await tester.pumpAndSettle();
+    expect(h.currentState!.toggles, 1);
+    expect(h.currentState!.playing, isFalse);
+    await tester.tapAt(const Offset(400, 250));
+    await tester.pumpAndSettle();
+    expect(h.currentState!.playing, isTrue);
+    await tester.tap(find.byTooltip('Back 10 seconds'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Forward 10 seconds'));
+    await tester.pump();
+    expect(h.currentState!.seeks, [const Duration(seconds: 110), const Duration(seconds: 120)]);
+    expect(h.currentState!.toggles, 2);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.pause), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop Back fades after five seconds even while hovered and reveals on motion', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final h = await pump(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -214,13 +440,56 @@ void main() {
     final button = find.byTooltip('Back');
     expect(tester.getSize(button), const Size(48, 48));
     await mouse.moveTo(tester.getCenter(button));
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 4));
+    expect(button, findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(button.hitTestable(), findsNothing);
+    await tester.pumpAndSettle();
+    expect(button, findsNothing);
+    await mouse.moveTo(const Offset(401, 250));
+    await tester.pumpAndSettle();
     expect(button, findsOneWidget);
     await tester.tap(button);
     await tester.pump();
     expect(h.currentState!.exits, 1);
     expect(h.currentState!.toggles, 0);
     await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('clicking a desktop action releases the hover hold without needing Escape', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester);
+    h.currentState!.enableAll();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(400, 250));
+    await mouse.moveTo(const Offset(401, 250));
+    await tester.pumpAndSettle();
+    final point = tester.getCenter(find.byTooltip('Enter fullscreen'));
+    await mouse.moveTo(point);
+    await mouse.down(point);
+    await mouse.up();
+    await tester.pump();
+    expect(h.currentState!.fullscreenCalls, 1);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.pause), findsNothing);
+    expect(h.currentState!.toggles, 0);
+    await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop seek buttons without a duration cannot seek or pause through the bar', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester, duration: Duration.zero);
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await tester.tap(find.byTooltip('Back 10 seconds'));
+    await tester.tap(find.byTooltip('Forward 10 seconds'));
+    await tester.pump();
+    expect(h.currentState!.seeks, isEmpty);
+    expect(h.currentState!.toggles, 0);
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
@@ -308,20 +577,20 @@ void main() {
       if (live) await key(tester, LogicalKeyboardKey.arrowRight);
       expect(focused(), 'Volume');
       await key(tester, LogicalKeyboardKey.select);
-      expect(find.byType(Slider), findsOneWidget);
+      expect(find.byType(VolumePanel), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
-      await tester.tap(find.text('Mute'));
+      await tester.tap(find.byTooltip('Mute'));
       await tester.pumpAndSettle();
       expect(h.currentState!.muted, isTrue);
-      expect(find.text('Unmute'), findsOneWidget);
-      await tester.tap(find.text('Done'));
+      expect(find.byTooltip('Unmute'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close volume'));
       await tester.pumpAndSettle();
       expect(focused(), 'Volume (muted)');
       await key(tester, LogicalKeyboardKey.select);
-      expect(find.text('Unmute'), findsOneWidget);
-      await tester.tap(find.text('Unmute'));
+      expect(find.byTooltip('Unmute'), findsOneWidget);
+      await tester.tap(find.byTooltip('Unmute'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Done'));
+      await tester.tap(find.byTooltip('Close volume'));
       await tester.pumpAndSettle();
       expect(h.currentState!.muted, isFalse);
       expect(focused(), 'Volume');
@@ -581,7 +850,7 @@ void main() {
     device.tv = true;
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: Scaffold(body: TvPlayerControls(
       title: 'Flash Gordon', position: Duration.zero, duration: Duration.zero, buffer: Duration.zero,
-      playing: false, panel: false, tracks: const SizedBox(), muted: false, onVolume: () async {},
+      playing: false, panel: false, tracks: const SizedBox(), muted: false, onVolume: (_) async {},
       buffering: (phase: BufferPhase.starting, progress: null), panelHeld: true,
       onToggle: () {}, onSeek: (_) {}, onExit: () {}, onTracks: () {}, onCloseTracks: () {}, onRetry: () {}))));
     await tester.pump();
@@ -616,7 +885,7 @@ void main() {
     for (final icon in [Icons.speed, Icons.tune, Icons.playlist_play, Icons.skip_next, Icons.fullscreen]) {
       expect(find.byIcon(icon), findsWidgets);
     }
-    for (final label in ['Subtitles', 'Speed', 'Player tools', 'Playback queue', 'Next episode', 'Volume', 'Toggle fullscreen']) {
+    for (final label in ['Subtitles', 'Speed', 'Player tools', 'Playback queue', 'Next episode', 'Episodes', 'Volume', 'Enter fullscreen']) {
       final control = find.descendant(of: find.byTooltip(label), matching: find.byType(FocusFrame));
       expect(tester.getSize(control), const Size(48, 48));
       expect(find.descendant(of: control, matching: find.byType(Text)), findsNothing);
@@ -624,6 +893,20 @@ void main() {
     await tester.tap(find.byIcon(Icons.fullscreen));
     await tester.pump();
     expect(h.currentState!.fullscreenCalls, 1);
+    await tester.tap(find.byTooltip('Episodes'));
+    expect(h.currentState!.episodeCalls, 1);
+  });
+
+  testWidgets('desktop controls fit the minimum window at 1.3x with every action', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final h = await pump(tester, scale: 1.3);
+    h.currentState!.enableAll();
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(tester.takeException(), isNull);
+    for (final label in ['Back 10 seconds', 'Forward 10 seconds', 'Enter fullscreen']) {
+      expect(tester.getSize(find.byTooltip(label)), const Size(48, 48));
+    }
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
   });
 }
-

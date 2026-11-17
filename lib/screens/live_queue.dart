@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../kit/focus.dart';
+import '../kit/choice.dart';
 import '../kit/queue_controls.dart';
 import '../kit/live_loading.dart';
 import '../live.dart';
@@ -103,14 +104,14 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
       policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
       child: ListenableBuilder(listenable: liveQueue, builder: (context, _) => Column(children: [
         if (!widget.embedded) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), child: Row(children: [
-          Expanded(child: Text('Live', style: FlickText.railHeading)),
+          Expanded(child: Text('Live', style: context.tv ? FlickTv.railHeading : FlickText.cardTitle)),
           QueueIconButton(focusNode: _close, autofocus: context.tv, tooltip: 'Close live queue', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
         ])),
         _tabs(),
         if (_switching || _loading) Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
           child: LiveLoading(sport: _switchTarget?.sport ?? _choosing?.sport ?? _sport,
             label: _switching ? 'Switching live source…' : _choosing == null ? 'Loading events…' : 'Loading servers…', compact: true)),
-        Expanded(key: const ValueKey('live-queue-list'), child: ListView(key: ValueKey(_server), primary: true, padding: const EdgeInsets.all(16), children: [
+        Expanded(key: const ValueKey('live-queue-list'), child: ListView(key: ValueKey(_server), primary: true, padding: const EdgeInsets.all(12), children: [
           if (_notice != null) Semantics(liveRegion: true, child: Padding(padding: const EdgeInsets.only(bottom: 12),
             child: Text(_notice!, style: FlickText.metadata.copyWith(color: FlickTokens.success)))),
           if (!_server) ...[
@@ -165,9 +166,8 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
             _heading('Find another game'),
             SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
               for (final sport in liveSports.entries) Padding(padding: const EdgeInsets.only(right: 8),
-                child: Semantics(selected: sport.key == _sport, child: QueueTextButton(
-                  onPressed: _switching ? null : () { _sport = sport.key; _loadEvents(); },
-                  style: _pill(accent: sport.key == _sport, compact: true), child: Text(sport.value)))),
+                child: FlickChoice(selected: sport.key == _sport, label: Text(sport.value),
+                  onSelected: _switching ? null : (_) { _sport = sport.key; _loadEvents(); })),
             ])),
             const SizedBox(height: 12),
             QueueFocus(child: TextField(controller: _search, onChanged: (_) => setState(() {}),
@@ -205,7 +205,7 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
   ButtonStyle _tile({bool current = false, bool card = false}) => TextButton.styleFrom(
     foregroundColor: FlickTokens.textPrimary, disabledForegroundColor: FlickTokens.textSecondary,
     backgroundColor: card ? FlickTokens.surface2 : null, alignment: Alignment.centerLeft,
-    minimumSize: const Size.fromHeight(FlickTokens.minTouchTarget + 8),
+    minimumSize: const Size.fromHeight(FlickTokens.minTouchTarget),
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
       side: card ? BorderSide(color: current ? FlickTokens.accent : FlickTokens.outline.withValues(alpha: 0.5), width: current ? 1.5 : 1) : BorderSide.none));

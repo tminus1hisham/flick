@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flick/addons.dart';
 import 'package:flick/backup.dart';
+import 'package:flick/companion.dart' show companionStorageKey;
 import 'package:flick/state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -54,6 +55,11 @@ void main() {
 
     test('no key is both backed up and device-only', () {
       expect(backupKeys.keys.toSet().intersection(deviceOnlyKeys), isEmpty);
+    });
+
+    test('companion keys and credentials cannot enter a restored backup', () {
+      expect(deviceOnlyKeys, contains(companionStorageKey));
+      expect(parseBackup(_file({companionStorageKey: '{"token":"secret","enabled":true}'})).values, isEmpty);
     });
   });
 

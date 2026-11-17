@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../kit/focus.dart';
 import '../state.dart';
+import '../theme.dart';
+import '../kit/choice.dart';
 import 'player_tools.dart';
 
 const pictureFits = [(BoxFit.contain, 'Fit'), (BoxFit.cover, 'Fill'), (BoxFit.fill, 'Stretch')];
@@ -32,8 +34,20 @@ class PictureFitRow extends StatelessWidget {
     builder: (context, fit, _) => ToolRow(
       icon: Icons.fit_screen,
       label: 'Picture',
+      value: pictureFits.firstWhere((item) => item.$1 == fit, orElse: () => pictureFits.first).$2,
       // The remote starts on the picture choice, with playback options reachable above it.
-      child: ToolChoices<BoxFit>(label: 'Picture', options: pictureFits, value: fit, onChanged: onChanged, autofocus: context.tv),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final (option, label) in pictureFits) FlickChoice(selected: option == fit,
+          autofocus: context.tv && option == fit, onSelected: (_) { if (option != fit) onChanged(option); },
+          label: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(width: 48, height: 32, child: Center(child: Container(
+              width: option == BoxFit.contain ? 40 : 48, height: option == BoxFit.contain ? 20 : 28,
+              decoration: BoxDecoration(border: Border.all(color: FlickTokens.textSecondary),
+                borderRadius: BorderRadius.circular(FlickTokens.grid)),
+              child: option == BoxFit.cover ? const Center(child: Icon(Icons.crop, size: 16)) : null))),
+            Text(label),
+          ])),
+      ]),
     ),
   );
 }

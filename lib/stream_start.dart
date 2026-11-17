@@ -32,7 +32,7 @@ typedef StartedStream = ({
 /// tapped, or the same release of the next episode; without one the best stream is looked up. Failures and slow
 /// streams move on to the next stream. See design/autostream.md.
 class StreamStarter {
-  StreamStarter(this.playback, {this.first, this.addon, this.resume, this.source, this.resolveResume, Future<TorrentEngine> Function()? engine,
+  StreamStarter(this.playback, {this.first, this.addon, this.sameAddon = false, this.resume, this.source, this.resolveResume, Future<TorrentEngine> Function()? engine,
       Future<SessionDir> Function()? dir, Duration? window, Duration? poll, DateTime Function()? now})
       : _engineOf = engine ?? torrentEngine,
         _now = now ?? DateTime.now,
@@ -43,6 +43,7 @@ class StreamStarter {
   final Playback playback;
   final AddonStream? first;
   final Addon? addon;
+  final bool sameAddon;
   final ResumeSource? resume, source;
   final Future<AddonStream> Function()? resolveResume;
   ResumeSource? get checkpointSource => current == null ? null : current!.addon == null ? source :
@@ -75,7 +76,7 @@ class StreamStarter {
   /// answer rather than for the slowest source.
   Future<List<StreamChoice>> _lookup(Duration? duration) {
     return _ranked ??= () async {
-      final sources = addons.autoSources(playback.type, playback.videoId);
+      final sources = sameAddon ? [if (addon != null && addons.isEnabled(addon!)) addon!] : addons.autoSources(playback.type, playback.videoId);
       final found = <StreamChoice>[];
       final done = Completer<void>();
       Timer? settle;
@@ -116,6 +117,7 @@ class StreamStarter {
   /// Opens the next stream, or null when nothing is left. [maxQuality] keeps a slow-stream switch from stepping up.
   /// The previous stream keeps playing until the caller adopts the new one and calls [retirePrevious].
   Future<StartedStream?> start({int? maxQuality, Duration? duration}) async {
+    if (sameAddon && (addon == null || !addons.isEnabled(addon!))) throw StateError('Source unavailable');
     final generation = ++_generation;
     bool stale() => _closed || generation != _generation;
     final saved = resume;

@@ -7,8 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flick/screens/volume.dart';
 import 'package:flick/theme.dart';
 import 'package:flick/kit/sheet.dart';
+import 'package:flick/kit/calibration.dart';
 
 void main() {
+  Finder meter() => find.ancestor(of: find.byType(CalibrationRail), matching: find.byType(GestureDetector)).first;
   late double volume, unmutedVolume;
   late StreamController<double> changes;
 
@@ -50,9 +52,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('slider lowers and raises volume by touch', (tester) async {
+  testWidgets('meter lowers and raises volume by touch', (tester) async {
     await pump(tester);
-    final rect = tester.getRect(find.byType(Slider));
+    final rect = tester.getRect(meter());
     await tester.tapAt(Offset(rect.left + rect.width * .25, rect.center.dy));
     await tester.pumpAndSettle();
     expect(volume, lessThan(60));
@@ -67,7 +69,7 @@ void main() {
     tester,
   ) async {
     await pump(tester);
-    final rect = tester.getRect(find.byType(Slider));
+    final rect = tester.getRect(meter());
     await tester.tapAt(Offset(rect.left + rect.width * .25, rect.center.dy));
     await tester.pumpAndSettle();
     final restoreVolume = volume;
@@ -75,19 +77,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(volume, 0);
     expect(find.text('0%'), findsOneWidget);
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.byTooltip('Close volume'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open volume'));
     await tester.pumpAndSettle();
-    expect(tester.widget<Slider>(find.byType(Slider)).value, 0);
-    expect(find.text('Unmute'), findsOneWidget);
-    await tester.tap(find.text('Unmute'));
+    expect(find.text('0%'), findsOneWidget);
+    expect(find.byTooltip('Unmute'), findsOneWidget);
+    await tester.tap(find.byTooltip('Unmute'));
     await tester.pumpAndSettle();
     expect(volume, restoreVolume);
     expect(find.text('${restoreVolume.round()}%'), findsOneWidget);
   });
 
-  testWidgets('remote arrows adjust focused slider within 0 to 100', (
+  testWidgets('remote arrows adjust focused meter within 0 to 100', (
     tester,
   ) async {
     volume = 100;
@@ -97,7 +99,7 @@ void main() {
     expect(volume, 100);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(volume, 99);
+    expect(volume, 95);
     setVolume(0);
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
@@ -105,6 +107,6 @@ void main() {
     expect(volume, 0);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
-    expect(volume, 1);
+    expect(volume, 5);
   });
 }

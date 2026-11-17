@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flick/addons.dart';
 import 'package:flick/downloads.dart';
+import 'package:flick/desktop_fullscreen.dart';
 import 'package:flick/kit/dial.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/rail.dart';
@@ -84,6 +85,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('desktop F11 and the player action share confirmed native fullscreen state', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    const channel = MethodChannel('com.alexmercerind/media_kit_video');
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    try {
+      desktopFullscreen.value = false;
+      await pumpApp(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f11);
+      await tester.pumpAndSettle();
+      expect(desktopFullscreen.value, isTrue);
+      final context = tester.element(find.byType(Shell));
+      Actions.invoke(context, const FullscreenIntent());
+      await tester.pumpAndSettle();
+      expect(desktopFullscreen.value, isFalse);
+      expect(calls, ['Utils.EnterNativeFullscreen', 'Utils.ExitNativeFullscreen']);
+    } finally {
+      desktopFullscreen.value = false;
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   /// The visible tab's leftmost focusable that isn't a text field (arrows move a caret there).
   FocusNode leftmost(WidgetTester tester, Type screen) {
     final nodes = FocusScope.of(tester.element(find.byType(screen)))
@@ -144,7 +171,7 @@ void main() {
       expect(rect.left - FlickTv.ringGap - FlickTv.ringWidth, greaterThanOrEqualTo(desktop ? 0 : FlickTv.insetH));
       expect(tester.widget<Icon>(find.descendant(of: find.byType(FlickRail),
         matching: find.byIcon(Icons.explore_outlined))).size, 20);
-      expect(tester.widget<Text>(railLabel('Discover')).style!.fontSize, 16);
+      expect(tester.widget<Text>(railLabel('Discover')).style!.fontSize, desktop ? 14 : 16);
       for (final label in ['Discover', 'Anime', 'Live', 'Downloads', 'Sources', 'Settings']) {
         expect(tester.renderObject<RenderParagraph>(railLabel(label)).didExceedMaxLines, isFalse, reason: label);
       }

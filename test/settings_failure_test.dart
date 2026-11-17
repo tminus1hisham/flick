@@ -321,7 +321,7 @@ void main() {
       final focused = FocusManager.instance.primaryFocus!.context!;
       expect(find.descendant(of: find.byWidget(focused.widget), matching: find.byType(SlashMarker)), findsOneWidget,
         reason: 'the remote starts on the current choice');
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight); await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.select); await tester.pumpAndSettle();
       expect(settings.maxQuality, '480p');
     });

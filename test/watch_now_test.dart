@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flick/addons.dart';
+import 'package:flick/companion.dart';
 import 'package:flick/history.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/route.dart';
@@ -18,7 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 Video _v(int season, int episode) => (id: 'tt1:$season:$episode', title: 'E$episode', season: season, episode: episode,
     released: null, thumbnail: null, imdb: null);
 
-Meta _meta({String type = 'series', List<Video> videos = const [], String? logo}) => (id: 'tt1', type: type, name: 'Title',
+Meta _meta({String id = 'tt1', String type = 'series', List<Video> videos = const [], String? logo}) => (id: id, type: type, name: 'Title',
     poster: 'https://x.test/p.jpg', background: null, logo: logo, description: null, scope: null, releaseInfo: null,
     runtime: '68 min', imdbRating: null, genres: const [], trailers: const <Trailer>[], videos: videos);
 
@@ -119,6 +120,17 @@ void main() {
     expect(played.single.poster, 'https://x.test/p.jpg');
     expect(find.byType(WatchNowScreen), findsNothing, reason: 'back from the player returns to Discover');
     expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('a connected receiver does not require phone stream sources', (tester) async {
+    final original = companion;
+    companion = Companion()..connected = true;
+    addTearDown(() => companion = original);
+    addons = _Addons(_meta(id: 'tt0012349', type: 'movie'), sources: false);
+    final played = <Playback>[];
+    await _pump(tester, (id: 'tt0012349', type: 'movie', name: 'Title', poster: null, releaseInfo: null, scope: null), played);
+    await tester.pumpAndSettle();
+    expect(played.single.videoId, 'tt0012349');
   });
 
   testWidgets('a film asks for its streams at the tap, before its details arrive', (tester) async {

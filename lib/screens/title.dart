@@ -12,6 +12,7 @@ import '../downloads.dart' show DownloadState, Downloads;
 import '../kit/download_button.dart';
 import '../kit/toggle.dart';
 import '../kit/focus.dart';
+import '../kit/choice.dart';
 import '../kit/refresh.dart';
 import '../kit/queue_controls.dart';
 import '../playback.dart';
@@ -24,7 +25,6 @@ import '../upnext.dart';
 import '../widgets.dart';
 import 'season_action.dart';
 import 'torrent.dart';
-import 'discover.dart' show TvChoice;
 import 'watch_now.dart' show videoToWatch;
 import 'watched.dart';
 
@@ -1438,38 +1438,26 @@ class _Chips<T> extends StatelessWidget {
   final ValueChanged<T> onSelect;
 
   @override
-  Widget build(BuildContext context) => context.tv
-      ? SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.all(FlickTv.gridPad),
-          child: Row(children: [for (final (i, item) in items.indexed) ...[
-            if (i > 0) const SizedBox(width: 8),
-            TvChoice(item.$2, selected: item.$1 == selected, onActivate: () => onSelect(item.$1)),
-          ]]),
-        )
-      : SizedBox(
-        height: 48,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          itemCount: items.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (_, i) {
-            final (value, label) = items[i];
-            return Center(
-              child: ChoiceChip(
-                label: Text(label),
-                selected: value == selected,
-                onSelected: (_) {
-                  if (value == selected) return;
-                  HapticFeedback.selectionClick();
-                  onSelect(value);
-                },
-              ),
-            );
-          },
-        ),
-      );
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: context.tv ? FlickTv.gridPad : FlickTokens.pageGutter, vertical: 6),
+    child: Focus(canRequestFocus: false, skipTraversal: true, includeSemantics: false, onKeyEvent: (scope, event) {
+      if (event is KeyUpEvent || (event.logicalKey != LogicalKeyboardKey.arrowLeft && event.logicalKey != LogicalKeyboardKey.arrowRight)) return KeyEventResult.ignored;
+      final nodes = scope.traversalDescendants.where((node) => node.canRequestFocus && !node.skipTraversal && node is! FocusScopeNode).toList();
+      final index = nodes.indexWhere((node) => node.hasFocus);
+      final next = index + (event.logicalKey == LogicalKeyboardKey.arrowRight ? 1 : -1);
+      if (index < 0 || next < 0 || next >= nodes.length) return KeyEventResult.ignored;
+      tvReveal(nodes[next]);
+      return KeyEventResult.handled;
+    }, child: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final (value, label) in items) FlickChoice(label: Text(label), selected: value == selected,
+          onSelected: (_) {
+            if (value == selected) return;
+            if (!context.tv) HapticFeedback.selectionClick();
+            onSelect(value);
+          }),
+      ]))),
+  );
 }
 
 class _Heading extends StatelessWidget {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../kit/focus.dart';
+import '../kit/choice.dart';
 import '../kit/refresh.dart';
 import '../kit/live_loading.dart';
 import '../kit/queue_controls.dart';
@@ -17,8 +18,9 @@ typedef LivePlayerLauncher = Future<void> Function(BuildContext context, String 
 
 class LiveTab extends StatefulWidget {
   const LiveTab({this.active = true, this.client, this.openPlayer = playLive,
-    this.onSelect, this.selectedEvents = const [], super.key});
+    this.onSelect, this.selectedEvents = const [], this.showHeading = true, super.key});
   final bool active;
+  final bool showHeading;
   final LiveClient? client;
   final LivePlayerLauncher openPlayer;
   final ValueChanged<LiveEvent>? onSelect;
@@ -96,7 +98,7 @@ class _LiveTabState extends State<LiveTab> {
     final events = _events.where((event) =>
       event.name.toLowerCase().contains(query) || event.league.toLowerCase().contains(query)).toList();
     final header = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
+      if (widget.showHeading) Row(children: [
         Expanded(child: Text('Live', style: context.tv ? FlickTv.page : FlickText.detailTitle)),
         if (widget.onSelect == null) QueueTextButton(
           onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const LiveMultiviewScreen())),
@@ -111,7 +113,7 @@ class _LiveTabState extends State<LiveTab> {
           padding: const EdgeInsets.only(right: 8),
           child: context.tv ? InitialFocus(child: TvChoice(sport.value, selected: _sport == sport.key,
             onActivate: () { if (_sport != sport.key) { _sport = sport.key; _load(); } }))
-            : ChoiceChip(label: Text(sport.value), selected: _sport == sport.key,
+            : FlickChoice(label: Text(sport.value), selected: _sport == sport.key,
               onSelected: (_) { if (_sport != sport.key) { _sport = sport.key; _load(); } }),
         )]),
       ),

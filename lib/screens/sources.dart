@@ -333,8 +333,8 @@ class LedgerRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    constraints: BoxConstraints(minHeight: context.tv ? 88 : 64),
-    padding: EdgeInsets.fromLTRB(FlickTokens.pageGutter, context.tv ? 16 : 8, FlickTokens.pageGutter, context.tv ? 16 : 8),
+    constraints: BoxConstraints(minHeight: context.tv && !device.desktop ? 80 : 64),
+    padding: EdgeInsets.fromLTRB(FlickTokens.pageGutter, context.tv && !device.desktop ? 12 : 8, FlickTokens.pageGutter, context.tv && !device.desktop ? 12 : 8),
     decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: FlickTokens.outline))),
     child: Row(
       children: [

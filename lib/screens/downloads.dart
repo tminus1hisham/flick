@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../downloads.dart';
 import '../playback.dart';
 import '../kit/sheet.dart';
+import '../kit/popover.dart';
+import '../kit/task_panel.dart';
 import '../kit/progress.dart';
 import '../kit/focus.dart';
 import '../kit/refresh.dart';
@@ -137,17 +139,17 @@ class _DownloadRowState extends State<DownloadRow> {
     }
   }
 
-  Future<void> _more() async {
-    final remove = await showFlickSheet<bool>(context, (sheet) => SingleChildScrollView(
-      padding: const EdgeInsets.all(FlickTokens.pageGutter),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(_stream.title, style: FlickTv.railHeading),
-        const SizedBox(height: FlickTokens.railGap),
-        TvControl(child: TextButton.icon(onPressed: () => Navigator.pop(sheet, true),
-          icon: const Icon(Icons.delete_outline), label: const Text('Delete download'))),
-        TvControl(child: TextButton(onPressed: () => Navigator.pop(sheet, false), child: const Text('Cancel'))),
-      ]),
-    ));
+  Future<void> _more(BuildContext anchor) async {
+    final remove = await showFlickPopover<bool>(anchor, (panel) => FlickTaskPanel(
+      title: 'Delete download?', details: [
+        Text(_stream.title, style: context.tv ? FlickTv.body : FlickText.button),
+        const SizedBox(height: 8),
+        const Text('Removes this download from this device. Download it again to watch offline.', style: FlickText.body),
+      ], actions: [
+        TextButton(autofocus: true, onPressed: () => Navigator.pop(panel, false), child: const Text('Cancel')),
+        TextButton.icon(onPressed: () => Navigator.pop(panel, true),
+          icon: const Icon(Icons.delete_outline, size: 20), label: const Text('Delete download')),
+      ]));
     if (remove == true && mounted) await _delete();
   }
 
@@ -286,21 +288,8 @@ class _DownloadRowState extends State<DownloadRow> {
                 }
               },
             )),
-          if (context.tv)
-            TvControl(child: IconButton(tooltip: 'More actions', onPressed: _deleting ? null : _more,
-              icon: const Icon(Icons.more_vert)))
-          else SizedBox(
-            width: 48,
-            height: 48,
-            child: PopupMenuButton<void>(
-              tooltip: 'More actions',
-              enabled: !_deleting,
-              icon: const Icon(Icons.more_vert),
-              itemBuilder: (_) => [
-                PopupMenuItem(onTap: _delete, child: const Text('Delete download')),
-              ],
-            ),
-          ),
+          Builder(builder: (anchor) => TvControl(child: IconButton(tooltip: 'More actions',
+            onPressed: _deleting ? null : () => _more(anchor), icon: const Icon(Icons.more_vert)))),
         ]),
       ),
     ))));

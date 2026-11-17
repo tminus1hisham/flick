@@ -6,6 +6,7 @@ import '../addons.dart';
 import '../incoming.dart';
 import '../kit/focus.dart';
 import '../kit/sheet.dart';
+import '../kit/task_panel.dart';
 import '../kit/tv_surface.dart';
 import '../playback.dart';
 import '../state.dart';
@@ -95,15 +96,7 @@ class _IncomingSheetState extends State<IncomingSheet> {
       IncomingKind.video => ('Play this link?', 'Play'),
       IncomingKind.unsupported => ("Can't open this", ''),
     };
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-          FlickTokens.pageGutter, 20, FlickTokens.pageGutter, 20 + MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(header: true, child: Text(heading, style: FlickText.railHeading)),
-          const SizedBox(height: 12),
+    return FlickTaskPanel(title: heading, details: [
           if (_added != null)
             Text(_added!.name, style: FlickText.body)
           else if (link.kind == IncomingKind.unsupported)
@@ -127,8 +120,7 @@ class _IncomingSheetState extends State<IncomingSheet> {
               ]),
             ),
           ],
-          const SizedBox(height: 16),
-          Wrap(spacing: 12, runSpacing: 8, children: [
+    ], actions: [
             // On TV focus starts on the safe choice, so a stray Select opens nothing.
             TvControl(
               child: TextButton(
@@ -145,11 +137,7 @@ class _IncomingSheetState extends State<IncomingSheet> {
                   onPressed: _busy ? null : _confirm,
                   child: Text(action),
                 ),
-              ),
-          ]),
-        ],
-      ),
-    );
+              ),    ]);
   }
 }
 

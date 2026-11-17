@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../kit/focus.dart';
 import '../skip.dart';
+import '../state.dart' show device;
 import '../theme.dart';
 
 /// Null [kind] hides it, with the last label kept through the exit.
@@ -77,14 +78,14 @@ class _SkipButtonState extends State<SkipButton> with SingleTickerProviderStateM
     final tv = context.tv;
     final still = MediaQuery.disableAnimationsOf(context);
     final enabled = visible && widget.onPressed != null;
-    final touch = enabled && !tv;
+    final touch = enabled && (!tv || device.desktop);
     final label = _last == SkipKind.recap ? 'Skip recap' : 'Skip intro';
     // Segments can abut, so the label can change while the button stays up.
     final title = AnimatedSwitcher(
       duration: FlickTokens.stateDuration,
       // The outgoing label takes no space, so the width moves as the labels fade.
       layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [for (final label in previous) Positioned(left: 0, child: label), ?current]),
-      child: Text(label, key: ValueKey(label), style: (context.tv ? FlickTv.card : FlickText.button).copyWith(color: FlickTokens.textPrimary)),
+      child: Text(label, key: ValueKey(label), style: (context.tv && !device.desktop ? FlickTv.card : FlickText.button).copyWith(color: FlickTokens.textPrimary)),
     );
 
     // The opaque cell keeps the accent legible on any frame; video shows through the label area.
@@ -106,14 +107,14 @@ class _SkipButtonState extends State<SkipButton> with SingleTickerProviderStateM
           child: Center(widthFactor: 1, child: SlashMarker()),
         )),
         Flexible(child: Padding(
-          padding: const EdgeInsets.all(FlickTokens.railGap),
+          padding: EdgeInsets.all(device.desktop ? 8 : FlickTokens.railGap),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               still ? title : AnimatedSize(duration: FlickTokens.stateDuration, curve: FlickTokens.curveIn, alignment: Alignment.centerLeft, child: title),
-              if (tv) ...[
+              if (tv && !device.desktop) ...[
                 const SizedBox(height: FlickTokens.grid),
                 Text('Press Up', style: FlickTv.meta.copyWith(color: FlickTokens.textPrimary)),
               ],
@@ -132,7 +133,7 @@ class _SkipButtonState extends State<SkipButton> with SingleTickerProviderStateM
           liveRegion: true,
           button: true,
           enabled: enabled,
-          label: tv ? '$label. Press Up' : label,
+          label: tv && !device.desktop ? '$label. Press Up' : label,
           onTap: enabled ? _activate : null,
           child: ExcludeSemantics(
             child: IgnorePointer(

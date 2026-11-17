@@ -80,15 +80,16 @@ Map<ShortcutActivator, Intent> get tvShortcuts => {
 /// The focus ring: a [FlickTv.ringWidth] stroke outside the painted box, past a [FlickTv.ringGap] gap the
 /// background shows through. Use as a foreground painter; it has no animation.
 class FocusRing extends CustomPainter {
-  const FocusRing({this.radius = FlickTokens.artworkRadius});
+  const FocusRing({this.radius = FlickTokens.artworkRadius, this.inset = 0});
 
   /// The corner radius of the box it surrounds.
   final double radius;
+  final double inset;
 
   @override
   void paint(Canvas canvas, Size size) {
     const gap = FlickTv.ringGap, width = FlickTv.ringWidth;
-    final box = Offset.zero & size;
+    final box = (Offset.zero & size).deflate(inset);
     canvas.drawDRRect(
       RRect.fromRectAndRadius(box.inflate(gap + width), Radius.circular(radius + gap + width)),
       RRect.fromRectAndRadius(box.inflate(gap), Radius.circular(radius + gap)),
@@ -97,7 +98,7 @@ class FocusRing extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(FocusRing oldDelegate) => oldDelegate.radius != radius;
+  bool shouldRepaint(FocusRing oldDelegate) => oldDelegate.radius != radius || oldDelegate.inset != inset;
 }
 
 /// The single focus owner for a TV control: one focus node, Select / Enter → [onActivate], and the
@@ -115,7 +116,7 @@ class FocusFrame extends StatefulWidget {
     this.autofocus = false,
     this.semanticLabel,
     super.key,
-  });
+  }) : compact = false;
 
   /// [child] with an ink press for touch; focus and the remote go through the frame.
   FocusFrame.button({
@@ -125,6 +126,7 @@ class FocusFrame extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.semanticLabel,
+    this.compact = true,
     super.key,
   })  : lift = false,
         child = Material(
@@ -133,8 +135,11 @@ class FocusFrame extends StatefulWidget {
             canRequestFocus: false,
             excludeFromSemantics: true,
             borderRadius: BorderRadius.circular(radius),
+            overlayColor: device.desktop ? const WidgetStatePropertyAll(Colors.transparent) : null,
             onTap: onActivate,
-            child: child,
+            child: device.desktop && compact ? IconTheme.merge(data: const IconThemeData(size: 20), child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: FlickTokens.minTouchTarget, minHeight: FlickTokens.minTouchTarget),
+              child: child)) : child,
           ),
         );
 
@@ -147,6 +152,7 @@ class FocusFrame extends StatefulWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final String? semanticLabel;
+  final bool compact;
 
   @override
   State<FocusFrame> createState() => _FocusFrameState();
@@ -200,7 +206,7 @@ class _FocusFrameState extends State<FocusFrame> {
   @override
   Widget build(BuildContext context) {
     final onActivate = widget.onActivate;
-    final ring = _ring || _hover;
+    final ring = (_ring || _hover) && (!device.desktop || !widget.compact || onActivate != null);
     final lifted = ring && widget.lift && !MediaQuery.disableAnimationsOf(context);
     final radius = BorderRadius.circular(widget.radius);
     return Semantics(
@@ -227,7 +233,8 @@ class _FocusFrameState extends State<FocusFrame> {
             duration: FlickTv.liftDuration,
             curve: FlickTokens.curveIn,
             child: CustomPaint(
-              foregroundPainter: ring ? FocusRing(radius: widget.radius) : null,
+              foregroundPainter: ring ? FocusRing(radius: widget.radius,
+                inset: device.desktop && widget.compact ? 8 + FlickTv.ringGap + FlickTv.ringWidth : 0) : null,
               child: AnimatedContainer(
                 duration: FlickTv.liftDuration,
                 curve: FlickTokens.curveIn,

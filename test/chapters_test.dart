@@ -276,7 +276,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: Scaffold(body: TvPlayerControls(
         title: 'Film', position: const Duration(seconds: 50), duration: duration, buffer: Duration.zero,
-        chapters: chapters, playing: true, panel: false, tracks: const SizedBox(), muted: false, onVolume: () async {},
+        chapters: chapters, playing: true, panel: false, tracks: const SizedBox(), muted: false, onVolume: (_) async {},
         buffering: (phase: BufferPhase.hidden, progress: null),
         onToggle: () {}, onSeek: (_) {}, onExit: () {}, onTracks: () {}, onCloseTracks: () {}, onRetry: () {}))));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);

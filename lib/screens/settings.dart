@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../kit/dial.dart';
+import '../kit/choice.dart';
 import '../kit/focus.dart';
 import '../kit/sheet.dart';
 import '../kit/tv_surface.dart';
@@ -10,6 +11,7 @@ import '../stream_pick.dart' show maxQualityChoices;
 import '../trailers.dart' show trailerPreviews;
 import '../theme.dart';
 import 'backup.dart';
+import 'companion.dart';
 import 'history.dart';
 import 'player.dart' show originalAudio, subtitleLanguageChoices, subtitleLanguageName;
 import 'sources.dart';
@@ -32,7 +34,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   late final AnimationController _fade;
   int _stop = 0;
   bool _typing = false;
-  bool _saving = false;
+  bool _saving = false, _qualityOpen = false;
+  final _qualityEntry = FocusNode(debugLabel: 'Maximum quality');
+  final _qualitySelection = FocusNode(debugLabel: 'Selected maximum quality');
   final _failureKey = GlobalKey();
   ({String slot, String message, Future<void> Function() write, String Function() describe})? _failure;
 
@@ -47,6 +51,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pages.dispose();
+    _qualityEntry.dispose();
+    _qualitySelection.dispose();
     for (final tab in _tabs) {
       tab.dispose();
     }
@@ -170,8 +176,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   String _audioName() => _language(settings.audioLanguage, 'Automatic');
   String _subtitleName() => _language(settings.subtitleLanguage, 'Device language');
 
-  Widget _link(String title, {String? value, IconData? icon, required VoidCallback onTap}) => MergeSemantics(
-    child: TvControl(child: InkWell(onTap: onTap, child: LedgerRow(
+  Widget _link(String title, {String? value, IconData? icon, FocusNode? focusNode, required VoidCallback onTap}) => MergeSemantics(
+    child: TvControl(child: InkWell(focusNode: focusNode, onTap: onTap, child: LedgerRow(
       title: title, subtitle: value,
       leading: icon == null ? null : Icon(icon, color: FlickTokens.textSecondary),
       // The chevron's glyph sits 8 dp inside its 24 dp box; moved out by that, its point meets the column's one right
@@ -274,16 +280,29 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
 
   /// Caps automatic stream choice (Watch Now, switches, the next episode); a tapped release still plays.
   /// In App because Playback has no room at 360x640. Spec: design/settings.md.
-  Widget _qualityRow() => _slot('quality', _link('Maximum quality', icon: Icons.hd_outlined,
-    value: settings.maxQuality ?? 'Automatic', onTap: _pickQuality));
-
-  Future<void> _pickQuality() async {
-    final picked = await _choose<String>('Maximum quality',
-      [(null, 'Automatic'), for (final q in maxQualityChoices) (q, q)], settings.maxQuality);
-    if (picked == null || picked.$1 == settings.maxQuality) return;
-    await _save('quality', () => settings.saveMaxQuality(picked.$1),
-      () => 'Could not save maximum quality. Still ${settings.maxQuality ?? 'Automatic'}.');
-  }
+  Widget _qualityRow() => _slot('quality', Column(mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _link('Maximum quality', icon: Icons.hd_outlined, focusNode: _qualityEntry,
+        value: settings.maxQuality ?? 'Automatic', onTap: () {
+          setState(() => _qualityOpen = !_qualityOpen);
+          if (_qualityOpen) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && _qualityOpen) _qualitySelection.requestFocus(); });
+        }),
+      Unfold(open: _qualityOpen, child: Padding(padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (value, label) in <(String?, String)>[(null, 'Automatic'), for (final q in maxQualityChoices) (q, q)])
+            FlickChoice(label: Text(label), selected: value == settings.maxQuality,
+              focusNode: value == settings.maxQuality ? _qualitySelection : null, autofocus: value == settings.maxQuality,
+              onSelected: _saving ? null : (_) async {
+                if (value != settings.maxQuality) {
+                  await _save('quality', () => settings.saveMaxQuality(value),
+                    () => 'Could not save maximum quality. Still ${settings.maxQuality ?? 'Automatic'}.');
+                }
+                if (!mounted) return;
+                setState(() => _qualityOpen = false);
+                WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _qualityEntry.requestFocus(); });
+              }),
+        ]))),
+    ]));
 
   List<Widget> _panels() => [
     _playback(),
@@ -298,6 +317,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       if (device.android) const UpdateRow(),
       // The file picker is native Android, like the updater.
       if (device.android) BackupRows(onRestored: () { if (mounted) setState(() {}); }),
+      if (device.tv) _link('Phone control', icon: Icons.phonelink,
+        onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CompanionSettingsScreen()))),
     ]),
   ];
 
@@ -435,17 +456,29 @@ class _ChoiceSheetState<T> extends State<_ChoiceSheet<T>> {
     });
   }
 
+  String _query = '';
+
   @override
-  Widget build(BuildContext context) => InitialFocus(child: SingleChildScrollView(child: Padding(
-    padding: const EdgeInsets.all(FlickTokens.pageGutter),
+  Widget build(BuildContext context) => InitialFocus(child: Padding(
+    padding: const EdgeInsets.all(FlickTokens.railGap),
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Semantics(header: true, child: Text(widget.title, style: context.tv ? FlickTv.railHeading : FlickText.railHeading)),
-      const SizedBox(height: FlickTokens.railGap),
-      for (final (value, label) in widget.options)
-        _Choice(key: value == widget.current ? _current : null, label: label, selected: value == widget.current,
-          onTap: () => widget.onChoose(value)),
+      Row(children: [
+        Expanded(child: Semantics(header: true, child: Text(widget.title, style: context.tv ? FlickTv.railHeading : FlickText.cardTitle))),
+        FocusFrame.button(semanticLabel: 'Close ${widget.title}', onActivate: () => Navigator.pop(context),
+          child: const SizedBox.square(dimension: 48, child: Icon(Icons.close, size: 20))),
+      ]),
+      if (widget.options.length > 8) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+        child: TextField(onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
+          decoration: const InputDecoration(labelText: 'Search languages', prefixIcon: Icon(Icons.search)))),
+      Flexible(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        for (final (value, label) in widget.options.where((option) => option.$2.toLowerCase().contains(_query)))
+          _Choice(key: value == widget.current ? _current : null, label: label, selected: value == widget.current,
+            onTap: () => widget.onChoose(value)),
+        if (!widget.options.any((option) => option.$2.toLowerCase().contains(_query)))
+          Padding(padding: const EdgeInsets.all(12), child: Text('No matching languages', style: context.tv ? FlickTv.body : FlickText.body)),
+      ]))),
     ]),
-  )));
+  ));
 }
 
 /// One option: the house slash and bold text when selected, which TalkBack hears as selected in a group.

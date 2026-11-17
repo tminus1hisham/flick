@@ -14,16 +14,22 @@ import '../kit/route.dart';
 import '../kit/focus.dart';
 import '../history.dart';
 import '../addons.dart' show Subtitle;
+import '../addons.dart' as catalog show Video;
 import '../chapters.dart';
 import '../audio_sync.dart';
 import 'audio_sync_row.dart';
 import '../playback.dart';
+import '../companion.dart';
+import '../companion_playback.dart';
+import 'companion.dart';
 import '../player_engine.dart';
 import '../pip.dart';
 import '../live.dart';
 import '../queue.dart';
 import '../kit/sidebar.dart';
 import '../kit/sheet.dart';
+import '../kit/popover.dart';
+import '../kit/choice.dart';
 import 'picture_fit.dart';
 import 'player_feedback.dart';
 import 'player_toast.dart';
@@ -58,6 +64,7 @@ import 'subtitle_adjustments.dart';
 import 'offline_subtitles.dart';
 import 'upnext.dart';
 import 'tv_player.dart';
+import 'episodes.dart';
 import 'volume.dart';
 
 /// Phone Live pages are portrait; fullscreen, movies and TV remain immersive.
@@ -505,6 +512,8 @@ class SeekTaps {
   }
 }
 
+enum _TracksView { subtitles, audio, adjustments }
+
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
     required this.title,
@@ -522,6 +531,7 @@ class PlayerScreen extends StatefulWidget {
     this.hash,
     this.torrent,
     this.next,
+    this.resolveEpisode,
     this.touchLock,
     this.live = false,
     this.resolveLive,
@@ -530,9 +540,11 @@ class PlayerScreen extends StatefulWidget {
     this.liveClient,
     this.onStarted,
     this.exactResume = false,
+    this.companionRequest,
     super.key,
   });
   final Playback? playback;
+  final String? companionRequest;
 
   /// Explicit start for this open; Retry continues from the current position.
   final Duration? start;
@@ -559,6 +571,7 @@ class PlayerScreen extends StatefulWidget {
 
   /// The next episode, for Up Next; the route pops with its `resolve()` answer. Null for movies.
   final Future<NextUp?>? next;
+  final Future<Object?> Function(catalog.Video)? resolveEpisode;
 
   /// Shared by the videos `play` moves through; otherwise this screen's own.
   final TouchLock? touchLock;
@@ -583,7 +596,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   int? get _loadingSport =>
       widget.live ? _switchSport ?? _currentEvent?.sport ?? 90 : null;
   late LiveChannel? _currentChannel = widget.liveChannel;
-  bool _queueShowing = false, _sheetShowing = false, _movieAdvancing = false;
+  bool _queueShowing = false,
+      _sheetShowing = false,
+      _movieAdvancing = false,
+      _episodesShowing = false;
   final _queueProgress = MovieQueueProgress();
   String get _displayTitle => widget.live && _currentEvent != null
       ? '${_currentEvent!.name} · ${_currentChannel!.name}'
@@ -621,6 +637,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   final _openedScreenAt = DateTime.now();
   bool _firstFrameLogged = false;
   final PlayerEngine _player = newPlayerEngine();
+  Duration _companionLast = Duration.zero;
+  bool _companionAdvancing = false;
+  int _companionSamples = 0;
   final _pauseWait = PauseWait();
   final _settle = StartSettle();
   final _earlyEnd = EarlyEndCheck();
@@ -646,10 +665,13 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _manual = false, _autoPicked = false, _bitrateSent = false;
   bool _audioPicked = false, _audioPending = false, _autoPicking = false;
   int _trackGeneration = 0;
-  AudioTrack? _audioChoice;
+  AudioTrack? _audioChoice, _failedAudio;
+  String? _audioFailure;
   Caption? _captionChoice;
+  Caption? _captionRestore;
   String? _catalogueError, _subtitleError, _notice, _language, _pending;
   String _search = '';
+  _TracksView _trackView = _TracksView.subtitles;
   final _languageSearch = TextEditingController();
   List<Subtitle> _catalogue = [];
   final _entryFocus = FocusNode();
@@ -658,7 +680,19 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _speedUsed = false;
   final _headingFocus = FocusNode();
   final _tvLanguageFocus = FocusNode(debugLabel: 'Subtitle language');
-  final _tvLanguageChoice = FocusNode(debugLabel: 'Selected subtitle language');
+  final _trackCloseFocus = FocusNode(debugLabel: 'Close subtitles');
+  late final _tvLanguageChoice = FocusNode(
+    debugLabel: 'Selected subtitle language',
+    onKeyEvent: (_, event) {
+      if (_languages &&
+          event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.arrowUp) {
+        _trackCloseFocus.requestFocus();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
+  );
   final _scrolls = <String, ScrollController>{};
   SubtitleTrack? _selected;
   Caption? _failed;
@@ -719,6 +753,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    companionPlayback.attach(this, _companionState, _companionCommand);
     final playback = widget.playback;
     if (!widget.live && playback != null) {
       _pos =
@@ -776,6 +811,13 @@ class _PlayerScreenState extends State<PlayerScreen>
             completed: _completed,
           );
           if (position != null && _burst.current(position)) _pos = position;
+          final progress = p - _companionLast;
+          if (_started && !_opening && _player.state.playing && !_player.state.buffering &&
+              progress > Duration.zero && progress <= const Duration(seconds: 5)) {
+            _companionSamples++;
+            _companionAdvancing = _companionSamples >= 2;
+          } else { _companionSamples = 0; _companionAdvancing = false; }
+          _companionLast = p;
           if (p <= Duration.zero) return;
           if (_stuck.position(p) && !_opening && !_player.state.buffering) {
             _endEpisode();
@@ -960,7 +1002,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     BuildContext routeContext, {
     bool automatic = false,
   }) async {
-    if (_queueShowing || _movieAdvancing || _retrying) return;
+    if (_queueShowing || _sheetShowing || _movieAdvancing || _retrying) return;
     if (_panel) _togglePanel(false);
     if (_portraitLive && _video.currentState?.isFullscreen() != true) {
       FocusScope.of(context).unfocus();
@@ -1063,6 +1105,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _currentChannel = channel;
       _liveRange.value = null;
       _added.clear();
+      _captionRestore = null;
       _selected = null;
       _timing.clear();
       unawaited(_audioSync.newVideo());
@@ -1161,7 +1204,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               visible: view.visible,
               autoplay: _autoplay,
               dismissed: _dismissed,
-              panel: _panel,
+              panel: _panel || _episodesShowing,
             ) ==
             CompletionStep.now) {
       _commit();
@@ -1172,6 +1215,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _tick() {
+    if (_episodesShowing) return;
     final next = _next;
     if (next == null || !mounted) return;
     final eligible = countdownEligible(
@@ -1195,6 +1239,45 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// Calls resolve() once and caches it; the error, if any, reaches _commit.
   Future<Object?> _prefetch(NextUp next) =>
       _resolved ??= Future.sync(next.resolve)..ignore();
+
+  Future<void> _showEpisodes(BuildContext routeContext) async {
+    final meta = widget.playback?.meta;
+    final resolve = widget.resolveEpisode;
+    if (meta == null || resolve == null || _episodesShowing || _committed) {
+      return;
+    }
+    _sheetShowing = _episodesShowing = true;
+    _tvRefresh.value++;
+    try {
+      final result = await showPlaybackSidebar<Object?>(
+        routeContext,
+        (_) => EpisodesPanel(
+          meta: meta,
+          current: widget.playback!.videoId,
+          resolve: resolve,
+        ),
+        mobileSheet: false,
+        barrierLabel: 'Close episodes',
+      );
+      if (result == null || !mounted || _committed) return;
+      _committed = true;
+      _earlyEnd.cancel();
+      _cancelSeek();
+      await _player.pause().catchError(_showError);
+      if (_video.currentState?.isFullscreen() == true) {
+        await _lock.leave(() => _video.currentState?.exitFullscreen());
+      }
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      sleepTimer.handOff();
+      popForNext(context, result);
+    } finally {
+      _sheetShowing = _episodesShowing = false;
+      if (mounted) {
+        _tvRefresh.value++;
+        if (!_committed) _upNext();
+      }
+    }
+  }
 
   /// The one way to the next episode: bar button, card button, countdown end
   /// and completion. Pops with the resolved answer if this route is still on top.
@@ -1306,7 +1389,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _showFailure() {
     if (mounted) {
       if (widget.resumingExact && _player.state.playing) {
-        unawaited(_player.pause().catchError((Object e) => debugPrint('pause: $e')));
+        unawaited(
+          _player.pause().catchError((Object e) => debugPrint('pause: $e')),
+        );
       }
       setState(() {
         _error = 'playback';
@@ -1435,6 +1520,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// Moves playback to [next], keeping the position; language preferences reapply to its tracks.
   Future<void> _adopt(StartedStream next) async {
+    _captionRestore = null;
     _source = (url: next.url, headers: next.headers);
     _torrent = next.torrent;
     _filename = next.filename;
@@ -1458,7 +1544,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     final starter = widget.starter;
     if (starter == null || _switching || !mounted) return;
     if (widget.resumingExact) {
-      unawaited(_player.pause().catchError((Object e) => debugPrint('pause: $e')));
+      unawaited(
+        _player.pause().catchError((Object e) => debugPrint('pause: $e')),
+      );
       _showFailure();
       return;
     }
@@ -1786,18 +1874,23 @@ class _PlayerScreenState extends State<PlayerScreen>
     final generation = _trackGeneration;
     setState(() {
       _audioPending = true;
+      _audioFailure = null;
       _audioPicked = true;
     });
     try {
       await _player.setAudioTrack(track);
       if (!mounted || generation != _trackGeneration) return;
+      _failedAudio = null;
       if (!automatic) {
         _audioChoice = track;
         await _rememberLanguage(track.language, audio: true);
       }
     } catch (e) {
       if (mounted && generation == _trackGeneration) {
-        setState(() => _subtitleError = friendlyError(e));
+        setState(() {
+          _audioFailure = friendlyError(e);
+          _failedAudio = track;
+        });
       }
     } finally {
       if (mounted && generation == _trackGeneration) {
@@ -1908,6 +2001,24 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  Future<void> _toggleCaptions() async {
+    if (_pending != null) return;
+    final active = _selected ?? _player.state.track.subtitle;
+    if (active.id != 'no' && active.id != 'auto') {
+      _captionRestore = _captions.where((c) => c.track.id == active.id).firstOrNull ?? _captionRestore;
+      await _choose((track: SubtitleTrack.no(), url: null,
+        lang: _language ?? 'und', label: 'Off', detail: ''));
+    } else {
+      final restore = _captionRestore;
+      if (restore != null && _captions.any((c) =>
+          restore.url != null ? c.url == restore.url : c.track.id == restore.track.id)) {
+        await _choose(restore);
+      } else {
+        _togglePanel(true);
+      }
+    }
+  }
+
   Future<void> _choose(Caption caption, {bool automatic = false}) async {
     if (!automatic) _manual = true;
     if (_pending != null) return;
@@ -1964,6 +2075,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (!mounted || generation != _trackGeneration) return;
       setState(() {
         _selected = track;
+        if (track.id != 'no' && track.id != 'auto') _captionRestore = caption;
         _failed = null;
         _language = caption.lang;
       });
@@ -2044,7 +2156,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     await settings.saveSubtitleAppearance(value);
   }
 
-  Widget _subtitleAdjustments() => SubtitleAdjustments(
+  Widget _subtitleAdjustments({bool expanded = false}) => SubtitleAdjustments(
+    initiallyExpanded: expanded,
     key: ValueKey(_timing.key),
     appearance: _appearance,
     delay: _timing.milliseconds,
@@ -2107,6 +2220,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _languageSearch.clear();
     setState(() {
       _panel = open ?? !_panel;
+      if (_panel) _trackView = _TracksView.subtitles;
       _languages = false;
       _search = '';
     });
@@ -2246,7 +2360,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       await _adopt(next);
       if (!mounted) return;
     }
-    if (_resumePosition == null) _pos = startPastIntro(_segments, _pos, auto: settings.autoSkip);
+    if (_resumePosition == null) {
+      _pos = startPastIntro(_segments, _pos, auto: settings.autoSkip);
+    }
     await _open(_pos);
   }
 
@@ -2264,6 +2380,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     _autoPicked = false;
     _audioPicked = false;
     _audioPending = false;
+    _audioFailure = null;
+    _failedAudio = null;
     _pending = null;
     _liveRange.value = null;
     _openedAt = start;
@@ -2316,6 +2434,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   void dispose() {
+    companionPlayback.detach(this);
     _earlyEnd.cancel();
     if (_downloadPriority) {
       _downloadManager
@@ -2338,6 +2457,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _headingFocus.dispose();
     _tvLanguageFocus.dispose();
     _tvLanguageChoice.dispose();
+    _trackCloseFocus.dispose();
     _languageSearch.dispose();
     for (final controller in _scrolls.values) {
       controller.dispose();
@@ -2372,6 +2492,96 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   /// This session's best torrent rate teaches the picker what the connection can do.
+  bool get _companionSupported => !widget.live && widget.downloadId == null && widget.playback != null && companionTitle({
+    'type': widget.playback!.type, 'videoId': widget.playback!.videoId, 'position': 0,
+  });
+
+  Widget _companionButton() {
+    final session = companionPlayback.session;
+    return CompanionButton(playback: widget.playback, position: () => _pos, pause: () async {
+      if (!mounted || companionPlayback.session != session) throw const CompanionException('Your phone changed video. It was left playing.');
+      await _player.pause();
+    });
+  }
+
+  Map<String, dynamic> _companionState() {
+    final p = widget.playback, state = _player.state;
+    final captions = _captions;
+    final selected = _selected ?? state.track.subtitle;
+    return {
+      'title': p?.title ?? 'Video on screen',
+      if (p?.subtitle != null) 'subtitle': p!.subtitle,
+      if (_companionSupported) ...{
+        'type': p!.type, 'videoId': p.videoId,
+        if (p.poster != null && Uri.tryParse(p.poster!)?.userInfo == '') 'poster': p.poster,
+      },
+      'startRequest': widget.companionRequest,
+      'advancing': _companionAdvancing && _started && !_opening && state.playing && !state.buffering,
+      'playing': state.playing, 'buffering': _opening || state.buffering,
+      'position': _pos.inMilliseconds.clamp(0, 604800000), 'duration': state.duration.inMilliseconds.clamp(0, 604800000),
+      'volume': (_sleepFade.base ?? state.volume).clamp(0, 100),
+      'canControl': _companionSupported,
+      'canSeek': _companionSupported && _started && !_opening && state.duration > Duration.zero,
+      'canNext': _companionSupported && _next != null && !_resolving && !_committed,
+      if (_error != null) 'error': 'This video could not start. Try again on the screen.',
+      if (_companionSupported) 'captions': [
+        {'id': 'off', 'label': 'Off', 'selected': selected.id == 'no'},
+        for (final (i, c) in captions.indexed)
+          {'id': '$_trackGeneration:$i', 'label': c.label,
+            'selected': selected.id == c.track.id || c.url != null && _added[c.url] == selected.id},
+      ],
+    };
+  }
+
+  Future<Map<String, dynamic>> _companionCommand(Map<String, dynamic> message) async {
+    if (!mounted) throw const CompanionException('Playback changed. Try again.');
+    final action = message['action'];
+    final args = Map<String, dynamic>.from(message['args'] as Map);
+    if (!_companionSupported && action != 'stop') throw const CompanionException('This player cannot be controlled from a phone yet.');
+    switch (action) {
+      case 'pause': await _player.pause();
+      case 'resume': if (!_player.state.playing) await _player.playOrPause();
+      case 'seek':
+        if (_companionState()['canSeek'] != true || args['position'] is! int) throw const CompanionException('Seeking is unavailable.');
+        await _seekTo(Duration(milliseconds: (args['position'] as int).clamp(0, _player.state.duration.inMilliseconds)));
+      case 'nudge':
+        if (_companionState()['canSeek'] != true || !const [-10, 10].contains(args['seconds'])) throw const CompanionException('Seeking is unavailable.');
+        _nudge(args['seconds'] as int);
+      case 'volume':
+        final volume = args['volume'];
+        if (volume is! num || !volume.isFinite || volume < 0 || volume > 100) throw const CompanionException('Invalid player volume.');
+        await _setVolume(volume.toDouble());
+      case 'subtitle':
+        if (_pending != null) throw const CompanionException('Wait for the current subtitle selection.');
+        final id = args['id'];
+        if (id == 'off') {
+          await _choose((track: SubtitleTrack.no(), url: null, lang: 'und', label: 'Off', detail: ''));
+        } else {
+          final captions = _captions;
+          final index = captions.indexed.where((e) => '$_trackGeneration:${e.$1}' == id).firstOrNull;
+          if (index == null) throw const CompanionException('Subtitles changed. Choose again.');
+          await _choose(index.$2);
+        }
+        if (_subtitleError != null || _applicationError != null) throw const CompanionException('The subtitle could not load. Try another.');
+      case 'next':
+        if (_companionState()['canNext'] != true) throw const CompanionException('Next episode is unavailable.');
+        await _commit(forced: true);
+      case 'stop':
+        await _player.pause();
+        _saveProgress();
+        if (_video.currentState?.isFullscreen() == true) await _lock.leave(() => _video.currentState?.exitFullscreen());
+        if (!mounted) return {};
+        final route = ModalRoute.of(context);
+        final navigator = Navigator.of(context);
+        navigator.popUntil((r) => r == route || r.isFirst);
+        if (route?.isCurrent == true) navigator.pop();
+        companionPlayback.detach(this);
+      default: throw const CompanionException('That control is unavailable.');
+    }
+    companionPlayback.publish();
+    return {};
+  }
+
   void _saveSpeed() {
     final sample = _peakRate;
     if (sample <= 0) return;
@@ -2387,8 +2597,9 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _saveProgress() {
     final p = widget.playback;
-    final source = widget.downloadId == null ? widget.starter?.checkpointSource ?? _lastSource :
-        ResumeSource('download', widget.downloadId!);
+    final source = widget.downloadId == null
+        ? widget.starter?.checkpointSource ?? _lastSource
+        : ResumeSource('download', widget.downloadId!);
     // The card or its countdown moved on, which the bar's Next button doesn't count as finishing.
     final handedOff = _committed && !_forced;
     // open() emits temporary zeroes; a failed open must leave the previous checkpoint intact.
@@ -2412,7 +2623,12 @@ class _PlayerScreenState extends State<PlayerScreen>
       subtitle: p.subtitle,
       poster: p.poster,
       source: source,
-      artwork: p.meta?.videos.where((v) => v.id == p.videoId).firstOrNull?.thumbnail ?? p.meta?.background,
+      artwork:
+          p.meta?.videos
+              .where((v) => v.id == p.videoId)
+              .firstOrNull
+              ?.thumbnail ??
+          p.meta?.background,
       position: checkpointPosition(_pos, _duration, handedOff: handedOff),
       duration: _duration,
     );
@@ -2438,11 +2654,19 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
-  /// The speed and volume sheets, which take the remote and cover the video.
+  /// Hold player controls while a bounded tool surface owns input.
   Future<T?> _sheet<T>(BuildContext context, WidgetBuilder builder) async {
+    if (_sheetShowing || _queueShowing) return null;
+    if (_panel) _togglePanel(false);
     _sheetShowing = true;
     _tvRefresh.value++;
     try {
+      if (device.desktop ||
+          device.tv ||
+          MediaQuery.sizeOf(context).width >
+              MediaQuery.sizeOf(context).height) {
+        return await showFlickPopover<T>(context, builder);
+      }
       return await showFlickSheet<T>(context, builder);
     } finally {
       _sheetShowing = false;
@@ -2463,16 +2687,21 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _showSpeed(BuildContext context) async {
+    if (_sheetShowing || _queueShowing) return;
+    if (_panel) _togglePanel(false);
     _sheetShowing = true;
     _speedUsed = true;
     _speedOpen.value = true;
     _tvRefresh.value++;
     try {
-      await showSpeedPopover(context, rate: _player.state.rate,
+      await showSpeedPopover(
+        context,
+        rate: _player.state.rate,
         onChanged: (rate) async {
           if (!mounted) return;
           await _player.setRate(rate);
-        });
+        },
+      );
     } finally {
       _sheetShowing = false;
       if (mounted) {
@@ -2491,14 +2720,21 @@ class _PlayerScreenState extends State<PlayerScreen>
     context,
     (_) => PlayerToolsPanel(
       rows: [
-        if (!widget.live) PlaybackOptions(onChanged: () {
-          if (!mounted) return;
-          _counted = Duration.zero;
-          _applySegments();
-          if (settings.skipSegments && _lookup == null) _loadSegments();
-          _upNext();
-          _tvRefresh.value++;
-        }),
+        if (!widget.live)
+          ToolRow(
+            icon: Icons.tune,
+            label: 'Playback options',
+            child: PlaybackOptions(
+              onChanged: () {
+                if (!mounted) return;
+                _counted = Duration.zero;
+                _applySegments();
+                if (settings.skipSegments && _lookup == null) _loadSegments();
+                _upNext();
+                _tvRefresh.value++;
+              },
+            ),
+          ),
         ?_fitRow(),
         ?_sleepRow(),
         ?_syncRow(),
@@ -2625,7 +2861,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     _segments = segments;
     _skips = segments == null
         ? null
-        : SkipTracker(segments, auto: settings.autoSkip, resume: _resumePosition);
+        : SkipTracker(
+            segments,
+            auto: settings.autoSkip,
+            resume: _resumePosition,
+          );
     _upNext();
     _syncSkip();
   }
@@ -2634,26 +2874,20 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (widget.live || !hasChapterList(_chapters)) return null;
     final chapters = _chapters;
     return Builder(
-      builder: (tools) => ChapterRow(
-        chapters: chapters,
-        positions: _player.stream.position,
-        position: _pos,
-        // Over the tools sheet, whose _sheet keeps _sheetShowing true. Back
-        // returns to the tools; choosing a chapter closes both.
-        onTap: () => showFlickSheet<void>(
-          tools,
-          (list) => ChapterPanel(
-            chapters: chapters,
-            positions: _player.stream.position,
-            position: _pos,
-            onSelect: (start) {
-              Navigator.pop(list);
-              Navigator.pop(tools);
-              // A double-tap burst still waiting would seek back over this.
-              _cancelSeek();
-              _seekTo(start);
-            },
-          ),
+      builder: (tools) => ToolRow(
+        icon: Icons.format_list_bulleted,
+        label: 'Chapters',
+        value: '${chapters.length}',
+        child: ChapterPanel(
+          chapters: chapters,
+          positions: _player.stream.position,
+          position: _pos,
+          embedded: true,
+          onSelect: (start) {
+            Navigator.pop(tools);
+            _cancelSeek();
+            _seekTo(start);
+          },
         ),
       ),
     );
@@ -2784,16 +3018,29 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Widget _touchControls(VideoState state) => Stack(
     children: [
-      ValueListenableBuilder<bool>(valueListenable: _speedOpen, builder: (context, held, _) {
-        final theme = MaterialVideoControlsTheme.of(context);
-        MaterialVideoControlsThemeData hold(MaterialVideoControlsThemeData data) => data.copyWith(
-          visibleOnMount: _speedUsed || data.visibleOnMount,
-          // shortcut: media_kit has no timer hold API; one day covers this popover, replace when it exposes one.
-          controlsHoverDuration: held ? const Duration(days: 1) : data.controlsHoverDuration,
-        );
-        return MaterialVideoControlsTheme(normal: hold(theme.normal), fullscreen: hold(theme.fullscreen),
-          child: KeyedSubtree(key: ValueKey(held), child: MaterialVideoControls(state)));
-      }),
+      ValueListenableBuilder<bool>(
+        valueListenable: _speedOpen,
+        builder: (context, held, _) {
+          final theme = MaterialVideoControlsTheme.of(context);
+          MaterialVideoControlsThemeData hold(
+            MaterialVideoControlsThemeData data,
+          ) => data.copyWith(
+            visibleOnMount: _speedUsed || data.visibleOnMount,
+            // shortcut: media_kit has no timer hold API; one day covers this popover, replace when it exposes one.
+            controlsHoverDuration: held
+                ? const Duration(days: 1)
+                : data.controlsHoverDuration,
+          );
+          return MaterialVideoControlsTheme(
+            normal: hold(theme.normal),
+            fullscreen: hold(theme.fullscreen),
+            child: KeyedSubtree(
+              key: ValueKey(held),
+              child: MaterialVideoControls(state),
+            ),
+          );
+        },
+      ),
       Positioned.fill(
         child: IgnorePointer(
           ignoring: _panel,
@@ -2904,6 +3151,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           title: _displayTitle,
           subtitle: widget.playback?.subtitle,
           buffer: _BufferAhead(_player),
+          screen: _companionSupported ? _companionButton() : null,
           subtitles: _portraitLive
               ? null
               : Semantics(
@@ -3023,6 +3271,14 @@ class _PlayerScreenState extends State<PlayerScreen>
           icon: const Icon(Icons.closed_caption_outlined),
         ),
         tools,
+        if (widget.resolveEpisode != null)
+          Builder(
+            builder: (routeContext) => IconButton(
+              tooltip: 'Episodes',
+              onPressed: () => _showEpisodes(routeContext),
+              icon: const Icon(Icons.video_library_outlined),
+            ),
+          ),
         if (widget.next != null)
           ListenableBuilder(
             listenable: _nextBar,
@@ -3243,7 +3499,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: FractionallySizedBox(
-                    widthFactor: _portraitLive || MediaQuery.sizeOf(context).aspectRatio < 1 ? 1 : .5,
+                    widthFactor:
+                        _portraitLive ||
+                            MediaQuery.sizeOf(context).aspectRatio < 1
+                        ? 1
+                        : .5,
                     heightFactor: 1,
                     child: AnimatedSlide(
                       offset: _panel ? Offset.zero : const Offset(1, 0),
@@ -3318,7 +3578,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                       ? () => _showQueue(context)
                       : () => Navigator.pop(context),
                   child: Text(
-                    widget.resumingExact ? 'Choose another server' : widget.live && _hasQueue ? 'Choose another source' : 'Back',
+                    widget.resumingExact
+                        ? 'Choose another server'
+                        : widget.live && _hasQueue
+                        ? 'Choose another source'
+                        : 'Back',
                   ),
                 ),
               ],
@@ -3357,14 +3621,20 @@ class _PlayerScreenState extends State<PlayerScreen>
                 onSkip: skip == null ? null : _skipOffered,
                 skip: SkipButton(kind: skip, onPressed: _skipOffered),
                 onQueue: _hasQueue ? () => _showQueue(context) : null,
-                modal: _queueShowing || _sheetShowing || _controlNotice.value != null,
+                modal:
+                    _queueShowing ||
+                    _sheetShowing ||
+                    _controlNotice.value != null,
                 onChooseSource: widget.resumingExact
                     ? () => Navigator.pop(context, const ChooseResumeServer())
                     : widget.live && _hasQueue
                     ? () => _showQueue(context)
                     : null,
                 onSpeed: widget.live ? null : _showSpeed,
-                onTools: () => _showTools(context),
+                onTools: _showTools,
+                onEpisodes: widget.resolveEpisode == null
+                    ? null
+                    : () => _showEpisodes(context),
                 onFullscreen: device.desktop
                     ? () => Actions.invoke(context, const FullscreenIntent())
                     : null,
@@ -3379,7 +3649,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                 buffer: _player.state.buffer,
                 playing: _player.state.playing,
                 muted: _player.state.volume == 0,
-                onVolume: () => _showVolume(context),
+                onVolume: _showVolume,
+                onVolumeStep: (delta) => _setVolume(
+                  ((_sleepFade.base ?? _player.state.volume) + delta).clamp(0.0, 100.0),
+                ),
+                onToggleCaptions: _toggleCaptions,
                 panel: _panel,
                 tracks: _panel ? _tracksPanelTv() : const SizedBox(),
                 buffering: _bufferView,
@@ -3400,6 +3674,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                 onCloseTracks: () {
                   if (_languages) {
                     _tvLanguages(false);
+                  } else if (_trackView != _TracksView.subtitles) {
+                    setState(() => _trackView = _TracksView.subtitles);
                   } else {
                     _togglePanel(false);
                   }
@@ -3445,6 +3721,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     final languages = captions.map((c) => c.lang).toSet();
     final language = _language ?? languages.firstOrNull;
     final active = _selected ?? _player.state.track.subtitle;
+    final audio = _player.state.tracks.audio.where(
+      (track) => track.id != 'no' && track.id != 'auto',
+    );
     Widget row(
       String label,
       VoidCallback? onTap, {
@@ -3452,17 +3731,21 @@ class _PlayerScreenState extends State<PlayerScreen>
       String? detail,
       FocusNode? node,
     }) {
-      final child = Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+      final item = Semantics(
+        selected: selected,
         child: RevealArea(
-          child: Semantics(
-            selected: selected,
-            child: FocusFrame.button(
-              semanticLabel: [label, ?detail].join(', '),
-              onActivate: onTap,
-              focusNode: node,
+          child: FocusFrame.button(
+            compact: false,
+            semanticLabel: [label, ?detail].join(', '),
+            onActivate: onTap,
+            focusNode: node,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
                 child: Row(
                   children: [
                     if (selected) ...[
@@ -3470,25 +3753,29 @@ class _PlayerScreenState extends State<PlayerScreen>
                       const SizedBox(width: 8),
                     ],
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            label,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: FlickTv.body,
-                          ),
-                          if (detail != null)
+                      child: ExcludeSemantics(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              detail,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: FlickTv.meta.copyWith(
-                                color: FlickTokens.textSecondary,
-                              ),
+                              label,
+                              style: context.tv
+                                  ? FlickTv.body
+                                  : FlickText.button,
                             ),
-                        ],
+                            if (detail != null && detail.isNotEmpty)
+                              Text(
+                                detail,
+                                style:
+                                    (context.tv
+                                            ? FlickTv.meta
+                                            : FlickText.metadata)
+                                        .copyWith(
+                                          color: FlickTokens.textSecondary,
+                                        ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -3498,29 +3785,102 @@ class _PlayerScreenState extends State<PlayerScreen>
           ),
         ),
       );
-      return selected ? InitialFocus(child: child) : child;
+      return selected ? InitialFocus(child: item) : item;
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(children: [
-          Expanded(child: Text(
-            _languages ? 'Languages' : 'Subtitles & audio',
-            style: FlickTv.railHeading,
-          )),
-          Tooltip(message: 'Close subtitles', child: FocusFrame.button(
-            semanticLabel: 'Close subtitles', onActivate: () => _togglePanel(false),
-            child: const SizedBox(width: 48, height: 48, child: Icon(Icons.close, size: 20)),
-          )),
-        ]),
-        const SizedBox(height: 12),
+        Row(
+          children: [
+            if (_languages)
+              FocusFrame.button(
+                semanticLabel: 'Back to subtitles',
+                onActivate: () => _tvLanguages(false),
+                child: const SizedBox.square(
+                  dimension: 48,
+                  child: Icon(Icons.arrow_back, size: 20),
+                ),
+              ),
+            Expanded(
+              child: Focus(
+                focusNode: _headingFocus,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    _languages ? 'Languages' : 'Subtitles & audio',
+                    style: context.tv
+                        ? FlickTv.railHeading
+                        : FlickText.cardTitle,
+                  ),
+                ),
+              ),
+            ),
+            Tooltip(
+              message: 'Close subtitles',
+              child: FocusFrame.button(
+                semanticLabel: 'Close subtitles',
+                focusNode: _trackCloseFocus,
+                onActivate: () => _togglePanel(false),
+                child: const SizedBox.square(
+                  dimension: 48,
+                  child: Icon(Icons.close, size: 20),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (!_languages) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Audio: $_activeAudio\nSubtitles: $_activeSubtitle',
+              style: context.tv ? FlickTv.meta : FlickText.metadata,
+            ),
+          ),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (final (view, label) in [
+                (_TracksView.subtitles, 'Subtitles'),
+                (_TracksView.audio, 'Audio'),
+                (_TracksView.adjustments, 'Adjustments'),
+              ])
+                FlickChoice(
+                  label: Text(label),
+                  selected: _trackView == view,
+                  onSelected: (_) => setState(() => _trackView = view),
+                ),
+            ],
+          ),
+        ] else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: TextField(
+              controller: _languageSearch,
+              onChanged: (value) => setState(() => _search = value),
+              decoration: const InputDecoration(
+                labelText: 'Search languages',
+                prefixIcon: Icon(Icons.search),
+              ),
+            ),
+          ),
         Expanded(
           child: ListView(
+            key: ValueKey((_languages, _trackView, language)),
+            controller: _scrolls.putIfAbsent(
+              '${_languages ? 'languages' : _trackView.name}:$language',
+              ScrollController.new,
+            ),
             padding: const EdgeInsets.all(FlickTv.gridPad),
             children: [
               if (_languages) ...[
-                for (final lang in languages)
+                for (final lang in languages.where(
+                  (code) => subtitleLanguageName(
+                    code,
+                  ).toLowerCase().contains(_search.toLowerCase()),
+                ))
                   row(
                     subtitleLanguageName(lang),
                     () {
@@ -3530,15 +3890,32 @@ class _PlayerScreenState extends State<PlayerScreen>
                     selected: lang == language,
                     node: lang == language ? _tvLanguageChoice : null,
                   ),
-                if (languages.isEmpty)
-                  Text('No subtitle languages available', style: FlickTv.body),
+                if (!languages.any(
+                  (code) => subtitleLanguageName(
+                    code,
+                  ).toLowerCase().contains(_search.toLowerCase()),
+                ))
+                  row('No subtitle languages available', null),
+              ] else if (_trackView == _TracksView.adjustments) ...[
+                _subtitleAdjustments(expanded: true),
+              ] else if (_trackView == _TracksView.audio) ...[
+                for (final track in audio)
+                  row(
+                    track.title ??
+                        subtitleLanguageName(track.language ?? 'und'),
+                    _audioPending ? null : () => _chooseAudio(track),
+                    selected: track.id == _player.state.track.audio.id,
+                  ),
+                if (audio.isEmpty) row('No alternate audio tracks', null),
+                if (_audioFailure != null)
+                  row(
+                    'Retry audio',
+                    _failedAudio == null
+                        ? null
+                        : () => _chooseAudio(_failedAudio!),
+                    detail: _audioFailure,
+                  ),
               ] else ...[
-                Text(
-                  'Audio and subtitle choices are remembered for future videos.',
-                  style: FlickTv.meta,
-                ),
-                _subtitleAdjustments(),
-                if (widget.downloadId != null) _offlineSubtitleControls(),
                 row(
                   'Off',
                   _pending == null
@@ -3560,6 +3937,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       ? 'Choose language'
                       : subtitleLanguageName(language),
                 ),
+                if (widget.downloadId != null) _offlineSubtitleControls(),
                 if (_loading)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
@@ -3595,26 +3973,15 @@ class _PlayerScreenState extends State<PlayerScreen>
                         ? 'Opening subtitles…'
                         : caption.detail,
                   ),
-                const SizedBox(height: 16),
-                Text('Audio', style: FlickTv.card),
-                for (final audio in _player.state.tracks.audio.where(
-                  (a) => a.id != 'no' && a.id != 'auto',
-                ))
-                  row(
-                    audio.title ??
-                        subtitleLanguageName(audio.language ?? 'und'),
-                    _audioPending ? null : () => _chooseAudio(audio),
-                    selected: audio.id == _player.state.track.audio.id,
-                  ),
-                if (_next != null)
-                  row(
-                    'Autoplay next episode',
-                    _resolving
-                        ? null
-                        : () => _setAutoplay(!settings.autoplayNext),
-                    detail: settings.autoplayNext ? 'On' : 'Off',
-                  ),
               ],
+              if (!_languages && _next != null)
+                row(
+                  'Autoplay next episode',
+                  _resolving
+                      ? null
+                      : () => _setAutoplay(!settings.autoplayNext),
+                  detail: settings.autoplayNext ? 'On' : 'Off',
+                ),
               row(_languages ? 'Back to subtitles' : 'Close', () {
                 if (_languages) {
                   _tvLanguages(false);
@@ -3629,6 +3996,13 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+  String get _activeAudio {
+    final track = _player.state.track.audio;
+    if (track.id == 'no') return 'Off';
+    if (track.language != null) return subtitleLanguageName(track.language!);
+    return track.title?.trim().isNotEmpty == true ? track.title! : 'Automatic';
+  }
+
   String get _activeSubtitle {
     final track = _selected ?? _player.state.track.subtitle;
     return track.id == 'no' || track.id == 'auto'
@@ -3636,470 +4010,23 @@ class _PlayerScreenState extends State<PlayerScreen>
         : subtitleLanguageName(track.language ?? 'und');
   }
 
-  Widget _choice({
-    required String label,
-    required bool selected,
-    required VoidCallback? onTap,
-    String? detail,
-    bool pending = false,
-    double height = 48,
-  }) => Semantics(
-    checked: selected,
-    inMutuallyExclusiveGroup: true,
-    child: InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: height),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: 3,
-                child: selected
-                    ? const ColoredBox(color: FlickTokens.activeMarker)
-                    : null,
-              ),
-              const SizedBox(width: 17),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: FlickText.body,
-                      ),
-                      if (pending || (detail != null && detail.isNotEmpty))
-                        Text(
-                          pending ? 'Opening subtitles…' : detail!,
-                          style: FlickText.metadata,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Center(
-                child: Icon(
-                  selected
-                      ? Icons.check_circle_outline
-                      : Icons.radio_button_unchecked,
-                  size: 20,
-                  color: selected
-                      ? FlickTokens.activeMarker
-                      : FlickTokens.textSecondary,
-                ),
-              ),
-              const SizedBox(width: 20),
-            ],
-          ),
+  Widget _tracksPanel() => FocusScope(
+    child: Semantics(
+      scopesRoute: true,
+      explicitChildNodes: true,
+      child: Material(
+        color: FlickTokens.surface1.withValues(alpha: .85),
+        borderRadius: const BorderRadius.horizontal(
+          left: Radius.circular(FlickTokens.controlRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(FlickTokens.railGap),
+          child: _tracksPanelTv(),
         ),
       ),
     ),
   );
-
-  Widget _message(
-    IconData icon,
-    String text,
-    String action,
-    VoidCallback onTap,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: FlickTokens.textSecondary),
-        Semantics(liveRegion: true, child: Text(text, style: FlickText.body)),
-        TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: onTap,
-          child: Text(action),
-        ),
-      ],
-    ),
-  );
-
-  Widget _tracksPanel() {
-    final captions = _captions;
-    final groups = <String, List<Caption>>{};
-    for (final caption in captions) {
-      groups.putIfAbsent(caption.lang, () => []).add(caption);
-    }
-    final language = _language ?? (groups.isEmpty ? null : groups.keys.first);
-    final files = groups[language] ?? const <Caption>[];
-    final active = _selected ?? _player.state.track.subtitle;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : FlickTokens.stateDuration;
-    final audio = _player.state.tracks.audio
-        .where((t) => t.id != 'auto' && t.id != 'no')
-        .toList();
-    return FocusScope(
-      child: Semantics(
-        scopesRoute: true,
-        explicitChildNodes: true,
-        child: Material(
-          color: FlickTokens.surface1.withValues(alpha: 0.85),
-          borderRadius: const BorderRadius.horizontal(
-            left: Radius.circular(FlickTokens.modalRadius),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: MediaQuery.textScalerOf(context).scale(72),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_languages)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: IconButton(
-                          tooltip: 'Back to subtitles',
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
-                          ),
-                          onPressed: () => setState(() {
-                            _languages = false;
-                            _search = '';
-                          }),
-                          icon: const Icon(Icons.arrow_back),
-                        ),
-                      ),
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          _languages ? 0 : 20,
-                          16,
-                          0,
-                          0,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Focus(
-                              focusNode: _headingFocus,
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  _languages ? 'Languages' : 'Subtitles',
-                                  style: FlickText.railHeading,
-                                ),
-                              ),
-                            ),
-                            if (!_languages)
-                              const Text(
-                                'OpenSubtitles v3',
-                                style: FlickText.metadata,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, right: 8),
-                      child: IconButton(
-                        tooltip: 'Close subtitles',
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                        onPressed: () => _togglePanel(false),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: duration,
-                  child: _languages
-                      ? Column(
-                          key: const ValueKey('languages'),
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                              ),
-                              child: SizedBox(
-                                height: 52,
-                                child: TextField(
-                                  controller: _languageSearch,
-                                  onChanged: (s) => setState(() => _search = s),
-                                  decoration: const InputDecoration(
-                                    labelText: 'Search languages',
-                                    prefixIcon: Icon(Icons.search),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: ListView(
-                                children: [
-                                  for (final lang in groups.keys)
-                                    if (subtitleLanguageName(lang)
-                                        .toLowerCase()
-                                        .contains(_search.toLowerCase()))
-                                      _choice(
-                                        label:
-                                            '${subtitleLanguageName(lang)} · ${groups[lang]!.length} files',
-                                        selected: lang == language,
-                                        onTap: () {
-                                          setState(() {
-                                            _language = lang;
-                                            _languages = false;
-                                            _search = '';
-                                          });
-                                          HapticFeedback.selectionClick();
-                                        },
-                                      ),
-                                  if (!groups.keys.any(
-                                    (l) => subtitleLanguageName(l)
-                                        .toLowerCase()
-                                        .contains(_search.toLowerCase()),
-                                  ))
-                                    _message(
-                                      Icons.search,
-                                      'No matching languages',
-                                      'Clear search',
-                                      () {
-                                        _languageSearch.clear();
-                                        setState(() => _search = '');
-                                      },
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          key: const ValueKey('files'),
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _choice(
-                              label: 'Off',
-                              selected:
-                                  active.id == 'no' || active.id == 'auto',
-                              onTap: _pending == null
-                                  ? () => _choose((
-                                      track: SubtitleTrack.no(),
-                                      url: null,
-                                      lang: language ?? 'und',
-                                      label: 'Off',
-                                      detail: '',
-                                    ))
-                                  : null,
-                            ),
-                            SizedBox(
-                              height: 48,
-                              child: TextButton(
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                  ),
-                                ),
-                                onPressed: () =>
-                                    setState(() => _languages = true),
-                                child: Row(
-                                  children: [
-                                    const Text(
-                                      'Language',
-                                      style: FlickText.metadata,
-                                    ),
-                                    const Spacer(),
-                                    Flexible(
-                                      child: Text(
-                                        language == null
-                                            ? 'Choose language'
-                                            : subtitleLanguageName(language),
-                                        overflow: TextOverflow.ellipsis,
-                                        style: FlickText.button,
-                                      ),
-                                    ),
-                                    const Icon(Icons.chevron_right),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-                              child: Text(
-                                language == null
-                                    ? 'Subtitle files'
-                                    : '${subtitleLanguageName(language)} · ${files.length} files',
-                                style: FlickText.metadata,
-                              ),
-                            ),
-                            Expanded(
-                              child: ListView(
-                                key: ValueKey(language),
-                                controller: _scrolls.putIfAbsent(
-                                  language ?? '',
-                                  ScrollController.new,
-                                ),
-                                children: [
-                                  const Padding(
-                                    padding: EdgeInsets.fromLTRB(20, 8, 20, 8),
-                                    child: Text(
-                                      'Audio and subtitle choices are remembered for future videos.',
-                                      style: FlickText.metadata,
-                                    ),
-                                  ),
-                                  _subtitleAdjustments(),
-                                  if (widget.downloadId != null)
-                                    _offlineSubtitleControls(),
-                                  if (_loading) ...[
-                                    for (var i = 0; i < 2; i++)
-                                      const Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: 20,
-                                          vertical: 16,
-                                        ),
-                                        child: Skeleton(height: 40),
-                                      ),
-                                  ],
-                                  if (_catalogueError != null)
-                                    _message(
-                                      Icons.error_outline,
-                                      _catalogueError!,
-                                      'Retry',
-                                      _fetchSubtitles,
-                                    ),
-                                  if (_subtitleError != null)
-                                    _message(
-                                      Icons.error_outline,
-                                      _subtitleError!,
-                                      'Retry',
-                                      () {
-                                        if (_failed case final caption?) {
-                                          _choose(caption);
-                                        }
-                                      },
-                                    ),
-                                  if (_notice != null)
-                                    _message(
-                                      Icons.language,
-                                      _notice!,
-                                      'Choose language',
-                                      () => setState(() => _languages = true),
-                                    ),
-                                  if (!_loading &&
-                                      _catalogueError == null &&
-                                      captions.isEmpty)
-                                    _message(
-                                      Icons.closed_caption_outlined,
-                                      'No subtitles found for this episode',
-                                      'Retry',
-                                      () {
-                                        _fetched = false;
-                                        _fetchSubtitles();
-                                      },
-                                    ),
-                                  for (final caption in files)
-                                    _choice(
-                                      label: caption.label,
-                                      detail: caption.detail,
-                                      height: 72,
-                                      pending:
-                                          _pending ==
-                                          (caption.url ?? caption.track.id),
-                                      selected: active.id == caption.track.id,
-                                      onTap: _pending == null
-                                          ? () => _choose(caption)
-                                          : null,
-                                    ),
-                                  if (audio.isNotEmpty) ...[
-                                    const Padding(
-                                      padding: EdgeInsets.fromLTRB(
-                                        20,
-                                        16,
-                                        20,
-                                        8,
-                                      ),
-                                      child: Text(
-                                        'Audio',
-                                        style: FlickText.railHeading,
-                                      ),
-                                    ),
-                                    for (final track in audio)
-                                      _choice(
-                                        label:
-                                            track.title ??
-                                            subtitleLanguageName(
-                                              track.language ?? 'und',
-                                            ),
-                                        selected:
-                                            track.id ==
-                                            _player.state.track.audio.id,
-                                        onTap: _audioPending
-                                            ? null
-                                            : () => _chooseAudio(track),
-                                      ),
-                                  ],
-                                  if (_next != null)
-                                    SwitchListTile(
-                                      value: settings.autoplayNext,
-                                      onChanged: _resolving
-                                          ? null
-                                          : _setAutoplay,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            horizontal: 20,
-                                          ),
-                                      title: const Text(
-                                        'Autoplay next episode',
-                                        style: FlickText.body,
-                                      ),
-                                      thumbColor:
-                                          WidgetStateProperty.resolveWith(
-                                            (s) =>
-                                                s.contains(WidgetState.selected)
-                                                ? FlickTokens.onAccent
-                                                : FlickTokens.textSecondary,
-                                          ),
-                                      trackColor:
-                                          WidgetStateProperty.resolveWith(
-                                            (s) =>
-                                                s.contains(WidgetState.selected)
-                                                ? FlickTokens.accent
-                                                : FlickTokens.surface2,
-                                          ),
-                                      trackOutlineColor:
-                                          WidgetStateProperty.resolveWith(
-                                            (s) =>
-                                                s.contains(WidgetState.selected)
-                                                ? FlickTokens.accent
-                                                : FlickTokens.outline,
-                                          ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            Semantics(
-                              liveRegion: true,
-                              label: _pending != null
-                                  ? 'Opening subtitles…'
-                                  : 'Subtitles: $_activeSubtitle',
-                              child: const SizedBox.shrink(),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// A ±10 s bar button. media_kit fades its middle bar out while buffering, and
@@ -4124,7 +4051,7 @@ class _SeekButton extends StatelessWidget {
         child: IconButton(
           tooltip: back ? 'Back 10 seconds' : 'Forward 10 seconds',
           onPressed: onPressed,
-          iconSize: FlickTokens.grid * 9,
+          iconSize: 28,
           color: FlickTokens.textPrimary,
           constraints: const BoxConstraints(
             minWidth: FlickTokens.minTouchTarget,
@@ -4178,11 +4105,13 @@ class _TopBar extends StatelessWidget {
     this.subtitle,
     required this.buffer,
     this.subtitles,
+    this.screen,
   });
   final String title;
   final String? subtitle;
   final Widget buffer;
   final Widget? subtitles;
+  final Widget? screen;
 
   @override
   Widget build(BuildContext context) {
@@ -4236,6 +4165,7 @@ class _TopBar extends StatelessWidget {
               ),
             ),
             ?subtitles,
+            ?screen,
             const SizedBox(width: 8),
           ],
         ),

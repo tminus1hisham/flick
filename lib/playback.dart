@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'addons.dart';
+import 'companion.dart';
+import 'screens/companion.dart';
 import 'history.dart';
 import 'kit/route.dart';
 import 'live.dart';
@@ -10,6 +12,8 @@ import 'screens/player.dart';
 import 'screens/title.dart';
 import 'state.dart';
 import 'stream_start.dart';
+import 'stream_pick.dart';
+import 'torrent.dart';
 import 'touch_lock.dart';
 import 'upnext.dart';
 
@@ -47,7 +51,7 @@ Future<void> continueMovieQueue(BuildContext context, Object? result) async {
   if (result is! MovieNext || !context.mounted) return;
   final choice = result.choice;
   await play(context, choice.stream, moviePlayback(choice.item), addon: choice.addon,
-    start: choice.item.start, queued: choice.item);
+    start: choice.item.start, queued: choice.item, local: true);
 }
 
 /// One episode's [Playback]; the Streams screen and Up Next both build it here so they stay identical.
@@ -87,10 +91,11 @@ sealed class AddonNext {}
 
 /// The next episode's stream in the same binge group: plays straight away.
 final class NextStream extends AddonNext {
-  NextStream(this.stream, this.playback, this.addon);
+  NextStream(this.stream, this.playback, this.addon, {this.sameAddon = false});
   final AddonStream stream;
   final Playback playback;
   final Addon addon;
+  final bool sameAddon;
 }
 
 /// The next episode with no release to continue: the best stream is chosen again.
@@ -115,9 +120,15 @@ class ChooseResumeServer {
 /// to the player, which starts it and moves to another stream if it fails or is too slow. [addon] (the source of [s])
 /// lets Up Next find the next episode's stream in the same binge group. Returns when the user is back on a stream list.
 Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addon, Duration? start, QueuedMovie? queued, bool fade = false,
-    ResumeSource? resume, ResumeSource? source, Future<AddonStream> Function()? resolveResume, VoidCallback? onChooseServer}) async {
+    ResumeSource? resume, ResumeSource? source, Future<AddonStream> Function()? resolveResume, VoidCallback? onChooseServer,
+    String? companionRequest, bool local = false}) async {
+  if (!local && !device.tv && companion.connected && companionRequest == null && s?.externalUrl == null) {
+    await sendCompanionPlayback(context, p, start ?? history.position(p.type, p.videoId, scope: p.scope));
+    return;
+  }
   queued ??= movieQueue.items.where((m) => m.sameMovie(p.videoId, addon?.base, scope: p.scope) && p.type == 'movie').firstOrNull;
   final lock = TouchLock();
+  var sameAddon = false;
   for (var moved = false;; moved = true) {
     final external = s?.externalUrl;
     if (external != null) {
@@ -126,7 +137,7 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
     }
     if (s != null && s.url == null && s.infoHash == null) throw ArgumentError('Stream has no playable source');
     final title = p.subtitle == null ? p.title : '${p.title} · ${p.subtitle}';
-    final starter = StreamStarter(p, first: s, addon: addon, resume: resume, source: source, resolveResume: resolveResume);
+    final starter = StreamStarter(p, first: s, addon: addon, sameAddon: sameAddon, resume: resume, source: source, resolveResume: resolveResume);
     final pending = queued;
     void started() {
       if (pending != null) movieQueue.remove(pending);
@@ -135,7 +146,9 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
     final video = p, from = start;
     final handOff = fade && !moved;
     final result = await Navigator.push<Object?>(context, EpisodeRoute(next: moved || fade, crossfade: handOff, builder: (_) => PlayerScreen(
-        title: title, starter: starter, playback: video, start: from, onStarted: started, next: next, panelShown: handOff, touchLock: lock)));
+        title: title, starter: starter, playback: video, start: from, onStarted: started, next: next,
+        resolveEpisode: video.type == 'series' && video.meta != null && video.meta!.videos.isNotEmpty ? (episode) => resolveEpisode(starter, episode) : null,
+        panelShown: handOff, touchLock: lock, companionRequest: moved ? null : companionRequest)));
     // Before the next episode's add (same season pack), or this release would remove the torrent under it.
     await starter.close();
     if (!context.mounted) return;
@@ -145,12 +158,14 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
     }
     resume = source = null;
     resolveResume = null;
+    sameAddon = false;
     switch (result) {
       case MovieNext r:
         final choice = r.choice;
         (s, p, addon, queued, start) = (choice.stream, moviePlayback(choice.item), choice.addon, choice.item, choice.item.start);
       case NextStream r:
         (s, p, addon) = (r.stream, r.playback, r.addon);
+        sameAddon = r.sameAddon;
         start = null;
         queued = null;
       case BestStream r:
@@ -164,6 +179,35 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
         return;
     }
   }
+}
+
+/// Manual episode choice stays with the playing pack or its addon; a failed lookup leaves playback in place.
+Future<NextStream> resolveEpisode(StreamStarter starter, Video video) async {
+  final current = starter.current;
+  final addon = current?.addon ?? starter.addon;
+  final meta = starter.playback.meta;
+  if (meta == null || addon == null || !addons.isEnabled(addon)) throw StateError('Source unavailable');
+  final playback = episodePlayback(meta, video);
+  final stream = current?.stream ?? starter.first;
+  final torrent = current?.torrent;
+  if (torrent != null && stream?.infoHash != null && video.season != null && video.episode != null) {
+    final matches = episodeFiles(await torrent.engine.files(torrent.id), season: video.season!, episode: video.episode!);
+    if (matches.length == 1) {
+      final file = matches.single;
+      return NextStream((name: stream!.name, title: video.title, infoHash: stream.infoHash, fileIdx: file.index,
+        url: null, externalUrl: null, trackers: stream.trackers, filename: file.name, headers: const {},
+        subtitles: const [], videoSize: file.size, videoHash: null, bingeGroup: stream.bingeGroup), playback, addon, sameAddon: true);
+    }
+  }
+  final streams = (await addons.streams(addon, meta.type, video.id))
+    .where((s) => playable(s) && (s.url != null || s.infoHash != null)).toList();
+  final match = stream?.bingeGroup == null ? null : bingeMatch(streams, stream!.bingeGroup!);
+  final metered = await networkMetered();
+  final ranked = rankStreams(streams.map((s) => (stream: s, addon: addon)), tv: device.tv,
+    metered: metered, speed: settings.savedSpeed(metered: metered), maxQuality: settings.maxQuality);
+  final picked = match ?? ranked.firstOrNull?.stream;
+  if (picked == null) throw StateError('Episode unavailable from this source');
+  return NextStream(picked, playback, addon, sameAddon: true);
 }
 
 /// Up Next for an addon episode: null for movies and the last episode. It follows whichever stream is playing by then.

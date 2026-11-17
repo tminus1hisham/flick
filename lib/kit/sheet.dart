@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import '../state.dart';
 import 'focus.dart';
 
 /// Draggable content must use a primary vertical scroll view to resize before scrolling.
@@ -8,15 +9,19 @@ Future<T?> showFlickSheet<T>(BuildContext context, WidgetBuilder builder, {bool 
       context: context,
       // Sized to the content: the default 9/16 cap clips a short sheet at 1.3× text on a 640dp phone.
       isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxWidth: device.desktop ? 400 : device.tv ? 480 : 640,
+        maxHeight: (MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).vertical -
+          MediaQuery.viewInsetsOf(context).bottom) * .85),
       // A remote can't drag.
       showDragHandle: !draggable && !context.tv,
       enableDrag: !draggable,
       useSafeArea: true,
       sheetAnimationStyle:
           MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : FlickTokens.sheetAnimationStyle,
-      builder: draggable ? (context) => Padding(
+      builder: (context) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: _DraggableSheet(builder: builder)) : builder,
+        child: draggable ? _DraggableSheet(builder: builder) : builder(context)),
     );
 
 class _DraggableSheet extends StatefulWidget {

@@ -295,13 +295,17 @@ Future<Directory> torrentDir() async {
 ({int? index, bool sure}) guessFile(List<TorrentFile> files, {int? season, int? episode}) {
   var videos = files.where((f) => isVideo(f.name)).toList();
   if (season != null && episode != null) {
-    final pattern = RegExp(r'(?:^|[^0-9])(?:s(\d+)\.?e(\d+)|(\d+)x(\d+))(?![0-9])',
-        caseSensitive: false);
-    final matches = videos.where((f) => pattern.allMatches(f.name).any((m) =>
-        int.parse(m[1] ?? m[3]!) == season && int.parse(m[2] ?? m[4]!) == episode)).toList();
+    final matches = episodeFiles(videos, season: season, episode: episode);
     if (matches.isNotEmpty) videos = matches;
   }
   if (videos.isEmpty) return (index: null, sure: false);
   videos.sort((a, b) => b.size.compareTo(a.size));
   return (index: videos.first.index, sure: videos.length == 1);
+}
+
+/// Exact episode names only: reusing a pack must never fall back to its largest or sole file.
+List<TorrentFile> episodeFiles(List<TorrentFile> files, {required int season, required int episode}) {
+  final pattern = RegExp(r'(?:^|[^0-9])(?:s(\d+)\.?e(\d+)|(\d+)x(\d+))(?![0-9])', caseSensitive: false);
+  return files.where((f) => isVideo(f.name) && pattern.allMatches(f.name).any((m) =>
+      int.parse(m[1] ?? m[3]!) == season && int.parse(m[2] ?? m[4]!) == episode)).toList();
 }

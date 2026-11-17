@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../chapters.dart';
 import '../kit/focus.dart';
+import '../kit/calibration.dart';
 import '../player_keys.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -52,24 +53,60 @@ class _PlaybackOptionsState extends State<PlaybackOptions> {
 }
 
 /// The sheet behind the player's tune button. Spec: design/player-tools.md.
-class PlayerToolsPanel extends StatelessWidget {
+class PlayerToolsPanel extends StatefulWidget {
   const PlayerToolsPanel({required this.rows, this.title = 'Player tools', super.key});
-
   final List<Widget> rows;
   final String title;
-
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.all(FlickTokens.pageGutter),
-    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(title, style: context.tv ? FlickTv.railHeading : FlickText.railHeading),
-      const SizedBox(height: FlickTokens.grid),
-      FocusTraversalGroup(
-        policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
-      ),
-    ]),
+  State<PlayerToolsPanel> createState() => _PlayerToolsPanelState();
+}
+
+class _PlayerToolsPanelState extends State<PlayerToolsPanel> {
+  String? _detail;
+  final _entries = <String, FocusNode>{};
+  FocusNode _entry(String label) => _entries.putIfAbsent(label, () => FocusNode(debugLabel: label));
+  void _back() {
+    final old = _detail;
+    setState(() => _detail = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _entries[old]?.requestFocus();
+    });
+  }
+  @override
+  void dispose() { for (final node in _entries.values) { node.dispose(); } super.dispose(); }
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: _detail == null,
+    onPopInvokedWithResult: (didPop, _) { if (!didPop && _detail != null) _back(); },
+    child: _ToolsScope(detail: _detail, entry: _entry,
+      open: (label) => setState(() => _detail = label),
+      child: Padding(padding: const EdgeInsets.all(FlickTokens.railGap),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            if (_detail != null) FocusFrame.button(semanticLabel: 'Back to player tools', onActivate: _back,
+              child: const SizedBox.square(dimension: 48, child: Icon(Icons.arrow_back, size: 20))),
+            Expanded(child: Text(_detail ?? widget.title, style: context.tv ? FlickTv.railHeading : FlickText.cardTitle)),
+            Tooltip(message: 'Close ${widget.title}', child: FocusFrame.button(
+              semanticLabel: 'Close ${widget.title}', onActivate: () { setState(() => _detail = null); Navigator.pop(context); },
+              child: const SizedBox.square(dimension: 48, child: Icon(Icons.close, size: 20)))),
+          ]),
+          Flexible(child: SingleChildScrollView(child: FocusTraversalGroup(
+            policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.rows)))),
+        ])),
+    ),
   );
+}
+
+class _ToolsScope extends InheritedWidget {
+  const _ToolsScope({required this.detail, required this.open, required this.entry, this.body = false, required super.child});
+  final String? detail;
+  final bool body;
+  final ValueChanged<String> open;
+  final FocusNode Function(String) entry;
+  static _ToolsScope? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_ToolsScope>();
+  @override
+  bool updateShouldNotify(_ToolsScope old) => detail != old.detail || body != old.body;
 }
 
 /// One tool: icon, label and value, with its controls underneath.
@@ -86,29 +123,36 @@ class ToolRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tv = context.tv;
-    final value = this.value;
+    final scope = _ToolsScope.of(context);
+    if (scope?.detail != null && !scope!.body) {
+      return scope.detail == label ? _ToolsScope(detail: scope.detail, open: scope.open, entry: scope.entry,
+        body: true, child: child ?? const SizedBox.shrink()) : const SizedBox.shrink();
+    }
+    final activate = onTap ?? (child != null && scope != null ? () => scope.open(label) : null);
+    final value = scope == null && child != null ? null : this.value;
     final heading = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
       child: Row(children: [
-        Icon(icon, size: 24, color: FlickTokens.textSecondary),
+        Icon(icon, size: device.desktop ? 20 : 24, color: FlickTokens.textSecondary),
         const SizedBox(width: FlickTokens.railGap),
         Expanded(child: Text(label, style: tv ? FlickTv.body : FlickText.button)),
         if (value != null) ...[
           const SizedBox(width: FlickTokens.railGap),
-          Text(value, style: _figures(context).copyWith(color: FlickTokens.textSecondary)),
+          Flexible(child: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis, style: _figures(context).copyWith(color: FlickTokens.textSecondary))),
         ],
       ]),
     );
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      onTap == null
+      activate == null
           ? MergeSemantics(child: heading)
-          : RevealArea(child: FocusFrame.button(
+          : RevealArea(child: FocusFrame.button(compact: false,
               semanticLabel: value == null ? label : '$label, $value',
-              onActivate: onTap,
+              focusNode: scope?.entry(label),
+              onActivate: activate,
               // The label already says it; the text would be read a second time.
               child: ExcludeSemantics(child: heading),
             )),
-      if (child != null) ...[
+      if (child != null && scope == null) ...[
         Padding(
           padding: const EdgeInsets.only(left: 24 + FlickTokens.railGap, bottom: FlickTokens.railGap),
           child: child,
@@ -141,7 +185,7 @@ class ToolChoices<T> extends StatelessWidget {
           _ToolButton(
             text,
             selected: option == value,
-            autofocus: autofocus && option == value,
+            autofocus: (autofocus || _ToolsScope.of(context)?.detail != null) && option == value,
             onPressed: changed == null ? null : () {
               if (option != value) {
                 if (!context.tv) HapticFeedback.selectionClick();
@@ -156,9 +200,10 @@ class ToolChoices<T> extends StatelessWidget {
 
 /// A timing control: a spoken status, two steps and a reset, with an inline failure.
 class ToolStepper extends StatelessWidget {
-  const ToolStepper({required this.status, required this.earlierLabel, required this.laterLabel, this.onEarlier, this.onLater, this.onReset, this.error, this.onRetry, super.key});
+  const ToolStepper({required this.status, required this.earlierLabel, required this.laterLabel, this.onEarlier, this.onLater, this.onReset, this.error, this.onRetry, this.position, super.key});
 
   final String status;
+  final double? position;
   final String earlierLabel, laterLabel;
   final VoidCallback? onEarlier, onLater, onReset;
   final String? error;
@@ -174,9 +219,10 @@ class ToolStepper extends StatelessWidget {
     final error = this.error;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Semantics(liveRegion: true, child: Text(status, style: _figures(context))),
+      if (position != null) CalibrationRail(value: position!, centered: true),
       const SizedBox(height: FlickTokens.grid * 2),
       Wrap(spacing: FlickTokens.grid * 2, runSpacing: FlickTokens.grid * 2, children: [
-        _ToolButton(earlierLabel, onPressed: _step(context, onEarlier)),
+        _ToolButton(earlierLabel, autofocus: _ToolsScope.of(context)?.detail != null, onPressed: _step(context, onEarlier)),
         _ToolButton(laterLabel, onPressed: _step(context, onLater)),
         _ToolButton('Reset', onPressed: _step(context, onReset)),
       ]),
@@ -266,12 +312,13 @@ class ChapterRow extends StatelessWidget {
 
 /// Every chapter with its start time. Opens with the current one in view.
 class ChapterPanel extends StatefulWidget {
-  const ChapterPanel({required this.chapters, required this.positions, required this.position, required this.onSelect, super.key});
+  const ChapterPanel({required this.chapters, required this.positions, required this.position, required this.onSelect, this.embedded = false, super.key});
 
   final List<Chapter> chapters;
   final Stream<Duration> positions;
   final Duration position;
   final ValueChanged<Duration> onSelect;
+  final bool embedded;
 
   @override
   State<ChapterPanel> createState() => _ChapterPanelState();
@@ -295,7 +342,8 @@ class _ChapterPanelState extends State<ChapterPanel> {
     chapters: widget.chapters,
     positions: widget.positions,
     position: widget.position,
-    builder: (_, current) => PlayerToolsPanel(title: 'Chapters', rows: [
+    builder: (_, current) {
+      final rows = <Widget>[
       for (final (i, chapter) in widget.chapters.indexed)
         ChapterTile(
           key: i == _openedOn ? _opening : null,
@@ -304,7 +352,9 @@ class _ChapterPanelState extends State<ChapterPanel> {
           current: i == current,
           onTap: () => widget.onSelect(chapter.start),
         ),
-    ]),
+      ];
+      return widget.embedded ? Column(mainAxisSize: MainAxisSize.min, children: rows) : PlayerToolsPanel(title: 'Chapters', rows: rows);
+    },
   );
 }
 
@@ -494,7 +544,7 @@ class GestureHud extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: FlickTokens.railGap),
-                    Icon(icon, size: 24, color: FlickTokens.textPrimary),
+                    Icon(icon, size: device.desktop ? 20 : 24, color: FlickTokens.textPrimary),
                   ]),
                 ),
               ),
@@ -530,9 +580,9 @@ class _ToolButton extends StatelessWidget {
           onActivate: onPressed,
           child: Opacity(
             opacity: enabled ? 1 : 0.5,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-              padding: const EdgeInsets.symmetric(horizontal: FlickTokens.railGap, vertical: FlickTokens.grid * 2),
+            child: Padding(padding: EdgeInsets.all(device.desktop ? 8 : 0), child: Container(
+              constraints: BoxConstraints(minHeight: device.desktop ? 32 : FlickTokens.minTouchTarget),
+              padding: device.desktop ? const EdgeInsets.all(6) : const EdgeInsets.symmetric(horizontal: FlickTokens.railGap, vertical: FlickTokens.grid * 2),
               decoration: BoxDecoration(
                 color: selected ? FlickTokens.surface2 : null,
                 borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
@@ -541,9 +591,9 @@ class _ToolButton extends StatelessWidget {
               child: ExcludeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (selected) ...[const SlashMarker(), const SizedBox(width: FlickTokens.grid * 2)],
                 Flexible(child: Text(label,
-                  style: (tv ? FlickTv.meta : FlickText.button).copyWith(fontWeight: selected ? FontWeight.bold : null))),
+                    style: (tv ? FlickTv.body : FlickText.button).copyWith(fontWeight: selected ? FontWeight.bold : null))),
               ])),
-            ),
+            )),
           ),
         )),
       ),

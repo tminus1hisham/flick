@@ -94,7 +94,7 @@ void main() {
         position: Duration(seconds: 123), duration: Duration(minutes: 20)));
       bool? choice;
       await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: tv), shortcuts: tv ? tvShortcuts : null,
-        builder: (_, child) => MediaQuery(data: const MediaQueryData(textScaler: TextScaler.linear(1.3)), child: child!),
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)), child: child!),
         home: Builder(builder: (context) => TextButton(onPressed: () async {
           choice = await chooseStartOver(context, _playback);
         }, child: const Text('Open')))));

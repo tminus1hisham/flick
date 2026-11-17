@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:media_kit_video/media_kit_video.dart' show defaultEnterNativeFullscreen, defaultExitNativeFullscreen;
+import 'desktop_fullscreen.dart';
+import 'companion.dart';
+import 'companion_playback.dart';
+import 'screens/companion.dart';
 
 import 'kit/cached_image.dart';
 import 'kit/focus.dart';
@@ -47,6 +50,9 @@ Future<void> main() async {
   ]);
   // Windows uses the landscape TV shell (rail, two-pane Title) with mouse and keyboard.
   device.tv = device.desktop || await tv;
+  companion.onCommand = companionPlayback.handle;
+  companionPlayback.onStart = (message) => startCompanionPlayback(message, _navigator);
+  await companion.init(receiver: device.tv, defaultName: device.desktop ? 'Flick desktop' : device.tv ? 'Flick TV' : 'Flick phone');
   // The remote is a keyboard: the ring shows from the first frame, even before a key press.
   if (device.tv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   runApp(const FlickApp());
@@ -81,7 +87,6 @@ void scrollToTop(BuildContext context) {
 }
 
 final _navigator = GlobalKey<NavigatorState>();
-var _fullscreen = false;
 
 class FlickApp extends StatelessWidget {
   const FlickApp({super.key});
@@ -100,7 +105,7 @@ class FlickApp extends StatelessWidget {
                 ...WidgetsApp.defaultActions,
                 BackIntent: CallbackAction<BackIntent>(onInvoke: (_) => _navigator.currentState?.maybePop()),
                 FullscreenIntent: CallbackAction<FullscreenIntent>(
-                  onInvoke: (_) => (_fullscreen = !_fullscreen) ? defaultEnterNativeFullscreen() : defaultExitNativeFullscreen(),
+                  onInvoke: (_) => toggleDesktopFullscreen().catchError((Object e) => debugPrint('fullscreen: $e')),
                 ),
               }
             : null,
@@ -111,9 +116,11 @@ class FlickApp extends StatelessWidget {
                 onPointerDown: (e) {
                   if (e.buttons & kBackMouseButton != 0) _navigator.currentState?.maybePop();
                 },
-                child: TvScale(child: SplashHandoff(child: IncomingListener(navigatorKey: _navigator, child: child!))),
+                child: CompanionReceiverPrompts(navigatorKey: _navigator,
+                  child: TvScale(child: SplashHandoff(child: IncomingListener(navigatorKey: _navigator, child: child!)))),
               )
-            : SplashHandoff(child: IncomingListener(navigatorKey: _navigator, child: child!)),
+            : CompanionReceiverPrompts(navigatorKey: _navigator,
+                child: SplashHandoff(child: IncomingListener(navigatorKey: _navigator, child: child!))),
         home: const Shell(),
       );
 }
@@ -248,7 +255,9 @@ class _ShellState extends State<Shell> {
           for (final (i, tab) in [DiscoverScreen(active: _tab == 0, onAnime: () => _select(1), onLive: () => _select(2)), const AnimeTab(), LiveTab(active: _tab == 2), const DownloadsScreen(), const SettingsScreen()].indexed)
             KeyedSubtree(key: _phoneTabs[i], child: (_visited..add(_tab)).contains(i) ? tab : const SizedBox.shrink()),
         ]),
-        bottomNavigationBar: NavigationBar(
+        bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
+          const CompanionStrip(),
+          NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: (i) => i == _tab ? scrollToTop(_phoneTabs[i].currentContext!) : setState(() => _tab = i),
           destinations: const [
@@ -264,6 +273,7 @@ class _ShellState extends State<Shell> {
                 icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
           ],
         ),
+        ]),
       ));
 }
 

@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../downloads.dart';
 import '../kit/sheet.dart';
+import '../kit/task_panel.dart';
+import '../kit/popover.dart';
 import '../kit/progress.dart';
 import '../kit/focus.dart';
 import '../kit/tv_surface.dart';
@@ -173,91 +175,29 @@ class _DownloadRowState extends State<DownloadRow> {
     }
   }
 
-  Future<void> _more() async {
+  Future<void> _more(BuildContext anchor) async {
     if (_busy) return;
     final d = widget.download;
-    final remove = await showFlickSheet<bool>(
-      context,
-      (sheetContext) => _sheet(
-        title: d.playback.title,
-        children: [
-          TvControl(child: TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: FlickTokens.danger,
-              animationDuration: _duration(sheetContext),
-            ),
-            onPressed: () => Navigator.pop(sheetContext, true),
-            icon: const Icon(Icons.delete_outline_rounded),
-            label: const Text('Delete download'),
-          )),
-          TvControl(child: TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: FlickTokens.textSecondary,
-              animationDuration: _duration(sheetContext),
-            ),
-            onPressed: () => Navigator.pop(sheetContext, false),
-            child: const Text('Cancel'),
-          )),
-        ],
-      ),
-    );
+    final remove = await showFlickPopover<bool>(anchor, (panel) => FlickTaskPanel(
+      title: d.playback.title, details: const [], actions: [
+        TvControl(child: TextButton(autofocus: true, onPressed: () => Navigator.pop(panel, false), child: const Text('Cancel'))),
+        TvControl(child: TextButton.icon(onPressed: () => Navigator.pop(panel, true),
+          icon: const Icon(Icons.delete_outline_rounded, size: 20), label: const Text('Delete download'))),
+      ]));
     if (remove != true || !mounted) return;
-
-    final confirmed = await showFlickSheet<bool>(
-      context,
-      (sheetContext) => _sheet(
-        title: 'Delete download?',
-        children: [
-          Text(
-            d.playback.title,
-            style: FlickText.cardTitle,
-          ),
-          const SizedBox(height: FlickTokens.grid * 2),
-          Text.rich(
-            TextSpan(
-              children: [
-                const TextSpan(text: 'Frees '),
-                TextSpan(
-                  text: _size(_storedBytes(d)),
-                  style: monoStyle,
-                ),
-                const TextSpan(
-                  text: ' on this device. You’ll need to download it again '
-                      'to watch offline.',
-                ),
-              ],
-            ),
-            style: FlickText.body.copyWith(
-              color: FlickTokens.textSecondary,
-            ),
-          ),
-          const SizedBox(height: FlickTokens.grid * 6),
-          TvControl(child: FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: FlickTokens.danger,
-              foregroundColor: FlickTokens.background,
-              animationDuration: _duration(sheetContext),
-            ),
-            onPressed: () => Navigator.pop(sheetContext, true),
-            child: const Text('Delete download'),
-          )),
-          const SizedBox(height: FlickTokens.grid * 2),
-          TvControl(child: TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: FlickTokens.textSecondary,
-              animationDuration: _duration(sheetContext),
-            ),
-            onPressed: () => Navigator.pop(sheetContext, false),
-            child: const Text('Cancel'),
-          )),
-        ],
-      ),
-    );
+    final confirmed = await showFlickSheet<bool>(context, (panel) => FlickTaskPanel(
+      title: 'Delete download?', details: [
+        Text(d.playback.title, style: FlickText.cardTitle),
+        const SizedBox(height: 8),
+        Text('Frees ${_size(_storedBytes(d))} on this device. You’ll need to download it again to watch offline.',
+          style: FlickText.body.copyWith(color: FlickTokens.textSecondary)),
+      ], actions: [
+        TvControl(child: TextButton(autofocus: true, onPressed: () => Navigator.pop(panel, false), child: const Text('Cancel'))),
+        TvControl(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: FlickTokens.danger, foregroundColor: FlickTokens.background),
+          onPressed: () => Navigator.pop(panel, true), child: const Text('Delete download'))),
+      ]));
     if (confirmed != true || !mounted) return;
-    await _run(
-      () => downloads.delete(d),
-      failure: 'Couldn’t delete this download. Try again from its menu.',
-    );
+    await _run(() => downloads.delete(d), failure: 'Couldn’t delete this download. Try again from its menu.');
   }
 
   @override
@@ -387,14 +327,14 @@ class _DownloadRowState extends State<DownloadRow> {
                     )),
                   ),
                 ),
-                TvControl(child: IconButton(
+                Builder(builder: (anchor) => TvControl(child: IconButton(
                   tooltip: 'More actions for ${d.playback.title}',
                   style: IconButton.styleFrom(
                     animationDuration: _duration(context),
                   ),
-                  onPressed: _busy ? null : _more,
+                  onPressed: _busy ? null : () => _more(anchor),
                   icon: const Icon(Icons.more_horiz_rounded),
-                )),
+                ))),
               ],
             ),
             const SizedBox(height: FlickTokens.railGap),
@@ -710,34 +650,6 @@ class _DownloadSkeleton extends StatelessWidget {
         ),
       );
 }
-
-Widget _sheet({
-  required String title,
-  required List<Widget> children,
-}) =>
-    SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          FlickTokens.pageGutter,
-          FlickTokens.grid,
-          FlickTokens.pageGutter,
-          FlickTokens.pageGutter,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(title, style: FlickText.railHeading),
-            ),
-            const SizedBox(height: FlickTokens.grid * 4),
-            ...children,
-          ],
-        ),
-      ),
-    );
 
 Duration _duration(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context)

@@ -94,7 +94,7 @@ void main() {
     expect(autoplay, [false]);
 
     await _pump(tester, _card(autoplay: false, onAutoplay: autoplay.add));
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.text('Autoplay'));
     expect(autoplay, [false, true]);
   });
 

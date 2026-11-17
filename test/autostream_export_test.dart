@@ -108,7 +108,7 @@ void main() {
     Widget barAndToast(BuildContext _) => video(Stack(children: [
       Positioned.fill(child: TvPlayerControls(title: 'Flash Gordon', subtitle: 'S1 E2 · The Tunnel of Terror',
         position: const Duration(minutes: 2), duration: const Duration(minutes: 10), buffer: const Duration(minutes: 3),
-        playing: true, panel: false, tracks: const SizedBox(), muted: false, onVolume: () async {},
+        playing: true, panel: false, tracks: const SizedBox(), muted: false, onVolume: (_) async {},
         buffering: (phase: BufferPhase.hidden, progress: null), onToggle: _noop, onSeek: (_) {}, onExit: _noop,
         onTracks: _noop, onCloseTracks: _noop, onRetry: _noop)),
       const Positioned.fill(child: PlayerToast(message: 'Switched to 720p')),
@@ -133,7 +133,7 @@ void main() {
     // On TV, where the code really puts it, above the real bar.
     Widget skipOverBar(BuildContext _) => video(TvPlayerControls(title: 'Flash Gordon', subtitle: 'S1 E2 · The Tunnel of Terror',
       position: const Duration(minutes: 2), duration: const Duration(minutes: 10), buffer: const Duration(minutes: 3),
-      playing: true, panel: false, tracks: const SizedBox(), muted: false, onVolume: () async {},
+      playing: true, panel: false, tracks: const SizedBox(), muted: false, onVolume: (_) async {},
       buffering: (phase: BufferPhase.hidden, progress: null), onToggle: _noop, onSeek: (_) {}, onExit: _noop,
       onTracks: _noop, onCloseTracks: _noop, onRetry: _noop, skip: const SkipButton(kind: SkipKind.intro)));
     Widget skip(BuildContext _) => Stack(children: [

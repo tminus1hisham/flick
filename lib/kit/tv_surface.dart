@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import '../state.dart' show device;
 import 'focus.dart';
 
 /// Couch-distance spacing and type for the utility screens; phone layout stays local.
@@ -18,13 +19,13 @@ class TvSurface extends StatelessWidget {
     return Theme(
       data: theme.copyWith(
         textButtonTheme: TextButtonThemeData(style: theme.textButtonTheme.style?.copyWith(
-          textStyle: const WidgetStatePropertyAll(FlickTv.meta),
+          textStyle: WidgetStatePropertyAll(FlickTv.meta),
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12, vertical: 8)))),
         filledButtonTheme: FilledButtonThemeData(style: theme.filledButtonTheme.style?.copyWith(
-          textStyle: const WidgetStatePropertyAll(FlickTv.meta),
+          textStyle: WidgetStatePropertyAll(FlickTv.meta),
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12, vertical: 8)))),
         outlinedButtonTheme: OutlinedButtonThemeData(style: theme.outlinedButtonTheme.style?.copyWith(
-          textStyle: const WidgetStatePropertyAll(FlickTv.meta),
+          textStyle: WidgetStatePropertyAll(FlickTv.meta),
           padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12, vertical: 8)))),
         textTheme: theme.textTheme.copyWith(
         titleMedium: FlickTv.railHeading, titleSmall: FlickTv.card,
@@ -91,7 +92,8 @@ class _TvControlState extends State<TvControl> {
   @override
   Widget build(BuildContext context) {
     if (!context.tv) return widget.child;
-    return CustomPaint(foregroundPainter: _focused ? const FocusRing(radius: FlickTokens.controlRadius) : null,
+    return CustomPaint(foregroundPainter: _focused ? FocusRing(radius: FlickTokens.controlRadius,
+      inset: device.desktop ? 8 + FlickTv.ringGap + FlickTv.ringWidth : 0) : null,
       child: widget.child);
   }
 }

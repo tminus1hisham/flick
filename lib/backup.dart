@@ -39,6 +39,8 @@ const backupKeys = <String, Type>{
 
 /// Left out on purpose: they describe this device, its files or its network, or a one-time notice a new install repeats.
 const deviceOnlyKeys = <String>{
+  // Secure storage, never exported or restored, even if injected into an older preference backup.
+  'flickCompanionV1',
   'downloads',
   'downloadSubtitles',
   'playbackPausedDownloads',

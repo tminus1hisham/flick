@@ -1,3 +1,4 @@
+import 'package:flick/kit/choice.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -364,7 +365,7 @@ void main() {
     expect(find.text("Open Reel didn't answer"), findsOneWidget);
     expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'All'), findsOneWidget);
+    expect(find.widgetWithText(FlickChoice, 'All'), findsOneWidget);
   });
 
   testWidgets('Windows torrent rows offer downloads alongside direct links', (tester) async {
@@ -422,13 +423,13 @@ void main() {
         }),
         'movie');
 
-    expect(find.widgetWithText(ChoiceChip, 'Any quality'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, '720p')); await tester.pumpAndSettle();
+    expect(find.widgetWithText(FlickChoice, 'Any quality'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FlickChoice, '720p')); await tester.pumpAndSettle();
     expect(find.text('Movie 720'), findsOneWidget);
     expect(find.text('Movie 4k'), findsNothing);
     expect(find.text('Movie mystery'), findsNothing);
     expect(find.text('No 720p streams from this source', skipOffstage: false), findsOneWidget); // Open Reel
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Unknown')); await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FlickChoice, 'Unknown')); await tester.pumpAndSettle();
     expect(find.text('Movie mystery', skipOffstage: false), findsOneWidget);
     expect(find.text('Nothing found'), findsNothing);
   });
@@ -628,10 +629,10 @@ void main() {
         ])),
         'series');
 
-    expect(find.widgetWithText(ChoiceChip, 'S1'), findsOneWidget);
+    expect(find.widgetWithText(FlickChoice, 'S1'), findsOneWidget);
     expect(find.text('E1 · Pilot'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'S4'));
+    await tester.tap(find.widgetWithText(FlickChoice, 'S4'));
     await tester.pumpAndSettle();
     expect(find.text('E2 · The Old Man and the Seat'), findsOneWidget);
     expect(find.text('Airs 12 Nov'), findsOneWidget);

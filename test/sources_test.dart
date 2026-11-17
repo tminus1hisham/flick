@@ -158,6 +158,12 @@ void main() {
       expect(_fake.calls.last, 'setEnabled watchhub false');
       await stop('App');
       expect(find.text('Check for updates').hitTestable(), findsOneWidget);
+      if (tv) {
+        await tester.scrollUntilVisible(find.text('Phone control'), 200,
+          scrollable: find.ancestor(of: find.text('Check for updates'), matching: find.byType(Scrollable)).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Phone control').hitTestable(), findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
     });
   }

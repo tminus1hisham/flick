@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../addons.dart';
 import '../anime.dart';
 import '../kit/focus.dart';
+import '../kit/choice.dart';
 import '../kit/refresh.dart';
 import '../miruro_browser.dart';
 import '../playback.dart';
@@ -221,11 +222,10 @@ class _AnimeTabState extends State<AnimeTab> {
                                 children: [
                                   for (final c in catalogs) ...[
                                     if (c != catalogs.first) const SizedBox(width: 8),
-                                    ChoiceChip(
+                                    FlickChoice(
                                       label: Text(c.name),
                                       selected: c == selected,
-                                      showCheckmark: false,
-                                      materialTapTargetSize: MaterialTapTargetSize.padded,
+
                                       onSelected: (_) {
                                         if (c == selected) return;
                                         HapticFeedback.selectionClick();
@@ -649,7 +649,7 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
                 ('ssub', 'Soft sub'),
                 ('dub', 'Dub'),
               ])
-                ChoiceChip(
+                FlickChoice(
                   label: Text(label),
                   selected: _language == value,
                   onSelected: (_) => _choose(language: value),
@@ -661,7 +661,7 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
               spacing: 8,
               children: [
                 for (final v in variants)
-                  ChoiceChip(
+                  FlickChoice(
                     label: Text(v.provider),
                     selected: v.provider == _provider,
                     onSelected: (_) => _choose(provider: v.provider),

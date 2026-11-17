@@ -25,6 +25,8 @@ internal fun systemBrightnessLevel(raw: Int, max: Int): Double =
     (raw.toDouble() / max.coerceAtLeast(1)).coerceIn(0.0, 1.0)
 
 class MainActivity : FlutterActivity() {
+    private var companionChannel: MethodChannel? = null
+    private var companionPermission: MethodChannel.Result? = null
     private var brightness: MethodChannel? = null
     private var miruroBrowser: MiruroBrowser? = null
     private var moviepireBrowser: MoviepireBrowser? = null
@@ -71,6 +73,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        companionChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flick/companion").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method != "networkAccess") result.notImplemented()
+                else if (Build.VERSION.SDK_INT < 37 || applicationInfo.targetSdkVersion < 37 ||
+                    checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK") == PackageManager.PERMISSION_GRANTED) {
+                    result.success(true)
+                } else if (companionPermission != null) result.success(false)
+                else {
+                    companionPermission = result
+                    requestPermissions(arrayOf("android.permission.ACCESS_LOCAL_NETWORK"), 7101)
+                }
+            }
+        }
         brightness = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flick/brightness").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -165,6 +180,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        companionPermission?.success(false)
+        companionPermission = null
+        companionChannel?.setMethodCallHandler(null)
+        companionChannel = null
         brightness?.setMethodCallHandler(null)
         brightness = null
         intro?.dispose()
@@ -184,6 +203,14 @@ class MainActivity : FlutterActivity() {
         backupFiles?.dispose()
         backupFiles = null
         super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7101) {
+            companionPermission?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            companionPermission = null
+        }
     }
 
     // --- Open with Flick: links from other apps (flick/incoming). Dart confirms before anything happens. ---

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../sleep_timer.dart';
+import '../theme.dart';
 import 'player_tools.dart';
 
 /// The Sleep timer row in the player tools sheet. The sheet's builder runs once, so the row keeps its own time left.
@@ -43,7 +44,10 @@ class _SleepRowState extends State<SleepRow> {
     icon: Icons.bedtime_outlined,
     label: 'Sleep timer',
     value: _value,
-    child: ToolChoices<SleepChoice>(
+    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Stops · $_value', style: monoStyle),
+      const SizedBox(height: 8),
+      SingleChildScrollView(scrollDirection: Axis.horizontal, child: ToolChoices<SleepChoice>(
       label: 'Sleep timer',
       options: [for (final choice in sleepChoices(live: widget.live)) (choice, choice.label)],
       value: widget.timer.choice,
@@ -51,6 +55,7 @@ class _SleepRowState extends State<SleepRow> {
         widget.onChanged(choice);
         setState(() {});
       },
-    ),
+    )),
+    ]),
   );
 }

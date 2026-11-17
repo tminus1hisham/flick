@@ -217,7 +217,7 @@ class _VerificationState extends State<_Verification> {
         const SizedBox(height: FlickTokens.railGap),
         Expanded(child: _ready ? Webview(_browser, permissionRequested: (_, _, _) => WebviewPermissionDecision.deny) : const Skeleton()),
         FocusFrame.button(semanticLabel: 'Cancel Moviepire lookup', onActivate: () => Navigator.pop(context),
-          child: const Padding(padding: EdgeInsets.all(12), child: Text('Cancel', style: FlickTv.body))),
+          child: Padding(padding: const EdgeInsets.all(12), child: Text('Cancel', style: FlickTv.body))),
       ],
     )),
   );

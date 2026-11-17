@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import '../state.dart' show device;
 import '../kit/focus.dart';
+import 'sources.dart' show LedgerSwitch;
 import '../upnext.dart' show NextEpisode, UpNextView, countdownLength;
 import '../widgets.dart' show NetImage, Skeleton;
 
@@ -39,7 +41,7 @@ class UpNextCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(FlickTokens.railGap),
+              padding: EdgeInsets.all(device.desktop ? 8 : FlickTokens.railGap),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -164,7 +166,7 @@ class _NextAction extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.skip_next, size: FlickTokens.grid * 5),
+                          Icon(Icons.skip_next, size: device.desktop ? 20 : FlickTokens.grid * 5),
                           const SizedBox(width: FlickTokens.grid * 2),
                           // Tight while counting: fills to push the seconds to the trailing edge.
                           Flexible(
@@ -222,26 +224,16 @@ class _AutoplayControl extends StatelessWidget {
             type: MaterialType.transparency,
             child: InkWell(
               onTap: onChanged == null ? null : () => onChanged!(!value),
-              canRequestFocus: false,
+              canRequestFocus: !context.tv,
               borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Autoplay', style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
+                    Text('Autoplay', style: (context.tv && !device.desktop ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
                     const SizedBox(width: FlickTokens.grid * 2),
-                    Switch(
-                      value: value,
-                      onChanged: onChanged,
-                      materialTapTargetSize: MaterialTapTargetSize.padded,
-                      thumbColor: WidgetStateProperty.resolveWith((states) =>
-                          states.contains(WidgetState.selected) ? FlickTokens.onAccent : FlickTokens.textSecondary),
-                      trackColor: WidgetStateProperty.resolveWith((states) =>
-                          states.contains(WidgetState.selected) ? FlickTokens.accent : FlickTokens.surface2),
-                      trackOutlineColor: WidgetStateProperty.resolveWith((states) =>
-                          states.contains(WidgetState.selected) ? FlickTokens.accent : FlickTokens.outline),
-                    ),
+                    LedgerSwitch(value),
                   ],
                 ),
               ),
@@ -292,10 +284,10 @@ class _EpisodeHeaderState extends State<_EpisodeHeader> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(episode.label, style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
+              Text(episode.label, style: (context.tv && !device.desktop ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary)),
               const SizedBox(height: FlickTokens.grid),
               Text(episode.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: FlickText.cardTitle.copyWith(color: FlickTokens.textPrimary)),
+                  style: (device.desktop ? FlickText.button : FlickText.cardTitle).copyWith(color: FlickTokens.textPrimary)),
             ],
           ),
         ),

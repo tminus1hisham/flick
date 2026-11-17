@@ -172,7 +172,7 @@ abstract final class FlickTv {
   static const paneGap = 24.0;
   static const listPane = 480.0;
 
-  static const tracksPanel = 320.0;
+  static double get tracksPanel => defaultTargetPlatform == TargetPlatform.windows ? 360 : 400;
 
   // Focus: the ring has no animation; only the lift moves (FlickTokens.curveIn).
   static const ringWidth = 3.0;
@@ -215,42 +215,42 @@ abstract final class FlickTv {
     letterSpacing: -0.6,
   );
 
-  static const page = TextStyle(
+  static TextStyle get page => TextStyle(
     fontFamily: 'Manrope',
-    fontSize: 26,
-    height: 32 / 26,
+    fontSize: defaultTargetPlatform == TargetPlatform.windows ? 20 : 24,
+    height: 1.3,
     fontWeight: FontWeight.w800,
     letterSpacing: -0.4,
   );
 
-  static const railHeading = TextStyle(
+  static TextStyle get railHeading => TextStyle(
     fontFamily: 'Manrope',
-    fontSize: 22,
-    height: 28 / 22,
+    fontSize: defaultTargetPlatform == TargetPlatform.windows ? 18 : 20,
+    height: 1.3,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.2,
   );
 
-  static const card = TextStyle(
+  static TextStyle get card => TextStyle(
     fontFamily: 'Manrope',
-    fontSize: 18,
-    height: 22 / 18,
+    fontSize: defaultTargetPlatform == TargetPlatform.windows ? 16 : 18,
+    height: 1.3,
     fontWeight: FontWeight.w700,
     letterSpacing: 0,
   );
 
-  static const body = TextStyle(
+  static TextStyle get body => TextStyle(
     fontFamily: 'Manrope',
-    fontSize: 16,
-    height: 22 / 16,
+    fontSize: defaultTargetPlatform == TargetPlatform.windows ? 14 : 16,
+    height: 1.4,
     fontWeight: FontWeight.w500,
     letterSpacing: 0,
   );
 
-  static const meta = TextStyle(
+  static TextStyle get meta => TextStyle(
     fontFamily: 'Manrope',
-    fontSize: 14,
-    height: 18 / 14,
+    fontSize: defaultTargetPlatform == TargetPlatform.windows ? 12 : 14,
+    height: 1.4,
     fontWeight: FontWeight.w500,
     letterSpacing: 0.1,
   );
@@ -375,6 +375,7 @@ const _inputBorder = OutlineInputBorder(
 /// On TV, Material's focus overlays are transparent so only `FocusRing` (lib/kit/focus.dart) marks focus.
 /// The phone theme is unchanged.
 ThemeData flickTheme({bool tv = false}) {
+  final desktop = defaultTargetPlatform == TargetPlatform.windows;
   ButtonStyle focus(ButtonStyle style) {
     if (!tv) return style;
     final overlay = style.overlayColor;
@@ -466,7 +467,7 @@ ThemeData flickTheme({bool tv = false}) {
       TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
     }),
     extensions: <ThemeExtension<dynamic>>[FlickColors.afterglow],
-    iconTheme: const IconThemeData(color: FlickTokens.textPrimary),
+    iconTheme: IconThemeData(color: FlickTokens.textPrimary, size: desktop ? 20 : tv ? 22 : 24),
     appBarTheme: AppBarThemeData(
       backgroundColor: FlickTokens.background,
       foregroundColor: FlickTokens.textPrimary,
@@ -475,7 +476,7 @@ ThemeData flickTheme({bool tv = false}) {
       elevation: 0,
       scrolledUnderElevation: 0,
       titleSpacing: FlickTokens.pageGutter,
-      titleTextStyle: text.titleLarge,
+      titleTextStyle: desktop ? FlickTv.page : text.titleLarge,
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: FlickTokens.surface1,
@@ -570,7 +571,9 @@ ThemeData flickTheme({bool tv = false}) {
         foregroundColor: FlickTokens.textPrimary,
         disabledForegroundColor:
             FlickTokens.textPrimary.withValues(alpha: 0.38),
-        minimumSize: const Size(48, 48),
+        minimumSize: desktop ? const Size(32, 32) : const Size(48, 48),
+        padding: desktop ? const EdgeInsets.all(6) : null,
+        iconSize: desktop ? 20 : null,
         tapTargetSize: MaterialTapTargetSize.padded,
         visualDensity: VisualDensity.standard,
         shape: _controlShape,
@@ -684,7 +687,7 @@ ThemeData flickTheme({bool tv = false}) {
           Radius.circular(FlickTokens.modalRadius),
         ),
       ),
-      titleTextStyle: text.titleLarge,
+      titleTextStyle: desktop ? FlickTv.page : text.titleLarge,
       contentTextStyle: text.bodyMedium,
       iconColor: FlickTokens.textPrimary,
     ),

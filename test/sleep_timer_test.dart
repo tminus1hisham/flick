@@ -307,6 +307,7 @@ void main() {
     tearDown(() => device.tv = false);
 
     Future<void> pumpRow(WidgetTester tester, {bool live = false, Size size = const Size(360, 640), double scale = 1}) async {
+      await tester.pumpWidget(const SizedBox());
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -320,18 +321,21 @@ void main() {
           ])),
         ),
       ));
+      await tester.tap(find.text('Sleep timer'));
+      await tester.pump();
     }
 
     testWidgets('opens on Off, and a choice starts the time left, which keeps counting', (tester) async {
       await pumpRow(tester);
-      expect(find.text('Off'), findsNWidgets(2), reason: 'the value and the choice');
+      expect(find.text('Stops · Off'), findsOneWidget);
+      expect(find.text('Off'), findsOneWidget);
       await tester.tap(find.text('15 min'));
       await tester.pump();
       expect(timer.choice, SleepChoice.min15);
-      expect(find.text('15:00'), findsOneWidget);
+      expect(find.text('Stops · 15:00'), findsOneWidget);
       pass(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('14:59'), findsOneWidget);
+      expect(find.text('Stops · 14:59'), findsOneWidget);
     });
 
     testWidgets('shows the timer turning off by itself, as the player does at expiry', (tester) async {
@@ -340,13 +344,14 @@ void main() {
       timer.choose(SleepChoice.off);
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('15:00'), findsNothing);
-      expect(find.text('Off'), findsNWidgets(2));
+      expect(find.text('Stops · Off'), findsOneWidget);
+      expect(find.text('Off'), findsOneWidget);
     });
 
     testWidgets('end of this video reads as such, and live does not offer it', (tester) async {
       timer.choose(SleepChoice.endOfVideo);
       await pumpRow(tester);
-      expect(find.text('End of video'), findsOneWidget);
+      expect(find.text('Stops · End of video'), findsOneWidget);
       expect(find.text('End of this video'), findsOneWidget);
       await pumpRow(tester, live: true);
       expect(find.text('End of this video'), findsNothing);
@@ -376,11 +381,11 @@ void main() {
         device.tv = tv;
         timer.choose(SleepChoice.min90);
         await pumpRow(tester, size: size, scale: 1.3);
-        expect(find.text('1:30:00'), findsOneWidget);
+        expect(find.text('Stops · 1:30:00'), findsOneWidget);
         expect(tester.takeException(), isNull);
         timer.choose(SleepChoice.endOfVideo);
         await tester.pump(const Duration(seconds: 1));
-        expect(find.text('End of video'), findsOneWidget);
+        expect(find.text('Stops · End of video'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }

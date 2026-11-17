@@ -42,26 +42,21 @@ void main() {
       await tester.pumpAndSettle();
       final route = ModalRoute.of(tester.element(find.byType(SpeedPanel)))!;
       expect(route.transitionDuration, Duration.zero);
-      expect(tester.widget<Slider>(find.byType(Slider)).value, 1);
-      if (tv) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      } else {
-        final slider = find.byType(Slider);
-        await tester.tapAt(tester.getTopRight(slider) + const Offset(-24, 24));
-      }
+      expect(find.byType(PageView), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
-      expect(selected, tv ? 1.25 : 4);
+      expect(selected, 1.25);
       await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
       expect(find.byType(SpeedPanel), findsNothing);
       await tester.tap(find.text('Open volume'));
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byType(Slider)).height, greaterThanOrEqualTo(48));
+      expect(find.byType(Slider), findsNothing);
+      expect(tester.getSize(find.byTooltip('Increase volume')).height, greaterThanOrEqualTo(48));
       if (tv) {
         expect(find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing), findsWidgets);
       }
-      await tester.ensureVisible(find.text('Done'));
-      await tester.tap(find.text('Done'));
+      await tester.tap(find.byTooltip('Close volume'));
       await tester.pumpAndSettle();
       expect(find.byType(VolumePanel), findsNothing);
       expect(tester.takeException(), isNull);
