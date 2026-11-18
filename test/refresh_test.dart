@@ -44,6 +44,32 @@ void main() {
     });
   }
 
+  testWidgets('pull feedback follows the drag instead of jumping to its resting position', (tester) async {
+    await pump(tester, () async {}, ListView(children: const [Text('Content')]));
+    final gesture = await tester.startGesture(tester.getCenter(find.byType(ListView)));
+    await gesture.moveBy(const Offset(0, 70));
+    await tester.pump();
+    final first = tester.getTopLeft(find.byIcon(Icons.refresh)).dy;
+    await gesture.moveBy(const Offset(0, 50));
+    await tester.pump();
+    expect(tester.getTopLeft(find.byIcon(Icons.refresh)).dy, greaterThan(first));
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('repeated refresh callbacks share the pending request', (tester) async {
+    var calls = 0;
+    final pending = Completer<void>();
+    await pump(tester, () { calls++; return pending.future; }, ListView());
+    final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh;
+    final first = refresh();
+    final second = refresh();
+    expect(calls, 1);
+    pending.complete();
+    await Future.wait([first, second]);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('placeholder can be pulled; refresh failures remain retryable', (tester) async {
     var calls = 0;
     await pump(tester, () async { if (++calls == 1) throw StateError('offline'); },

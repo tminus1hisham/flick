@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../kit/hover_icon.dart';
 import '../addons.dart';
 import '../anime.dart';
 import '../kit/focus.dart';
@@ -46,13 +47,13 @@ class _AnimeTabState extends State<AnimeTab> {
   bool _busy = false, _searched = false;
   int _generation = 0;
 
-  Future<void> _find(String query) async {
+  Future<void> _find(String query, {bool refresh = false}) async {
     final token = ++_generation;
     setState(() {
       _busy = query.trim().isNotEmpty;
       _searched = _busy;
       _error = null;
-      _results = [];
+      if (!refresh) _results = [];
     });
     if (!_busy) return;
     try {
@@ -190,7 +191,7 @@ class _AnimeTabState extends State<AnimeTab> {
                           labelText: 'Search anime',
                           constraints: const BoxConstraints(minHeight: 56),
                           prefixIcon: const Icon(Icons.search),
-                          suffixIcon: IconButton(
+                          suffixIcon: HoverIcon(child: IconButton(
                             tooltip: 'Search anime',
                             constraints: const BoxConstraints(
                               minWidth: FlickTokens.minTouchTarget,
@@ -198,7 +199,7 @@ class _AnimeTabState extends State<AnimeTab> {
                             ),
                             onPressed: () => _find(_search.text),
                             icon: const Icon(Icons.arrow_forward),
-                          ),
+                          )),
                         ),
                       ),
                     ),
@@ -265,9 +266,9 @@ class _AnimeTabState extends State<AnimeTab> {
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
-                            child: FlickRefresh(onRefresh: () => _find(_search.text),
+                            child: FlickRefresh(onRefresh: () => _find(_search.text, refresh: true),
                               scrollable: _busy || (_searched && (_error != null || _results.isNotEmpty)),
-                              child: _busy
+                              child: _busy && _results.isEmpty
                                 ? const GridSkeleton(padding: EdgeInsets.zero)
                                 : !_searched
                                 ? const SizedBox.shrink()

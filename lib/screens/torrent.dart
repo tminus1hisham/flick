@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../kit/hover_icon.dart';
 import '../addons.dart' show Subtitle;
 import '../kit/route.dart';
 import '../kit/sheet.dart';
@@ -43,11 +44,11 @@ class MagnetButton extends StatelessWidget {
   const MagnetButton({super.key});
 
   @override
-  Widget build(BuildContext context) => TvControl(child: IconButton(
+  Widget build(BuildContext context) => TvControl(child: HoverIcon(child: IconButton(
       icon: const Icon(Icons.add_link),
       tooltip: 'Stream a link',
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      onPressed: () => openMagnet(context)));
+      onPressed: () => openMagnet(context))));
 }
 
 class _MagnetDialog extends StatefulWidget {

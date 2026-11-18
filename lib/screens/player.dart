@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../kit/hover_icon.dart';
 import '../kit/route.dart';
 import '../kit/focus.dart';
 import '../history.dart';
@@ -25,6 +26,7 @@ import '../companion.dart';
 import '../companion_playback.dart';
 import 'companion.dart';
 import '../player_engine.dart';
+import '../desktop_fullscreen.dart';
 import '../pip.dart';
 import '../live.dart';
 import '../queue.dart';
@@ -761,6 +763,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   // Up Next pushes the next player before this one is disposed: only the last
   // one out restores the system bars and rotation.
   static int _live = 0;
+  static bool _windowWasFullscreen = false;
+  static Future<void>? _windowRestore;
 
   @override
   void initState() {
@@ -804,7 +808,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       _since = DateTime.now();
     }
     _openSleep();
-    _live++;
+    if (_live++ == 0 && device.desktop && _windowRestore == null) {
+      _windowWasFullscreen = desktopFullscreen.value;
+    }
     _pagePresentation();
     screenBrightness.open();
     _pip.addListener(_pipChanged);
@@ -1199,7 +1205,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         return;
       }
       final meta = _knownMeta;
-      final result = await showFlickSheet<Object>(
+      final result = await showCompletion(
         context,
         (_) => FutureBuilder<catalog.Meta?>(
           future: _completionMeta,
@@ -2734,6 +2740,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     _player.dispose();
     if (--_live == 0) {
+      if (device.desktop) {
+        _windowRestore = setDesktopFullscreen(_windowWasFullscreen)
+            .catchError((Object e) => debugPrint('restore fullscreen: $e'))
+            .whenComplete(() => _windowRestore = null);
+      }
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       SystemChrome.setPreferredOrientations([]);
     }
@@ -3533,11 +3544,13 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
     ];
     final tools = Builder(
-      builder: (routeContext) => IconButton(
-        tooltip: 'Player tools',
-        onPressed: () => _showTools(routeContext),
-        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-        icon: const Icon(Icons.tune),
+      builder: (routeContext) => HoverIcon(
+        child: IconButton(
+          tooltip: 'Player tools',
+          onPressed: () => _showTools(routeContext),
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: const Icon(Icons.tune),
+        ),
       ),
     );
     final theme = MaterialVideoControlsThemeData(
@@ -3580,12 +3593,14 @@ class _PlayerScreenState extends State<PlayerScreen>
       bottomButtonBar: [
         if (_hasQueue)
           Builder(
-            builder: (routeContext) => IconButton(
-              tooltip: widget.live
-                  ? 'Live queue and servers'
-                  : 'Playback queue',
-              onPressed: () => _showQueue(routeContext),
-              icon: const Icon(Icons.playlist_play),
+            builder: (routeContext) => HoverIcon(
+              child: IconButton(
+                tooltip: widget.live
+                    ? 'Live queue and servers'
+                    : 'Playback queue',
+                onPressed: () => _showQueue(routeContext),
+                icon: const Icon(Icons.playlist_play),
+              ),
             ),
           ),
         if (widget.live)
@@ -3614,28 +3629,34 @@ class _PlayerScreenState extends State<PlayerScreen>
           builder: (context, _) {
             // The controls reuse this widget after hiding, so read live state.
             final muted = _player.state.volume == 0;
-            return IconButton(
-              tooltip: muted ? 'Volume (muted)' : 'Volume',
-              onPressed: () => _showVolume(context),
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+            return HoverIcon(
+              child: IconButton(
+                tooltip: muted ? 'Volume (muted)' : 'Volume',
+                onPressed: () => _showVolume(context),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: Icon(muted ? Icons.volume_off : Icons.volume_up),
+              ),
             );
           },
         ),
-        IconButton(
-          tooltip: 'Subtitles',
-          focusNode: _portraitLive ? _entryFocus : null,
-          onPressed: _openTracks,
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.closed_caption_outlined),
+        HoverIcon(
+          child: IconButton(
+            tooltip: 'Subtitles',
+            focusNode: _portraitLive ? _entryFocus : null,
+            onPressed: _openTracks,
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            icon: const Icon(Icons.closed_caption_outlined),
+          ),
         ),
         tools,
         if (widget.resolveEpisode != null)
           Builder(
-            builder: (routeContext) => IconButton(
-              tooltip: 'Episodes',
-              onPressed: () => _showEpisodes(routeContext),
-              icon: const Icon(Icons.video_library_outlined),
+            builder: (routeContext) => HoverIcon(
+              child: IconButton(
+                tooltip: 'Episodes',
+                onPressed: () => _showEpisodes(routeContext),
+                icon: const Icon(Icons.video_library_outlined),
+              ),
             ),
           ),
         if (widget.next != null)
@@ -3655,10 +3676,12 @@ class _PlayerScreenState extends State<PlayerScreen>
               : StreamBuilder<bool>(
                   stream: _player.stream.playing,
                   initialData: _player.state.playing,
-                  builder: (_, playing) => IconButton(
-                    tooltip: 'Picture-in-picture',
-                    onPressed: playing.data == true ? _enterPip : null,
-                    icon: const Icon(Icons.picture_in_picture_alt),
+                  builder: (_, playing) => HoverIcon(
+                    child: IconButton(
+                      tooltip: 'Picture-in-picture',
+                      onPressed: playing.data == true ? _enterPip : null,
+                      icon: const Icon(Icons.picture_in_picture_alt),
+                    ),
                   ),
                 ),
         ),
@@ -4111,11 +4134,19 @@ class _PlayerScreenState extends State<PlayerScreen>
                   vertical: 10,
                 ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (selected) ...[
-                      const SlashMarker(),
-                      const SizedBox(width: 8),
-                    ],
+                    Padding(
+                      padding: const EdgeInsets.only(top: FlickTokens.grid),
+                      child: Visibility(
+                        visible: selected,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: const SlashMarker(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: ExcludeSemantics(
                         child: Column(
@@ -4159,6 +4190,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           children: [
             if (_languages)
               FocusFrame.button(
+                iconOnly: true,
                 semanticLabel: 'Back to subtitles',
                 onActivate: () => _tvLanguages(false),
                 child: const SizedBox.square(
@@ -4183,6 +4215,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             Tooltip(
               message: 'Close subtitles',
               child: FocusFrame.button(
+                iconOnly: true,
                 semanticLabel: 'Close subtitles',
                 focusNode: _trackCloseFocus,
                 onActivate: () => _togglePanel(false),
@@ -4412,16 +4445,18 @@ class _SeekButton extends StatelessWidget {
     builder: (_, buffering) {
       return ExcludeSemantics(
         excluding: buffering.data ?? false,
-        child: IconButton(
-          tooltip: back ? 'Back 10 seconds' : 'Forward 10 seconds',
-          onPressed: onPressed,
-          iconSize: 28,
-          color: FlickTokens.textPrimary,
-          constraints: const BoxConstraints(
-            minWidth: FlickTokens.minTouchTarget,
-            minHeight: FlickTokens.minTouchTarget,
+        child: HoverIcon(
+          child: IconButton(
+            tooltip: back ? 'Back 10 seconds' : 'Forward 10 seconds',
+            onPressed: onPressed,
+            iconSize: 28,
+            color: FlickTokens.textPrimary,
+            constraints: const BoxConstraints(
+              minWidth: FlickTokens.minTouchTarget,
+              minHeight: FlickTokens.minTouchTarget,
+            ),
+            icon: Icon(back ? Icons.replay_10 : Icons.forward_10),
           ),
-          icon: Icon(back ? Icons.replay_10 : Icons.forward_10),
         ),
       );
     },

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'hover_icon.dart';
 
 /// Controlled favourite / like toggle.
 ///
@@ -67,7 +68,7 @@ class _ToggleActionState extends State<ToggleAction> {
       child: Tooltip(
         message: label,
         excludeFromSemantics: true,
-        child: AnimatedScale(
+        child: HoverIcon(enabled: enabled, child: AnimatedScale(
           scale: _down && !reduceMotion ? 0.97 : 1,
           duration: reduceMotion ? Duration.zero : FlickTokens.stateDuration,
           curve: FlickTokens.curveIn,
@@ -112,7 +113,7 @@ class _ToggleActionState extends State<ToggleAction> {
               ),
             ),
           ),
-        ),
+        )),
       ),
     );
   }

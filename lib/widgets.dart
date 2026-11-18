@@ -48,8 +48,8 @@ class NetImage extends StatelessWidget {
                 color: Theme.of(context).colorScheme.surfaceContainerLow,
                 child: AnimatedOpacity(
                   opacity: frame == null ? 0 : 1,
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
+                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.artworkFadeDuration,
+                  curve: FlickTokens.curveIn,
                   child: child,
                 ),
               ),

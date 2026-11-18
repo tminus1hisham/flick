@@ -45,8 +45,8 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
   await tester.pump();
 }
 
-int _rings(WidgetTester tester) => tester.widgetList<CustomPaint>(find.byType(CustomPaint))
-  .where((w) => w.foregroundPainter is FocusRing).length;
+int _tints(WidgetTester tester) => tester.widgetList<CustomPaint>(find.byType(CustomPaint))
+  .where((w) => w.foregroundPainter is FocusTint).length;
 
 void main() {
   testWidgets('automatically paused HTTP download says Waiting for playback and offers manual Pause', (tester) async {
@@ -68,7 +68,7 @@ void main() {
   });
 
   for (final status in [TaskStatus.running, TaskStatus.paused, TaskStatus.failed]) {
-    testWidgets('TV HTTP $status action activates once with a visible ring', (tester) async {
+    testWidgets('TV HTTP $status action activates once with a visible tint', (tester) async {
       final old = downloads;
       final fake = _Downloads();
       downloads = fake;
@@ -79,7 +79,7 @@ void main() {
         record: TaskRecord(task, status, 0.5, 100), poster: File('missing'), stream: stream)]));
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      expect(_rings(tester), 1);
+      expect(_tints(tester), 1);
       await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.pump();
       expect(fake.calls, [status == TaskStatus.running ? 'pause' : status == TaskStatus.paused ? 'resume' : 'retry']);
@@ -103,6 +103,10 @@ void main() {
     var plays = 0;
     await _pump(tester, ListView(children: [native.DownloadRow(download: download, onPlay: (_) => plays++)]));
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing), findsOneWidget,
+      reason: 'downloaded title playback retains its outline');
+    expect(_tints(tester), 0);
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     expect(plays, 1);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
@@ -113,11 +117,11 @@ void main() {
     expect(find.text('Delete download'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
-    expect(_rings(tester), greaterThan(0));
+    expect(_tints(tester), greaterThan(0));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(FocusManager.instance.primaryFocus, same(menu));
-    expect(_rings(tester), 1);
+    expect(_tints(tester), 1);
     expect(tester.takeException(), isNull);
   });
 
@@ -176,7 +180,7 @@ void main() {
         final row = tester.getRect(find.text('raw/season-pack/Episode-$selected.mkv'));
         expect(row.top, greaterThan(0));
         expect(row.bottom, lessThan(540));
-        expect(_rings(tester), greaterThan(0));
+        expect(_tints(tester), greaterThan(0));
         expect(find.text('raw/season-pack'), findsNothing);
       }
       expect(tester.takeException(), isNull);

@@ -302,14 +302,13 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     Tooltip(message: label, excludeFromSemantics: true, child: Semantics(enabled: action != null, toggled: selected ? true : null, child: FocusFrame.button(focusNode: node, semanticLabel: label, onActivate: action == null ? null : () {
       action();
       if (device.desktop) _arm();
-    },
+    }, iconOnly: disc || iconOnly,
       radius: disc ? FlickTokens.minTouchTarget : FlickTokens.controlRadius,
       child: Container(constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
         padding: EdgeInsets.symmetric(horizontal: device.desktop && disc ? 8 : disc || iconOnly ? 14 : 16,
           vertical: device.desktop && disc ? 8 : disc || iconOnly ? 14 : 12),
-        decoration: disc && !device.desktop ? const BoxDecoration(color: FlickTokens.surface2, shape: BoxShape.circle) : null,
         child: Row(mainAxisSize: MainAxisSize.min, children: [DecoratedBox(
-          decoration: device.desktop && disc ? const BoxDecoration(color: FlickTokens.surface2, shape: BoxShape.circle) : const BoxDecoration(),
+          decoration: const BoxDecoration(),
           child: Padding(padding: EdgeInsets.all(device.desktop && disc ? 6 : 0), child: Icon(icon, size: disc || iconOnly ? 20 : 24,
           color: action == null ? FlickTokens.textSecondary : selected ? FlickTokens.accent : FlickTokens.textPrimary))),
           if (!disc && !iconOnly) ...[const SizedBox(width: 8), Text(label, style: FlickTv.meta)],

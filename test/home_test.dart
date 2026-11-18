@@ -28,14 +28,18 @@ class HomeAddons extends Addons {
   final source = Addon({'id': 'cinemeta', 'name': 'Cinemeta', 'resources': ['meta'], 'types': ['movie', 'series']},
     'https://example.test', bundled: true);
   bool fail = false;
+  bool moviesOnly = false;
+  void changed() => notifyListeners();
   Future<List<MetaPreview>>? hold;
   final requests = <String>[];
+  final queries = <String?>[];
   @override
-  List<Catalog> get catalogs => [for (final type in ['movie', 'series'])
+  List<Catalog> get catalogs => [for (final type in moviesOnly ? ['movie'] : ['movie', 'series'])
     (addon: source, type: type, id: 'top', name: 'Popular', searchable: true, genres: const [])];
   @override
   Future<List<MetaPreview>> catalog(Catalog c, {String? search, String? genre, int skip = 0}) async {
     requests.add(c.type);
+    queries.add(search);
     if (hold != null) return hold!;
     if (fail && c.type == 'series') throw StateError('offline');
     return c.type == 'series' ? [show, show] : [film, other, film];
@@ -71,6 +75,57 @@ void main() {
         textScaler: TextScaler.linear(scale), disableAnimations: reduce), child: Scaffold(body: child is FeaturedTitles ? SingleChildScrollView(child: child) : child))));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('desktop hover reveals inline search without focus theft; click focuses and typing searches', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await pump(tester, const Shortcuts(shortcuts: {SingleActivator(LogicalKeyboardKey.escape): DismissIntent()},
+      child: DiscoverScreen()), tv: true, reduce: true, scale: 1);
+    final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(0, 0));
+    final action = tester.getCenter(find.byTooltip('Browse / Search'));
+    await mouse.moveTo(action);
+    await tester.pumpAndSettle();
+    expect(find.byType(BrowseScreen), findsNothing);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isFalse);
+    await tester.tapAt(action);
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
+    await tester.enterText(find.byType(TextField), 'film');
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(fake.queries.whereType<String>(), isEmpty);
+    await tester.pump(const Duration(milliseconds: 1)); await tester.pumpAndSettle();
+    expect(fake.queries.whereType<String>().toSet(), {'film'});
+    expect(find.text('Movies'), findsNothing);
+    fake.moviesOnly = true; fake.changed(); await tester.pumpAndSettle();
+    expect(find.text('Featured show'), findsNothing);
+    await tester.enterText(find.byType(TextField), ''); await tester.pumpAndSettle();
+    expect(find.byType(FeaturedTitles), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    await mouse.moveTo(const Offset(0, 530)); await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Flick'), findsOneWidget);
+    await mouse.removePointer();
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('home refresh retains visible rows until the pending requests finish', (tester) async {
+    await pump(tester, const DiscoverScreen(), reduce: true);
+    final hero = tester.state(find.byType(FeaturedTitles));
+    final pending = Completer<List<MetaPreview>>();
+    fake.hold = pending.future;
+    final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pump();
+    expect(tester.state(find.byType(FeaturedTitles)), same(hero));
+    pending.complete([other]);
+    await refresh; await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final tv in [false, true]) {
     testWidgets('Watch Again appears on completion, deduplicates shows and opens titles on tv=$tv', (tester) async {
@@ -190,6 +245,7 @@ void main() {
     await tester.tap(find.byTooltip('Browse / Search'));
     await tester.pumpAndSettle();
     expect(find.byType(BrowseScreen), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

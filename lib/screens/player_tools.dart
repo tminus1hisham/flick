@@ -83,10 +83,10 @@ class _PlayerToolsPanelState extends State<PlayerToolsPanel> {
       child: Padding(padding: const EdgeInsets.all(FlickTokens.railGap),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            if (_detail != null) FocusFrame.button(semanticLabel: 'Back to player tools', onActivate: _back,
+            if (_detail != null) FocusFrame.button(iconOnly: true, semanticLabel: 'Back to player tools', onActivate: _back,
               child: const SizedBox.square(dimension: 48, child: Icon(Icons.arrow_back, size: 20))),
             Expanded(child: Text(_detail ?? widget.title, style: context.tv ? FlickTv.railHeading : FlickText.cardTitle)),
-            Tooltip(message: 'Close ${widget.title}', child: FocusFrame.button(
+            Tooltip(message: 'Close ${widget.title}', child: FocusFrame.button(iconOnly: true,
               semanticLabel: 'Close ${widget.title}', onActivate: () { setState(() => _detail = null); Navigator.pop(context); },
               child: const SizedBox.square(dimension: 48, child: Icon(Icons.close, size: 20)))),
           ]),
@@ -428,7 +428,6 @@ class _LockOverlayState extends State<LockOverlay> with SingleTickerProviderStat
       clipBehavior: Clip.antiAlias,
       constraints: const BoxConstraints(minWidth: FlickTokens.minTouchTarget, minHeight: FlickTokens.minTouchTarget),
       decoration: BoxDecoration(color: FlickTokens.surface1.withValues(alpha: 0.85), borderRadius: radius),
-      foregroundDecoration: BoxDecoration(borderRadius: radius, border: Border.all(color: FlickTokens.textPrimary, width: FlickTokens.grid / 4)),
       child: Stack(children: [
         if (!still)
           Positioned.fill(child: AnimatedBuilder(
@@ -586,10 +585,10 @@ class _ToolButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected ? FlickTokens.surface2 : null,
                 borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-                border: Border.all(color: selected ? FlickTokens.textPrimary : FlickTokens.outline),
               ),
               child: ExcludeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (selected) ...[const SlashMarker(), const SizedBox(width: FlickTokens.grid * 2)],
+                Visibility(visible: selected, maintainSize: true, maintainAnimation: true, maintainState: true,
+                  child: const SlashMarker()), const SizedBox(width: FlickTokens.grid * 2),
                 Flexible(child: Text(label,
                     style: (tv ? FlickTv.body : FlickText.button).copyWith(fontWeight: selected ? FontWeight.bold : null))),
               ])),

@@ -372,19 +372,17 @@ const _inputBorder = OutlineInputBorder(
   borderSide: BorderSide.none,
 );
 
-/// On TV, Material's focus overlays are transparent so only `FocusRing` (lib/kit/focus.dart) marks focus.
-/// The phone theme is unchanged.
+/// Controls use quiet focus feedback on every platform; title outlines are explicit.
 ThemeData flickTheme({bool tv = false}) {
   final desktop = defaultTargetPlatform == TargetPlatform.windows;
   ButtonStyle focus(ButtonStyle style) {
-    if (!tv) return style;
     final overlay = style.overlayColor;
     return style.copyWith(
       overlayColor: WidgetStateProperty.resolveWith<Color?>(
         (states) => states.contains(WidgetState.focused) &&
                 !states.contains(WidgetState.pressed) &&
                 !states.contains(WidgetState.hovered)
-            ? Colors.transparent
+            ? FlickTokens.textPrimary.withValues(alpha: 0.08)
             : overlay?.resolve(states),
       ),
     );
@@ -457,7 +455,7 @@ ThemeData flickTheme({bool tv = false}) {
     canvasColor: FlickTokens.background,
     applyElevationOverlayColor: false,
     splashFactory: InkRipple.splashFactory,
-    focusColor: tv ? Colors.transparent : null,
+    focusColor: FlickTokens.textPrimary.withValues(alpha: 0.08),
     materialTapTargetSize: MaterialTapTargetSize.padded,
     visualDensity: VisualDensity.standard,
     // Windows runs the TV shell, so pages move as on Android TV, not with Windows' zoom.
@@ -568,6 +566,9 @@ ThemeData flickTheme({bool tv = false}) {
     ),
     iconButtonTheme: IconButtonThemeData(
       style: focus(IconButton.styleFrom(
+        backgroundColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        side: BorderSide.none,
         foregroundColor: FlickTokens.textPrimary,
         disabledForegroundColor:
             FlickTokens.textPrimary.withValues(alpha: 0.38),
@@ -609,7 +610,9 @@ ThemeData flickTheme({bool tv = false}) {
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
-      fillColor: FlickTokens.surface2,
+      fillColor: WidgetStateColor.resolveWith((states) => states.contains(WidgetState.focused)
+        ? Color.alphaBlend(FlickTokens.textPrimary.withValues(alpha: 0.08), FlickTokens.surface2)
+        : FlickTokens.surface2),
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(
         horizontal: 16,
@@ -619,12 +622,7 @@ ThemeData flickTheme({bool tv = false}) {
       border: _inputBorder,
       enabledBorder: _inputBorder,
       disabledBorder: _inputBorder,
-      focusedBorder: _inputBorder.copyWith(
-        borderSide: const BorderSide(
-          color: FlickTokens.textPrimary,
-          width: 2,
-        ),
-      ),
+      focusedBorder: _inputBorder,
       errorBorder: _inputBorder.copyWith(
         borderSide: const BorderSide(color: FlickTokens.danger),
       ),

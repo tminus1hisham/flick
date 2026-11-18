@@ -101,8 +101,20 @@ class FocusRing extends CustomPainter {
   bool shouldRepaint(FocusRing oldDelegate) => oldDelegate.radius != radius || oldDelegate.inset != inset;
 }
 
+/// Quiet feedback painted over controls so opaque button surfaces cannot hide it.
+class FocusTint extends CustomPainter {
+  const FocusTint({this.radius = FlickTokens.controlRadius});
+  final double radius;
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+    Paint()..color = FlickTokens.textPrimary.withValues(alpha: 0.08));
+  @override
+  bool shouldRepaint(FocusTint oldDelegate) => oldDelegate.radius != radius;
+}
+
 /// The single focus owner for a TV control: one focus node, Select / Enter → [onActivate], and the
-/// [FocusRing] while it has focus in keyboard (traditional) highlight mode.
+/// quiet feedback while focused; title artwork and episodes opt into [FocusRing].
 ///
 /// An `InkWell` or Material button inside must not take focus itself: give it `canRequestFocus: false`
 /// (wrap Material buttons in `ExcludeFocus`), or use [FocusFrame.button].
@@ -112,11 +124,12 @@ class FocusFrame extends StatefulWidget {
     this.onActivate,
     this.radius = FlickTokens.artworkRadius,
     this.lift = false,
+    this.outline = false,
     this.focusNode,
     this.autofocus = false,
     this.semanticLabel,
     super.key,
-  }) : compact = false;
+  }) : compact = false, iconOnly = false, _button = false;
 
   /// [child] with an ink press for touch; focus and the remote go through the frame.
   FocusFrame.button({
@@ -127,15 +140,17 @@ class FocusFrame extends StatefulWidget {
     this.autofocus = false,
     this.semanticLabel,
     this.compact = true,
+    this.outline = false,
+    this.iconOnly = false,
     super.key,
-  })  : lift = false,
+  })  : lift = false, _button = true,
         child = Material(
           type: MaterialType.transparency,
           child: InkWell(
             canRequestFocus: false,
             excludeFromSemantics: true,
             borderRadius: BorderRadius.circular(radius),
-            overlayColor: device.desktop ? const WidgetStatePropertyAll(Colors.transparent) : null,
+            overlayColor: device.desktop || iconOnly ? const WidgetStatePropertyAll(Colors.transparent) : null,
             onTap: onActivate,
             child: device.desktop && compact ? IconTheme.merge(data: const IconThemeData(size: 20), child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: FlickTokens.minTouchTarget, minHeight: FlickTokens.minTouchTarget),
@@ -149,10 +164,15 @@ class FocusFrame extends StatefulWidget {
 
   /// Posters and cards only: scale 1.03 with a soft shadow while focused. Never with reduced motion.
   final bool lift;
+
+  /// White outlines are reserved for title cards and episode rows.
+  final bool outline;
   final FocusNode? focusNode;
   final bool autofocus;
   final String? semanticLabel;
   final bool compact;
+  final bool iconOnly;
+  final bool _button;
 
   @override
   State<FocusFrame> createState() => _FocusFrameState();
@@ -162,7 +182,7 @@ class _FocusFrameState extends State<FocusFrame> {
   FocusNode? _own;
   bool _ring = false;
 
-  /// A mouse over the frame shows the same ring and lift as focus.
+  /// Icon actions grow on hover; keyboard and remote focus use quiet feedback.
   bool _hover = false;
 
   FocusNode get _node => widget.focusNode ?? (_own ??= FocusNode(debugLabel: 'FocusFrame'));
@@ -206,7 +226,8 @@ class _FocusFrameState extends State<FocusFrame> {
   @override
   Widget build(BuildContext context) {
     final onActivate = widget.onActivate;
-    final ring = (_ring || _hover) && (!device.desktop || !widget.compact || onActivate != null);
+    final ring = (_ring || (_hover && !widget.iconOnly)) &&
+        (!widget._button || onActivate != null);
     final lifted = ring && widget.lift && !MediaQuery.disableAnimationsOf(context);
     final radius = BorderRadius.circular(widget.radius);
     return Semantics(
@@ -229,12 +250,13 @@ class _FocusFrameState extends State<FocusFrame> {
             if (onActivate != null) ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => onActivate()),
           },
           child: AnimatedScale(
-            scale: lifted ? FlickTv.lift : 1,
-            duration: FlickTv.liftDuration,
+            scale: widget.iconOnly && _hover && onActivate != null && !MediaQuery.disableAnimationsOf(context)
+                ? 1 + (FlickTv.lift - 1) * 4 : lifted ? FlickTv.lift : 1,
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTv.liftDuration,
             curve: FlickTokens.curveIn,
             child: CustomPaint(
-              foregroundPainter: ring ? FocusRing(radius: widget.radius,
-                inset: device.desktop && widget.compact ? 8 + FlickTv.ringGap + FlickTv.ringWidth : 0) : null,
+              foregroundPainter: ring ? widget.outline
+                ? FocusRing(radius: widget.radius) : FocusTint(radius: widget.radius) : null,
               child: AnimatedContainer(
                 duration: FlickTv.liftDuration,
                 curve: FlickTokens.curveIn,
@@ -262,10 +284,11 @@ class SlashMarker extends StatelessWidget {
   Widget build(BuildContext context) {
     // Grows with the text it marks.
     final height = MediaQuery.textScalerOf(context).scale(FlickTv.slashHeight);
-    return CustomPaint(
-      size: Size((FlickTv.slashWidth + _lean) * height / FlickTv.slashHeight, height),
-      painter: const _SlashPainter(),
-    );
+    return Align(widthFactor: 1, heightFactor: 1, child: SizedBox(
+      width: (FlickTv.slashWidth + _lean) * height / FlickTv.slashHeight,
+      height: height,
+      child: const CustomPaint(painter: _SlashPainter()),
+    ));
   }
 }
 

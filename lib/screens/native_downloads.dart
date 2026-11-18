@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../kit/hover_icon.dart';
 import '../downloads.dart';
 import '../kit/sheet.dart';
 import '../kit/task_panel.dart';
@@ -273,7 +274,7 @@ class _DownloadRowState extends State<DownloadRow> {
                     ].join(', '),
                     onTap: ready ? () => widget.onPlay(d) : null,
                     excludeSemantics: true,
-                    child: TvControl(child: InkWell(
+                    child: TvControl(outline: true, child: InkWell(
                       borderRadius: BorderRadius.circular(
                         FlickTokens.artworkRadius,
                       ),
@@ -327,14 +328,14 @@ class _DownloadRowState extends State<DownloadRow> {
                     )),
                   ),
                 ),
-                Builder(builder: (anchor) => TvControl(child: IconButton(
+                Builder(builder: (anchor) => TvControl(child: HoverIcon(child: IconButton(
                   tooltip: 'More actions for ${d.playback.title}',
                   style: IconButton.styleFrom(
                     animationDuration: _duration(context),
                   ),
                   onPressed: _busy ? null : () => _more(anchor),
                   icon: const Icon(Icons.more_horiz_rounded),
-                ))),
+                )))),
               ],
             ),
             const SizedBox(height: FlickTokens.railGap),

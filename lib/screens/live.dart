@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../kit/hover_icon.dart';
 import '../kit/focus.dart';
 import '../kit/choice.dart';
 import '../kit/refresh.dart';
@@ -79,9 +80,9 @@ class _LiveTabState extends State<LiveTab> {
     setState(() {});
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool refresh = false}) async {
     final token = ++_generation;
-    setState(() { _loaded = true; _busy = true; _error = null; _events = []; });
+    setState(() { _loaded = true; _busy = true; _error = null; if (!refresh) { _events = []; } });
     try {
       final events = await _client.events(_sport);
       if (mounted && token == _generation) setState(() => _events = events);
@@ -104,7 +105,7 @@ class _LiveTabState extends State<LiveTab> {
           onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const LiveMultiviewScreen())),
           child: const Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.grid_view_rounded, size: 20), SizedBox(width: 8), Text('Multiview')])),
-        IconButton(tooltip: 'Refresh events', onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh)),
+        HoverIcon(child: IconButton(tooltip: 'Refresh events', onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh))),
       ]),
       const SizedBox(height: 8),
       SingleChildScrollView(scrollDirection: Axis.horizontal,
@@ -129,8 +130,8 @@ class _LiveTabState extends State<LiveTab> {
           labelText: 'Search games',
           hintText: 'Team, game or league',
           prefixIcon: const Icon(Icons.search),
-          suffixIcon: _search.text.isEmpty ? null : IconButton(
-            tooltip: 'Clear search', onPressed: _clearSearch, icon: const Icon(Icons.close)),
+          suffixIcon: _search.text.isEmpty ? null : HoverIcon(child: IconButton(
+            tooltip: 'Clear search', onPressed: _clearSearch, icon: const Icon(Icons.close))),
         ),
       ),
       const SizedBox(height: 12),
@@ -142,9 +143,9 @@ class _LiveTabState extends State<LiveTab> {
           context.tv ? FlickTv.gridPad : FlickTokens.pageGutter, 0),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             header,
-            Expanded(child: FlickRefresh(onRefresh: _load,
+            Expanded(child: FlickRefresh(onRefresh: () => _load(refresh: true),
               feedback: _busy ? const SizedBox.shrink() : LiveLoading(sport: _sport, label: 'Refreshing events…', compact: true),
-              child: _busy ? ListView(children: [LiveLoading(sport: _sport, label: 'Loading events…')])
+              child: _busy && _events.isEmpty ? ListView(children: [LiveLoading(sport: _sport, label: 'Loading events…')])
               : _error != null ? _LiveNotice(_error!, retry: _load)
               : _events.isEmpty ? _LiveNotice('No events for ${liveSports[_sport]}.', retry: _load)
               : events.isEmpty ? _LiveNotice('No games match your search.', retry: _clearSearch, actionLabel: 'Clear search')

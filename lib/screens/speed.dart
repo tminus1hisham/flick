@@ -98,7 +98,7 @@ class _SpeedPanelState extends State<SpeedPanel> {
     child: SizedBox(width: 336, child: Column(mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
         Expanded(child: Text('Playback speed', style: context.tv ? FlickTv.meta : FlickText.button)),
-        FocusFrame.button(semanticLabel: 'Close playback speed', onActivate: () => Navigator.pop(context),
+        FocusFrame.button(iconOnly: true, semanticLabel: 'Close playback speed', onActivate: () => Navigator.pop(context),
           child: const SizedBox(width: 48, height: 48, child: Icon(Icons.close, size: 20))),
       ]),
       Semantics(label: 'Playback speed', value: _wanted == _rate ? speedLabel(_rate)

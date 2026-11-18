@@ -21,7 +21,7 @@ class PlayerFeedback extends StatelessWidget {
             Expanded(child: Semantics(liveRegion: true,
               child: Text(message, style: context.tv ? FlickTv.body : FlickText.body))),
             const SizedBox(width: 12),
-            FocusFrame.button(autofocus: context.tv, semanticLabel: 'Dismiss message', onActivate: onDismiss,
+            FocusFrame.button(iconOnly: true, autofocus: context.tv, semanticLabel: 'Dismiss message', onActivate: onDismiss,
               child: const SizedBox.square(dimension: 48, child: Icon(Icons.close))),
           ])),
       ),

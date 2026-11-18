@@ -520,16 +520,16 @@ void main() {
     });
   }
 
-  testWidgets('i: entering the rail paints the ring on the selected item (Left, then Back)', (tester) async {
+  testWidgets('i: entering the rail paints the tint on the selected item (Left, then Back)', (tester) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await pumpApp(tester);
-    bool ring(String label) => find
+    bool tint(String label) => find
         .descendant(
           of: find.descendant(
               of: find.byType(FlickRail),
               matching: find.byWidgetPredicate((w) => w is FocusFrame && w.semanticLabel == label)),
-          matching: find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing),
+          matching: find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusTint),
         )
         .evaluate()
         .isNotEmpty;
@@ -537,16 +537,16 @@ void main() {
     for (final enter in [() => key(tester, LogicalKeyboardKey.arrowLeft), () => systemBack(tester)]) {
       leftmost(tester, DiscoverScreen).requestFocus();
       await tester.pumpAndSettle();
-      expect(ring('Discover'), isFalse);
+      expect(tint('Discover'), isFalse);
 
       await enter();
       expect(railFocus(), 'Discover');
-      expect(ring('Discover'), isTrue);
-      expect(ring('Anime'), isFalse);
+      expect(tint('Discover'), isTrue);
+      expect(tint('Anime'), isFalse);
     }
   });
 
-  testWidgets('j: while the rail slides open, the items are clipped to the panel; at rest the ring is whole', (tester) async {
+  testWidgets('j: while the rail slides open, focus feedback stays inside the panel', (tester) async {
     await pumpApp(tester);
     leftmost(tester, DiscoverScreen).requestFocus();
     await tester.pumpAndSettle();
@@ -564,15 +564,14 @@ void main() {
     final panel = tester.getRect(find.byKey(const ValueKey('rail-panel')));
     expect(panel.right, lessThan(FlickTv.railExpanded), reason: 'mid-slide');
     expect(clipRect().right, moreOrLessEquals(panel.right, epsilon: 0.01));
-    const ring = FlickTv.ringGap + FlickTv.ringWidth;
-    expect(tester.getRect(item).right + ring, lessThanOrEqualTo(panel.right),
-        reason: 'the item grows with the panel, so its ring is never cut open');
+    expect(tester.getRect(item).right, lessThanOrEqualTo(panel.right),
+        reason: 'feedback stays inside the sliding panel');
 
     await tester.pumpAndSettle();
-    final rest = tester.getRect(item).inflate(ring);
+    final rest = tester.getRect(item);
     final clipped = clipRect();
     expect(clipped.left <= rest.left && clipped.top <= rest.top && clipped.right >= rest.right && clipped.bottom >= rest.bottom,
-        isTrue, reason: 'ring $rest inside clip $clipped');
+        isTrue, reason: 'feedback $rest inside clip $clipped');
   });
 
   testWidgets('h: with reduced motion the rail expands in one frame', (tester) async {

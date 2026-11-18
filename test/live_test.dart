@@ -113,6 +113,24 @@ void main() {
     expect(find.text('Lakers'), findsOneWidget);
   });
 
+  testWidgets('refresh retains events while a sport change clears them', (tester) async {
+    final client = _Client();
+    await pump(tester, client);
+    client.pending[1]!.complete([event('Football game')]);
+    await tester.pumpAndSettle();
+    final refresh = tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+    await tester.pump();
+    expect(find.text('Football game'), findsOneWidget);
+    client.pending[1]!.complete([event('New football game')]);
+    await refresh; await tester.pumpAndSettle();
+    expect(find.text('New football game'), findsOneWidget);
+    await tester.tap(find.text('Basketball')); await tester.pump();
+    expect(find.text('New football game'), findsNothing);
+    client.pending[2]!.complete([event('Basketball game', sport: 2)]);
+    await tester.pumpAndSettle();
+    expect(find.text('Basketball game'), findsOneWidget);
+  });
+
   testWidgets('refreshing channels does not launch playback again', (tester) async {
     final client = _Client();
     await pump(tester, client);

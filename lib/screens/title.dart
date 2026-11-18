@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'package:background_downloader/background_downloader.dart' show TaskRecord, TaskStatus;
 
+import '../kit/hover_icon.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../downloads.dart' show DownloadState, Downloads;
@@ -181,7 +182,6 @@ class _SeasonHostState extends State<_SeasonHost> {
 }
 
 const _muted = TextStyle(color: FlickTokens.textSecondary);
-final _glass = FlickTokens.background.withValues(alpha: 0.45);
 const _titleBarHeight = 56.0;
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -278,7 +278,7 @@ class _TitleScreenState extends State<TitleScreen> {
           left: 8,
           right: 8,
           child: Row(children: [
-            BackButton(style: IconButton.styleFrom(backgroundColor: _glass)),
+            const HoverIcon(child: BackButton()),
             const Spacer(),
             ListenableBuilder(listenable: history, builder: (context, _) => FutureBuilder<Meta>(future: _meta, builder: (context, snapshot) {
               final m = snapshot.data;
@@ -287,16 +287,16 @@ class _TitleScreenState extends State<TitleScreen> {
                 (scope: videoScope(m.id, m.scope), title: m.name, subtitle: null, logo: m.logo, poster: m.poster,
                   type: m.type, videoId: m.id, season: null, episode: null, meta: m);
               if (p == null) {
-                return IconButton(tooltip: m == null ? 'Loading title details' : 'No episode available to cast',
-                  onPressed: null, icon: const Icon(Icons.cast), constraints: const BoxConstraints(minWidth: 48, minHeight: 48));
+                return HoverIcon(child: IconButton(tooltip: m == null ? 'Loading title details' : 'No episode available to cast',
+                  onPressed: null, icon: const Icon(Icons.cast), constraints: const BoxConstraints(minWidth: 48, minHeight: 48)));
               }
               return CompanionButton(playback: p, position: () => history.position(p.type, p.videoId, scope: p.scope));
             })),
-            IconButton(
+            HoverIcon(child: IconButton(
               tooltip: 'Sources',
               onPressed: () => _openSources(context),
               icon: const Icon(Icons.settings_outlined),
-            ),
+            )),
           ]),
         ),
       ]),
@@ -596,7 +596,7 @@ class _TvTitleAction extends StatelessWidget {
   final bool? selected;
 
   @override
-  Widget build(BuildContext context) => Tooltip(message: label, excludeFromSemantics: true, child: Semantics(toggled: selected, child: FocusFrame.button(
+  Widget build(BuildContext context) => Tooltip(message: label, excludeFromSemantics: true, child: Semantics(toggled: selected, child: FocusFrame.button(iconOnly: true,
     semanticLabel: label, onActivate: onActivate,
     child: SizedBox.square(dimension: FlickTokens.minTouchTarget,
       child: Icon(icon, size: 20, color: selected == true ? FlickTokens.accent : FlickTokens.textPrimary)),
@@ -711,7 +711,7 @@ class _StreamsScreenState extends State<StreamsScreen> {
       appBar: AppBar(title: const Text('Streams'), actions: [
         CompanionButton(playback: episodePlayback(meta, video), position: () =>
           history.position(meta.type, video.id, scope: videoScope(video.id, meta.scope))),
-        IconButton(tooltip: 'Sources', onPressed: () => _openSources(context), icon: const Icon(Icons.settings_outlined)),
+        HoverIcon(child: IconButton(tooltip: 'Sources', onPressed: () => _openSources(context), icon: const Icon(Icons.settings_outlined))),
         const SizedBox(width: 8),
       ]),
       body: FlickRefresh(onRefresh: () async { await _streams.currentState?.refresh(); }, child: CustomScrollView(slivers: [
@@ -1185,12 +1185,12 @@ class _StreamRowState extends State<_StreamRow> {
             enabled: !_queuing && !_queued,
             onTap: _queuing || _queued ? null : _download,
             excludeSemantics: true,
-            child: IconButton(
+            child: HoverIcon(child: IconButton(
               tooltip: downloadLabel,
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: Icon(_queued ? Icons.check : Icons.download_outlined),
               onPressed: _queuing || _queued ? null : _download,
-            ),
+            )),
           ),
         if (downloadable && stream.infoHash != null)
           ListenableBuilder(listenable: downloads, builder: (context, _) {
@@ -1347,7 +1347,7 @@ class _EpisodeRowState extends State<_EpisodeRow> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
         Expanded(child: _Press(
-          label: [name, ?date, ?status].join(', '),
+          outline: true, label: [name, ?date, ?status].join(', '),
           onTap: future
               ? null
               : widget.onSelect ?? () => Navigator.push(context, MaterialPageRoute(builder: (_) => StreamsScreen(meta, v))),
@@ -1407,11 +1407,11 @@ class _EpisodeRowState extends State<_EpisodeRow> {
 
 /// Scale 0.97 while pressed (not under reduced motion); one semantics node with [label].
 class _Press extends StatefulWidget {
-  const _Press({required this.label, required this.onTap, required this.child, this.link = false});
+  const _Press({required this.label, required this.onTap, required this.child, this.link = false, this.outline = false});
   final String label;
   final VoidCallback? onTap;
   final Widget child;
-  final bool link;
+  final bool link, outline;
 
   @override
   State<_Press> createState() => _PressState();
@@ -1423,6 +1423,7 @@ class _PressState extends State<_Press> {
   @override
   Widget build(BuildContext context) => context.tv
       ? FocusFrame.button(
+          outline: widget.outline,
           semanticLabel: widget.label,
           onActivate: widget.onTap,
           child: ExcludeSemantics(child: widget.child),

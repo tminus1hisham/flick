@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import '../kit/hover_icon.dart';
 import '../companion.dart';
 import '../companion_playback.dart';
 import '../kit/calibration.dart';
@@ -63,12 +64,12 @@ class CompanionButton extends StatelessWidget {
   final Duration Function()? position;
   final Future<void> Function()? pause;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: companion, builder: (_, _) => IconButton(
+  Widget build(BuildContext context) => ListenableBuilder(listenable: companion, builder: (_, _) => HoverIcon(child: IconButton(
     tooltip: companion.connected ? 'Screens · ${companion.deviceName}' : 'Play on a screen',
     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
     icon: Icon(companion.connected ? Icons.cast_connected : Icons.cast),
     onPressed: () => showCompanion(context, playback: playback, position: position, pause: pause),
-  ));
+  )));
 }
 
 Future<void> showCompanion(BuildContext context, {Playback? playback, Duration Function()? position,
@@ -185,10 +186,10 @@ class _CompanionSheetState extends State<_CompanionSheet> {
           Expanded(child: TextButton.icon(icon: const Icon(Icons.tv), label: Text('${d.name}${d.remembered ? ' · Paired' : ''}'),
             onPressed: _busy ? null : () => _run(() => companion.connect(d)))),
           if (d.remembered) ...[
-            IconButton(tooltip: 'Request takeover of ${d.name}', icon: const Icon(Icons.swap_horiz),
-              onPressed: _busy ? null : () => _run(() => companion.connect(d, takeover: true))),
-            IconButton(tooltip: 'Forget ${d.name}', icon: const Icon(Icons.link_off),
-              onPressed: _busy ? null : () => _run(() => companion.forget(d.id))),
+            HoverIcon(child: IconButton(tooltip: 'Request takeover of ${d.name}', icon: const Icon(Icons.swap_horiz),
+              onPressed: _busy ? null : () => _run(() => companion.connect(d, takeover: true)))),
+            HoverIcon(child: IconButton(tooltip: 'Forget ${d.name}', icon: const Icon(Icons.link_off),
+              onPressed: _busy ? null : () => _run(() => companion.forget(d.id)))),
           ],
         ]),
         TextButton(onPressed: () => setState(() => _manual = !_manual), child: const Text('Enter local address')),
@@ -226,13 +227,13 @@ class _RemoteButtonState extends State<_RemoteButton> {
   String? _error;
   @override
   Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
-    IconButton(tooltip: widget.label, constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    HoverIcon(child: IconButton(tooltip: widget.label, constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       icon: Icon(widget.icon), onPressed: _busy ? null : () async {
         setState(() { _busy = true; _error = null; });
         try { await companion.send(widget.action, args: widget.args); }
         catch (_) { if (mounted) setState(() => _error = 'Could not ${widget.label.toLowerCase()}.'); }
         finally { if (mounted) setState(() => _busy = false); }
-      }),
+      })),
     if (_error != null) Semantics(liveRegion: true, child: Tooltip(message: _error!, child: const Icon(Icons.error_outline, size: 16))),
   ]);
 }

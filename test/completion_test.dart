@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flick/addons.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/history.dart';
+import 'package:flick/kit/focus.dart';
 import 'package:flick/player_engine.dart';
 import 'package:flick/playback.dart';
 import 'package:flick/queue.dart';
@@ -246,6 +247,56 @@ void main() {
     await tester.pump(); await tester.pump(const Duration(milliseconds: 400));
     await close(tester);
     await tester.runAsync(() => directory.delete(recursive: true));
+  });
+
+  testWidgets('cinematic route fills the player, exposes mixed posters and Escape dismisses it', (tester) async {
+    tester.view.physicalSize = const Size(960, 540); tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final pending = Completer<TitleSuggestions>();
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), shortcuts: tvShortcuts,
+      home: Scaffold(body: Builder(builder: (context) => TextButton(onPressed: () => showCompletion(context,
+        (_) => CompletionPanel(playback: titlePlayback(film), meta: film, suggestions: pending.future)),
+        child: const Text('Open completion'))))));
+    await tester.tap(find.text('Open completion')); await tester.pumpAndSettle();
+    final backFrame = find.ancestor(of: find.text('Back'), matching: find.byType(FocusFrame)).first;
+    final backFocus = tester.widget<FocusableActionDetector>(find.descendant(of: backFrame,
+      matching: find.byType(FocusableActionDetector))).focusNode!;
+    expect(backFocus.hasFocus, isTrue);
+    pending.complete((story: null, others: [
+      for (var n = 0; n < 13; n++) (id: 'tt$n', type: n.isEven ? 'movie' : 'series', name: 'Suggestion $n',
+        poster: null, releaseInfo: '2020', scope: null),
+    ]));
+    await tester.pumpAndSettle();
+    expect(backFocus.hasFocus, isTrue, reason: 'Arriving recommendations must not steal Back focus.');
+    expect(tester.getSize(find.byType(CompletionPanel)), const Size(960, 540));
+    expect(find.text('Your next watch'), findsOneWidget);
+    expect(find.text('Because you watched Film'), findsOneWidget);
+    expect(find.text('Play'), findsOneWidget);
+    expect(find.text('Movie · 2020'), findsWidgets);
+    expect(find.text('Series · 2020'), findsWidgets);
+    final last = find.text('Suggestion 12');
+    final frame = find.ancestor(of: last, matching: find.byType(FocusFrame)).first;
+    final detector = find.descendant(of: frame, matching: find.byType(FocusableActionDetector));
+    tester.widget<FocusableActionDetector>(detector).focusNode!.requestFocus();
+    await tester.pumpAndSettle();
+    expect(last.hitTestable(), findsOneWidget);
+    expect(find.text('Back').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); await tester.pumpAndSettle();
+    expect(find.byType(CompletionPanel), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('recommendation failure leaves replay and navigation reachable', (tester) async {
+    final pending = Completer<TitleSuggestions>();
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: CompletionPanel(
+      playback: titlePlayback(film), meta: film, suggestions: pending.future)));
+    pending.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('No recommendations available right now. You can watch again or head back.'), findsOneWidget);
+    expect(find.text('Back').hitTestable(), findsOneWidget);
+    expect(find.text('Rewatch').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await close(tester);
   });
 
   for (final size in [const Size(360, 640), const Size(960, 540)]) {

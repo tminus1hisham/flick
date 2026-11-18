@@ -464,7 +464,7 @@ class _ChoiceSheetState<T> extends State<_ChoiceSheet<T>> {
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         Expanded(child: Semantics(header: true, child: Text(widget.title, style: context.tv ? FlickTv.railHeading : FlickText.cardTitle))),
-        FocusFrame.button(semanticLabel: 'Close ${widget.title}', onActivate: () => Navigator.pop(context),
+        FocusFrame.button(iconOnly: true, semanticLabel: 'Close ${widget.title}', onActivate: () => Navigator.pop(context),
           child: const SizedBox.square(dimension: 48, child: Icon(Icons.close, size: 20))),
       ]),
       if (widget.options.length > 8) Padding(padding: const EdgeInsets.symmetric(vertical: 8),

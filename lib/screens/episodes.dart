@@ -58,7 +58,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.all(12), child: Row(children: [
         Expanded(child: Text('Episodes', style: context.tv ? FlickTv.railHeading : FlickText.railHeading)),
-        Tooltip(message: 'Close episodes', child: FocusFrame.button(semanticLabel: 'Close episodes',
+        Tooltip(message: 'Close episodes', child: FocusFrame.button(iconOnly: true, semanticLabel: 'Close episodes',
           onActivate: () => Navigator.pop(context),
           child: const SizedBox.square(dimension: 48, child: Icon(Icons.close, size: 20)))),
       ])),
@@ -76,7 +76,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
               final current = video.id == widget.current;
               final future = video.released?.isAfter(DateTime.now()) == true;
               final label = '${episodeLabel(video.season, video.episode)} · ${video.title}';
-              return Semantics(selected: current, child: FocusFrame.button(compact: false,
+              return Semantics(selected: current, child: FocusFrame.button(outline: true, compact: false,
                 key: current ? _current : ValueKey(video.id), autofocus: current && context.tv,
                 semanticLabel: '$label${current ? ', Playing' : future ? ', Not released' : ''}',
                 onActivate: future || _opening != null ? null : () => _select(video),

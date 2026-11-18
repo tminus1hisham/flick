@@ -54,7 +54,7 @@ void main() {
       expect(find.byType(Slider), findsNothing);
       expect(tester.getSize(find.byTooltip('Increase volume')).height, greaterThanOrEqualTo(48));
       if (tv) {
-        expect(find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing), findsWidgets);
+        expect(find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusTint), findsWidgets);
       }
       await tester.tap(find.byTooltip('Close volume'));
       await tester.pumpAndSettle();

@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../kit/hover_icon.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/cached_image.dart';
@@ -16,7 +17,7 @@ import '../trailers.dart';
 import '../widgets.dart';
 import 'continue_watching.dart';
 import 'companion.dart';
-import 'discover.dart' show BrowseScreen;
+import 'discover.dart' show BrowseScreen, CatalogFeed;
 import 'movie_queue.dart';
 import 'title.dart';
 import 'watch_now.dart';
@@ -47,6 +48,44 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
   String? _type;
   int _revision = 0;
   ModalRoute<void>? _route;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode(debugLabel: 'Home search');
+  final _searchAction = FocusNode(debugLabel: 'Home search action');
+  Timer? _searchTimer;
+  bool _searchOpen = false, _searchHover = false;
+  String _query = '';
+
+  void _openSearch({bool focus = true}) {
+    if (!device.desktop) { _browsePage(null, search: true); return; }
+    if (_searchOpen && !focus) return;
+    setState(() => _searchOpen = true);
+    if (focus) { WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searchOpen) _searchFocus.requestFocus();
+    }); }
+  }
+
+  void _typed(String text) {
+    _searchTimer?.cancel();
+    if (text.trim().isEmpty) { setState(() => _query = ''); return; }
+    _searchTimer = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _query = text.trim());
+    });
+  }
+
+  void _closeSearch() {
+    _searchTimer?.cancel();
+    _search.clear();
+    setState(() { _searchOpen = false; _query = ''; });
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _searchAction.requestFocus(); });
+  }
+
+  void _searchExit() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searchOpen && !_searchHover && !_searchFocus.hasFocus && _search.text.isEmpty) {
+        setState(() => _searchOpen = false);
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -70,6 +109,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_visibility);
     addons.addListener(_sourcesChanged);
+    _searchFocus.addListener(_searchExit);
   }
 
   void _sourcesChanged() {
@@ -82,8 +122,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
   Future<void> _refresh() async {
     final loaded = addons.catalogs.where((c) => _pages.containsKey((c.addon.scopeId, c.type, c.id))).toList();
     addons.forget();
-    _sourcesChanged();
-    await Future.wait(loaded.map(_page));
+    final pages = {for (final c in loaded) (c.addon.scopeId, c.type, c.id): addons.catalog(c).then((items) {
+      final seen = <Object>{};
+      return items.where((p) => seen.add(previewKey(p))).toList();
+    })};
+    await Future.wait(pages.values);
+    if (!mounted) return;
+    setState(() {
+      _pages..clear()..addAll(pages);
+      _featured.clear();
+      _revision++;
+    });
   }
 
   void _visibility() {
@@ -117,6 +166,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     addons.removeListener(_sourcesChanged);
     WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
+    _searchTimer?.cancel();
+    _search.dispose();
+    _searchFocus.dispose();
+    _searchAction.dispose();
     super.dispose();
   }
 
@@ -145,7 +198,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     }
   }
 
-  void _browse([Catalog? catalog]) => _open(_BrowsePage(catalog: catalog,
+  void _browse([Catalog? catalog]) => _browsePage(catalog);
+
+  void _browsePage(Catalog? catalog, {bool search = false}) => _open(_BrowsePage(catalog: catalog, search: search,
     onAddSources: widget.onAddSources == null ? null : () {
       Navigator.of(context).pop();
       widget.onAddSources!();
@@ -168,14 +223,21 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
   Widget _header(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Row(children: [
       ExcludeSemantics(child: FlickMark(size: context.tv ? 24 : 32)), const SizedBox(width: 8),
-      Expanded(child: Text('Flick', style: context.tv ? FlickHome.brand : FlickText.pageTitle)),
+      if (!_searchOpen) Expanded(child: Text('Flick', style: context.tv ? FlickHome.brand : FlickText.pageTitle)),
+      if (_searchOpen) Expanded(child: TextField(controller: _search, focusNode: _searchFocus,
+        style: context.tv ? FlickTv.body : FlickText.body,
+        onChanged: _typed, onSubmitted: (text) { _searchTimer?.cancel(); setState(() => _query = text.trim()); },
+        decoration: InputDecoration(hintText: 'Search titles', prefixIcon: const Icon(Icons.search),
+          suffixIcon: HoverIcon(child: IconButton(tooltip: 'Close search', onPressed: _closeSearch, icon: const Icon(Icons.close)))),
+      )),
       if (!context.tv) const CompanionButton(),
-      InitialFocus(child: HomeAction('Browse / Search', Icons.search, () => _browse(), compact: true)),
+      MouseRegion(onEnter: device.desktop ? (_) => _openSearch(focus: false) : null,
+        child: InitialFocus(child: HomeAction('Browse / Search', Icons.search, _openSearch, compact: true, focusNode: _searchAction))),
       const SizedBox(width: 8),
       HomeAction('Playback queue', Icons.playlist_play, _queue, compact: true),
     ]),
     const SizedBox(height: 8),
-    SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.all(8),
+    if (_query.isEmpty) SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.all(8),
       child: Row(children: [
         for (final (label, type) in <(String, String?)>[('Home', null), ('Movies', 'movie'), ('Shows', 'series')])
           Padding(padding: const EdgeInsets.only(right: 8), child: HomeAction(label, null,
@@ -201,20 +263,28 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     final featured = _type == 'series' ? series : movies;
     final rows = [?movies, ?series,
       ...catalogs.where((c) => c != movies && c != series)].where((c) => _type == null || c.type == _type).toList();
-    return SafeArea(bottom: false, child: FocusTraversalGroup(
+    return SafeArea(bottom: false, child: Actions(actions: {
+      if (_searchOpen) DismissIntent: CallbackAction<DismissIntent>(onInvoke: (_) { _closeSearch(); return true; }),
+    }, child: FocusTraversalGroup(
       policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
-      child: FlickRefresh(onRefresh: _refresh, child: ListenableBuilder(listenable: saved, builder: (context, _) => ListView.builder(
+      child: Column(children: [
+        if (_searchOpen) MouseRegion(onEnter: (_) => _searchHover = true,
+          onExit: (_) { _searchHover = false; _searchExit(); },
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter), child: _header(context))),
+        Expanded(key: const ValueKey('home-content'), child: Stack(children: [
+        Offstage(offstage: _searchOpen && _query.isNotEmpty, child: FlickRefresh(onRefresh: _refresh,
+        child: ListenableBuilder(listenable: saved, builder: (context, _) => ListView.builder(
         key: _viewportBounds,
         controller: _scroll,
         padding: EdgeInsets.fromLTRB(context.tv ? FlickTv.gridPad : FlickTokens.pageGutter,
           context.tv ? FlickTv.insetV : 8, context.tv ? FlickTv.insetH : FlickTokens.pageGutter, FlickTokens.sectionGap),
         itemCount: 6 + rows.length,
         itemBuilder: (context, index) {
-          if (index == 0) { return _header(context); }
+          if (index == 0) { return _searchOpen ? const SizedBox.shrink() : _header(context); }
           if (index == 1) { return featured == null
             ? Text('Add a ${_type == 'series' ? 'series' : 'movie'} catalog to discover featured titles.', style: FlickText.body)
             : FeaturedTitles(key: ValueKey(_feature(featured)), candidates: _feature(featured),
-                active: widget.active && _foreground && !_covered && _visible,
+                active: widget.active && _foreground && !_covered && !_searchOpen && _visible,
                 autoplay: settings.autoplayPreviews && trailerPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,
                 onOpen: (p) => _open(TitleScreen(p)), onWatch: _watch, onRetry: _sourcesChanged); }
           if (index == 2) return const ContinueWatching(home: true);
@@ -233,8 +303,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
             onOpen: (p) => _open(TitleScreen(p)),
             onAll: () => _browse(c));
         },
-      ))),
-    ));
+      )))),
+      if (_searchOpen && _query.isNotEmpty) CatalogFeed.search(
+          addons.catalogs.where((c) => c.searchable).toList(), query: _query,
+          onClear: () { _search.clear(); _typed(''); }, onAddSources: widget.onAddSources,
+          key: ValueKey((_query, Object.hashAll(addons.catalogs.where((c) => c.searchable)
+            .map((c) => (c.addon.scopeId, c.type, c.id)))))),
+      ])),
+      ]),
+    )));
   }
 }
 
@@ -269,7 +346,8 @@ class WatchAgain extends StatelessWidget {
 }
 
 class _BrowsePage extends StatefulWidget {
-  const _BrowsePage({this.onAddSources, this.catalog});
+  const _BrowsePage({this.onAddSources, this.catalog, this.search = false});
+  final bool search;
   final VoidCallback? onAddSources;
   final Catalog? catalog;
   @override
@@ -294,12 +372,13 @@ class _BrowsePageState extends State<_BrowsePage> {
       if (focus == null || Actions.maybeInvoke(focus, const DismissIntent()) != true) Navigator.pop(context);
     },
     child: Scaffold(appBar: context.tv ? null : AppBar(title: const Text('Browse')),
-      body: FocusScope(node: _scope, child: BrowseScreen(onAddSources: widget.onAddSources, initialCatalog: widget.catalog))),
+      body: FocusScope(node: _scope, child: BrowseScreen(onAddSources: widget.onAddSources, initialCatalog: widget.catalog, initialSearch: widget.search))),
   );
 }
 
 class HomeAction extends StatelessWidget {
-  const HomeAction(this.label, this.icon, this.onTap, {this.compact = false, this.selected = false, this.link = false, this.pill = false, this.primary = false, super.key});
+  const HomeAction(this.label, this.icon, this.onTap, {this.compact = false, this.selected = false, this.link = false, this.pill = false, this.primary = false, this.focusNode, super.key});
+  final FocusNode? focusNode;
   final String label;
   final IconData? icon;
   final VoidCallback onTap;
@@ -321,13 +400,13 @@ class HomeAction extends StatelessWidget {
               .copyWith(color: colour))),
             if (link) ...[const SizedBox(width: 8), Icon(icon, size: 20, color: FlickTokens.accent)],
           ]))));
-    final background = primary || (pill && selected) ? FlickTokens.accent : link ? FlickTokens.background : iconOnly ? (context.tv ? FlickTokens.background : FlickTokens.surface1) : FlickTokens.surface2;
+    final background = primary || (pill && selected) ? FlickTokens.accent : link ? FlickTokens.background : iconOnly ? FlickTokens.surface1.withValues(alpha: 0) : FlickTokens.surface2;
     final radius = BorderRadius.circular(pill ? FlickTokens.modalRadius : FlickTokens.controlRadius);
     final surface = DecoratedBox(decoration: BoxDecoration(color: background, borderRadius: radius), child: content);
     final target = pill ? Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: surface)
       : device.desktop && iconOnly ? Padding(padding: const EdgeInsets.all(8), child: surface) : surface;
-    final control = Semantics(selected: pill ? selected : selected ? true : null, child: Tooltip(message: label, excludeFromSemantics: true, child: context.tv ? RevealArea(
-      child: FocusFrame.button(semanticLabel: label, onActivate: onTap, child: target))
+    final control = Semantics(selected: pill ? selected : selected ? true : null, child: Tooltip(message: label, excludeFromSemantics: true, child: context.tv || iconOnly ? RevealArea(
+      child: FocusFrame.button(focusNode: focusNode, iconOnly: iconOnly, semanticLabel: label, onActivate: onTap, child: target))
       : Semantics(button: true, label: iconOnly ? label : null, onTap: iconOnly ? onTap : null,
           excludeSemantics: iconOnly, child: Material(color: pill ? background.withValues(alpha: 0) : background,
           borderRadius: radius,
@@ -417,7 +496,7 @@ class HomeRow extends StatelessWidget {
               Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: context.tv ? FlickTv.meta : FlickText.cardTitle),
             ]));
-            return context.tv ? RevealArea(child: FocusFrame.button(compact: false, semanticLabel: p.name,
+            return context.tv ? RevealArea(child: FocusFrame.button(outline: true, compact: false, semanticLabel: p.name,
               onActivate: () => onOpen(p), child: content)) : Semantics(button: true,
                 child: InkWell(onTap: () => onOpen(p), child: content));
           })),

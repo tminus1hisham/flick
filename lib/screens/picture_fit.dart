@@ -39,14 +39,12 @@ class PictureFitRow extends StatelessWidget {
       child: Wrap(spacing: 8, runSpacing: 8, children: [
         for (final (option, label) in pictureFits) FlickChoice(selected: option == fit,
           autofocus: context.tv && option == fit, onSelected: (_) { if (option != fit) onChanged(option); },
-          label: Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(width: 48, height: 32, child: Center(child: Container(
+          preview: SizedBox(width: 48, height: 32, child: Center(child: Container(
               width: option == BoxFit.contain ? 40 : 48, height: option == BoxFit.contain ? 20 : 28,
               decoration: BoxDecoration(border: Border.all(color: FlickTokens.textSecondary),
                 borderRadius: BorderRadius.circular(FlickTokens.grid)),
               child: option == BoxFit.cover ? const Center(child: Icon(Icons.crop, size: 16)) : null))),
-            Text(label),
-          ])),
+          label: Text(label)),
       ]),
     ),
   );

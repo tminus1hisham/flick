@@ -1,5 +1,11 @@
-in desktop there is a bug where on opening a title and selecting fullscreen on going backk it locks the whole app into full screen instead of just the player
-i  want the buttons to stop having a background and jus be icons that on hovering get larger not that current white border that they have that looks unneat
-i notice that while changing the picture layout the and subtitles or most clickables that have the red slash , the red slash is ussually askew and either drifts under or just does not adjust according to the text width so fix that
-also i notice  on pressing search it does not immediately give me the search bar , on hovering or on selecting  search it should immediately show the search bar and shoe searches as i continue typing
-the pull to refresh is not smooth and it hangs
+# Reported UI issues
+
+Implemented on 2026-11-18. Verification evidence and remaining device checks are recorded in `status-history.md` and `../improvements.md` items 12 and 24.
+
+- **Desktop fullscreen:** leaving the last player restores the window state from before playback, including an entry request still in flight. An app already fullscreen stays fullscreen.
+- **Icon buttons:** icon-only actions have transparent backgrounds and enlarge on hover. Keyboard/TV focus indicators, disabled states, labels and touch targets remain. Reduced motion disables enlargement.
+- **Selection slashes:** the shared marker keeps its proportions under stretched constraints. Choices reserve marker space; Picture marks the text below its preview, and subtitle markers align with the language label.
+- **Search:** desktop hover reveals an inline field without navigation or focus theft. Clicking the Search action focuses it; phone/TV activation opens search ready to type. Results update after a 300 ms typing pause. Clearing returns to browsing; desktop Back/Escape closes inline search.
+- **Pull-to-refresh:** feedback follows the drag and fades out, repeated requests share one pending refresh, and existing Home/catalog/Anime/Live results remain visible while refreshing. Sport changes still clear the previous results. Existing request timeouts and failure feedback remain.
+
+Remaining: physical Windows/phone/TV mouse, touch, keyboard/remote and screen-reader acceptance, including slow-network refresh smoothness. No application was installed or user device controlled for this work.

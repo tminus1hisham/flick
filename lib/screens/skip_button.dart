@@ -96,10 +96,6 @@ class _SkipButtonState extends State<SkipButton> with SingleTickerProviderStateM
         color: FlickTokens.surface1.withValues(alpha: 0.65),
         borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
       ),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-        border: Border.all(color: FlickTokens.textPrimary, width: FlickTokens.grid / 4),
-      ),
       child: IntrinsicHeight(child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // Sized by the marker, which grows with the text, so the slash stays centred in it.
         const ColoredBox(color: FlickTokens.surface1, child: Padding(

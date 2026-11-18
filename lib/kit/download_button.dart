@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'hover_icon.dart';
 
 /// A separate trailing action beside the stream row's play target.
 ///
@@ -74,7 +75,7 @@ class _DownloadButtonState extends State<DownloadButton> {
       child: Tooltip(
         message: spoken,
         excludeFromSemantics: true,
-        child: AnimatedScale(
+        child: HoverIcon(enabled: enabled, child: AnimatedScale(
           scale: _down && !reduced ? 0.97 : 1,
           duration: duration,
           curve: FlickTokens.curveIn,
@@ -147,7 +148,7 @@ class _DownloadButtonState extends State<DownloadButton> {
               ),
             ),
           ),
-        ),
+        )),
       ),
     );
   }

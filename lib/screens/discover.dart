@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../kit/hover_icon.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/focus.dart';
@@ -23,8 +24,9 @@ const _favourites = ('', '', 'favourites');
 
 /// D1: addon catalogs as a poster wall, with all-title search by default.
 class BrowseScreen extends StatefulWidget {
-  const BrowseScreen({this.onAddSources, this.initialCatalog, super.key});
+  const BrowseScreen({this.onAddSources, this.initialCatalog, this.initialSearch = false, super.key});
   final Catalog? initialCatalog;
+  final bool initialSearch;
 
   /// The shell can select its Sources destination without opening another route.
   /// Otherwise the app's named Sources route is used.
@@ -58,9 +60,9 @@ class _DiscoverScreenState extends State<BrowseScreen> {
   );
 
   // EditableText owns focus while editing. Its non-focusable ancestor paints
-  // the same FocusRing as every other TV control, including descendant focus.
+  // the same quiet tint as other controls, including descendant focus.
   final _searchFrameFocus = FocusNode(
-    debugLabel: 'Discover search ring',
+    debugLabel: 'Discover search focus',
     canRequestFocus: false,
     skipTraversal: true,
   );
@@ -75,6 +77,12 @@ class _DiscoverScreenState extends State<BrowseScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialSearch) {
+      _searchOpen = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFieldFocus.requestFocus();
+      });
+    }
     final catalog = widget.initialCatalog;
     if (catalog != null) {
       _type = catalog.type;
@@ -104,7 +112,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
       _clear();
     } else {
       setState(() {}); // the clear button
-      _debounce = Timer(const Duration(milliseconds: 500), () { if (mounted) setState(() => _query = q); });
+      _debounce = Timer(const Duration(milliseconds: 300), () { if (mounted) setState(() => _query = q); });
     }
   }
 
@@ -219,7 +227,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
               ),
               const SizedBox(width: FlickTv.gridGap),
               // Keyed with the Search action below, so neither frame's element (and state) is reused for the other.
-              FocusFrame.button(
+              FocusFrame.button(iconOnly: true,
                 key: const ValueKey('search-close'),
                 semanticLabel: 'Close search',
                 onActivate: _closeSearch,
@@ -231,7 +239,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
               ),
             ] else ...[
               const Spacer(),
-              FocusFrame.button(
+              FocusFrame.button(iconOnly: true,
                 key: const ValueKey('history-open'),
                 semanticLabel: 'Viewing history',
                 onActivate: _history,
@@ -253,7 +261,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                   ]),
                 ),
               ),
-              FocusFrame.button(
+              FocusFrame.button(iconOnly: true,
                 key: const ValueKey('queue-open'),
                 semanticLabel: 'Playback queue',
                 onActivate: _queue,
@@ -435,6 +443,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                   Expanded(
                     child: TextField(
                       controller: _search,
+                      focusNode: _searchFieldFocus,
                       style: FlickText.body,
                       textInputAction: TextInputAction.search,
                       // Rebuilds for the clear button; an emptied field restores the catalog.
@@ -446,12 +455,12 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                         constraints: const BoxConstraints(minHeight: 56),
                         suffixIcon: _search.text.isEmpty
                             ? null
-                            : IconButton(tooltip: 'Clear search', onPressed: _clear, icon: const Icon(Icons.close)),
+                            : HoverIcon(child: IconButton(tooltip: 'Clear search', onPressed: _clear, icon: const Icon(Icons.close))),
                       ),
                     ),
                   ),
-                  IconButton(tooltip: 'Playback queue', onPressed: _queue, icon: const Icon(Icons.playlist_play)),
-                  IconButton(tooltip: 'Viewing history', onPressed: _history, icon: const Icon(Icons.history)),
+                  HoverIcon(child: IconButton(tooltip: 'Playback queue', onPressed: _queue, icon: const Icon(Icons.playlist_play))),
+                  HoverIcon(child: IconButton(tooltip: 'Viewing history', onPressed: _history, icon: const Icon(Icons.history))),
                 ]),
               ),
               const SizedBox(height: 8),
@@ -812,9 +821,9 @@ class _CatalogFeedState extends State<CatalogFeed> {
     _more();
   }
 
-  Future<void> _more() async {
+  Future<void> _more({bool replace = false}) async {
     if (_loading || _done) return;
-    if (widget.searchCatalogs != null) return _searchMore();
+    if (widget.searchCatalogs != null) return _searchMore(replace: replace);
     final generation = _generation;
     final catalog = widget.catalog!;
     setState(() {
@@ -822,8 +831,9 @@ class _CatalogFeedState extends State<CatalogFeed> {
       _error = null;
     });
     try {
-      final page = await addons.catalog(catalog, search: widget.query, genre: _genre, skip: _items.length);
+      final page = await addons.catalog(catalog, search: widget.query, genre: _genre, skip: replace ? 0 : _items.length);
       if (!mounted || generation != _generation) return;
+      if (replace) { _items.clear(); _ids.clear(); }
       // Pages can overlap; a page with nothing new ends the feed, and Hero tags stay unique.
       final fresh = page.where((m) => _ids.add((m.type, m.id, m.scope))).toList();
       _items.addAll(fresh);
@@ -839,8 +849,6 @@ class _CatalogFeedState extends State<CatalogFeed> {
     addons.forget();
     setState(() {
       _generation++;
-      _items.clear();
-      _ids.clear();
       _searchOffsets.clear();
       _searchSeen.clear();
       _searchDone.clear();
@@ -848,14 +856,15 @@ class _CatalogFeedState extends State<CatalogFeed> {
       _loading = _done = false;
       _error = null;
       if (widget.saved case final saved?) {
+        _items.clear();
         _items.addAll(saved);
         _done = true;
       }
     });
-    await _more();
+    await _more(replace: true);
   }
 
-  Future<void> _searchMore() async {
+  Future<void> _searchMore({bool replace = false}) async {
     final generation = _generation;
     final pending = widget.searchCatalogs!.where((c) => !_searchDone.contains(c) &&
         (_searchFailures.isEmpty || _searchFailures.containsKey(c))).toList().iterator;
@@ -870,6 +879,7 @@ class _CatalogFeedState extends State<CatalogFeed> {
           final seen = _searchSeen.putIfAbsent(catalog, () => <(String, String, ContentScope?)>{});
           final fresh = page.where((m) => seen.add((m.type, m.id, m.scope))).toList();
           setState(() {
+            if (replace) { _items.clear(); _ids.clear(); replace = false; }
             _searchOffsets[catalog] = skip + page.length;
             if (fresh.isEmpty) _searchDone.add(catalog);
             _searchFailures.remove(catalog);
@@ -1099,6 +1109,7 @@ class _TvPoster extends StatelessWidget {
     return RevealArea(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       FocusFrame(
+        outline: true,
         focusNode: focusNode,
         lift: true,
         semanticLabel: year == null ? m.name : '${m.name}, $year',

@@ -100,6 +100,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Browse / Search'));
     await tester.pumpAndSettle();
+    // Search now opens ready to type; these fixtures exercise browsing traversal.
+    await tester.tap(find.byKey(const ValueKey('search-close')));
+    await tester.pumpAndSettle();
+    final movies = find.widgetWithText(TvChoice, 'Movies');
+    tester.widget<FocusableActionDetector>(find.descendant(of: movies, matching: find.byType(FocusableActionDetector)))
+      .focusNode!.requestFocus();
+    await tester.pumpAndSettle();
   }
 
   Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
@@ -230,6 +237,8 @@ void main() {
     await key(tester, LogicalKeyboardKey.arrowDown);
     await key(tester, LogicalKeyboardKey.arrowDown);
     expect(focused(), 'top 0, 2019');
+    expect(find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing), findsOneWidget,
+      reason: 'title artwork retains its white outline');
     // cacheExtent is one viewport: rows 3 and later are not built from the top.
     expect(find.text('top 20'), findsNothing);
 
@@ -393,29 +402,29 @@ void main() {
     inside('last column, row 2');
   });
 
-  final rings = find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing);
+  final tints = find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusTint);
 
-  testWidgets('10: with search open exactly one ring shows, and the page below does not move', (tester) async {
+  testWidgets('10: with search open exactly one tint shows, and the page below does not move', (tester) async {
     await pumpApp(tester);
     final movies = tester.getRect(find.text('Movies'));
     final poster = tester.getRect(find.byType(NetImage).first);
     await key(tester, LogicalKeyboardKey.arrowUp);
     await key(tester, LogicalKeyboardKey.arrowRight);
     expect(focused(), 'Search titles');
-    expect(rings, findsOneWidget);
+    expect(tints, findsOneWidget);
 
     await key(tester, LogicalKeyboardKey.select);
     expect(textFocused(), isTrue);
-    expect(rings, findsOneWidget, reason: 'the field only, no stale ring on Close');
+    expect(tints, findsOneWidget, reason: 'the field only, no stale tint on Close');
     await tester.pump(const Duration(seconds: 2));
-    expect(rings, findsOneWidget);
+    expect(tints, findsOneWidget);
     expect(tester.getRect(find.text('Movies')), movies, reason: 'the 48 dp header row keeps its height');
     expect(tester.getRect(find.byType(NetImage).first), poster);
 
     // The D-pad reaches Close: Right on an empty field, or with the caret at the end of the text.
     await key(tester, LogicalKeyboardKey.arrowRight);
     expect(focused(), 'Close search');
-    expect(rings, findsOneWidget, reason: 'Close shows its own ring');
+    expect(tints, findsOneWidget, reason: 'Close shows its own tint');
 
     await key(tester, LogicalKeyboardKey.arrowLeft);
     expect(textFocused(), isTrue);

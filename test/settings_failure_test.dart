@@ -43,7 +43,8 @@ Future<void> _stop(WidgetTester tester, String label) async {
 
 /// The sheet row carrying the selection slash.
 // The sheet is built last; on TV the selected tab carries a slash too.
-Finder _marked() => find.ancestor(of: find.byType(SlashMarker).last, matching: find.byType(Row)).first;
+Finder _marked() => find.byWidgetPredicate((w) => w is Semantics &&
+    w.properties.selected == true && w.properties.inMutuallyExclusiveGroup == true).last;
 
 /// The App stop is past the dial's visible neighbours, so turn the pages as a drag would.
 Future<void> _app(WidgetTester tester) async {

@@ -115,9 +115,9 @@ void main() {
     await tester.enterText(find.byType(TextField), 'fi');
     await tester.pump(const Duration(milliseconds: 200));
     await tester.enterText(find.byType(TextField), 'film');
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 299));
     expect(_fake.requests.where((r) => r.$3 != null), isEmpty); // still inside the pause
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 1));
     await tester.pumpAndSettle();
     expect(_fake.requests.where((r) => r.$3 != null).map((r) => r.$3).toSet(), {'film'});
 
@@ -316,6 +316,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Stale action'), findsNothing);
     _fake.respond = (_, _, _) => null;
+    await tester.ensureVisible(find.text('All genres'));
     await tester.tap(find.text('All genres'));
     await tester.pumpAndSettle();
     expect(_fake.genres.last, isNull);

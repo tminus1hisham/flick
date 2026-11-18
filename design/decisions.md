@@ -192,3 +192,8 @@ Spec: `design/backup.md`. From `morefeature.md`: My List, sources, history and s
 - Replace with Undo, not merge. No passphrase, no automatic backups, no TV fallback without a picker (public Downloads can't be read back after reinstall). Wi-Fi only stays out: it lives natively with the downloads.
 - Codex was out of usage, so with the user's approval Claude designed the two sheets; Codex reviews them when it's back. From the renders: actions pinned under a scrolling list, and the consequence line moved above the counts, because on TV the counts ran past the fold and a remote can't scroll unfocusable text. Settings folded into that line rather than standing as a count-less row at the fold.
 - Open with Flick (2026-11-07): every link from another app is confirmed in a sheet before anything connects; cut: always-open, `.torrent` URL download, `file:`. See design/open-links.md.
+
+## Quiet control focus (2026-11-18)
+
+- User direction overrides earlier app-wide ring guidance: white outlines remain only on movie/series cards and episode rows. Buttons, navigation, choices, streams and player/subtitle tools use quiet background feedback, including inside Title details.
+- Focus ownership, activation, restoration, selection slashes, hover enlargement, reduced motion and error indicators remain. Skip and lock controls have no white perimeter. No preference switch.

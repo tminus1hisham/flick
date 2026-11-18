@@ -8,3 +8,5 @@
 - Motion: `FlickTokens.stateDuration` / `artworkFadeDuration` / `sheetDuration`, `curveIn` / `curveOut`; honour `MediaQuery.disableAnimationsOf`. Transitions follow the map in design/spec.md.
 - 48dp minimum touch targets, spoken labels on icon buttons, selected state on chips and segments, no clipping at 1.3× text.
 - Check: `python ~/.claude/skills/build-mobile/scripts/gates.py .` (new files must have zero hits; older files predate this rule).
+
+- White interaction outlines are reserved for movie/series cards and episode rows (including Continue Watching and recommendations). Other controls use quiet background feedback for hover and keyboard/remote focus; keep selection slashes and semantics. Text fields use a focus fill, preserving error indicators.

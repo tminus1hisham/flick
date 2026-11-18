@@ -1,5 +1,7 @@
 # Completion, Rewatch and Restart
 
+The cinematic takeover and metadata-ranked mixed recommendations in [completion-redesign.md](completion-redesign.md), approved 2026-11-18, supersede this document's completion-sheet presentation and two-catalog/three-pick discovery policy. The replay, restart, verified viewing orders and playback precedence below still apply.
+
 Approved 2026-11-18. Reuse Afterglow and the existing playback handoff; no new dependencies or services.
 
 1. Persist a scoped restart cursor in viewing history, keeping watched marks. Commit only on successful playback, follow immediate released episodes, and include cursors in backup/clear history.

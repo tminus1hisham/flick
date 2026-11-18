@@ -1,5 +1,6 @@
 // PlayerScreen's own wiring, driven through a fake engine: libmpv can't load in a widget test.
 import 'dart:async';
+import 'package:flick/desktop_fullscreen.dart';
 
 import 'package:flick/addons.dart';
 import 'package:flick/companion.dart';
@@ -154,6 +155,42 @@ void main() {
   });
 
   final failed = find.text("Couldn't play this video");
+
+  for (final initiallyFullscreen in [false, true]) {
+    testWidgets('desktop player restores initial fullscreen=$initiallyFullscreen on exit', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      device.tv = true;
+      tester.view.physicalSize = const Size(960, 540);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const channel = MethodChannel('com.alexmercerind/media_kit_video');
+      final calls = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method); return null;
+      });
+      addTearDown(() {
+        desktopFullscreen.value = false;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      });
+      desktopFullscreen.value = initiallyFullscreen;
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(navigatorKey: navigator, theme: flickTheme(tv: true),
+        home: const Scaffold(body: Text('Previous screen'))));
+      unawaited(navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const PlayerScreen(
+        title: 'Film', source: 'https://example.test/film.mp4'))));
+      await tester.pump(); await tester.pump(const Duration(seconds: 1));
+      await toggleDesktopFullscreen();
+      navigator.currentState!.pop();
+      await tester.pump(); await tester.pump(const Duration(seconds: 1)); await tester.pump();
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(desktopFullscreen.value, initiallyFullscreen);
+      expect(calls, initiallyFullscreen
+        ? ['Utils.ExitNativeFullscreen', 'Utils.EnterNativeFullscreen']
+        : ['Utils.EnterNativeFullscreen', 'Utils.ExitNativeFullscreen']);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 
   testWidgets('Episodes keeps playing on lookup failure and hands the chosen episode back through the player route', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;

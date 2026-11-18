@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'addons.dart';
 import 'history.dart';
 
@@ -42,15 +44,16 @@ Future<TitleSuggestions> suggestTitles(Meta meta, Addons addons, ViewingHistory 
     catch (_) { return null; }
   }
   final requests = <({Catalog catalog, String genre})>[];
-  for (final genre in meta.genres) {
-    for (final catalog in addons.catalogs) {
-      if (catalog.type == meta.type && catalog.genres.contains(genre) &&
-          !requests.any((r) => r.catalog == catalog && r.genre == genre)) {
-        requests.add((catalog: catalog, genre: genre));
-        if (requests.length == 2) break;
+  final genres = meta.genres.map((g) => g.trim().toLowerCase()).where((g) => g.isNotEmpty).toSet();
+  for (final genre in genres.take(3)) {
+    for (final type in ['movie', 'series']) {
+      for (final catalog in addons.catalogs.where((c) => c.type == type)) {
+        final supported = catalog.genres.where((g) => g.trim().toLowerCase() == genre).firstOrNull;
+        if (supported == null) continue;
+        requests.add((catalog: catalog, genre: supported));
+        break;
       }
     }
-    if (requests.length == 2) break;
   }
   Future<List<MetaPreview>> catalog(({Catalog catalog, String genre}) request) async {
     try { return await addons.catalog(request.catalog, genre: request.genre); }
@@ -60,13 +63,51 @@ Future<TitleSuggestions> suggestTitles(Meta meta, Addons addons, ViewingHistory 
   final rows = await Future.wait(requests.map(catalog));
   final successor = await next;
   final seen = <Object>{previewKey(metaPreview(meta)), if (successor != null) previewKey(successor)};
-  final others = <MetaPreview>[];
-  for (final row in rows) {
-    for (final title in row) {
-      if (title.type != meta.type || title.name.isEmpty || !seen.add(previewKey(title)) || titleWatched(title, history)) continue;
-      others.add(title);
-      if (others.length == 3) return (story: successor, others: others);
+  final candidates = <MetaPreview>[];
+  final longest = rows.fold<int>(0, (length, row) => row.length > length ? row.length : length);
+  for (var index = 0; index < longest && candidates.length < 32; index++) {
+    for (final row in rows) {
+      if (index >= row.length) continue;
+      final title = row[index];
+      if (!{'movie', 'series'}.contains(title.type) || title.name.trim().isEmpty ||
+          !seen.add(previewKey(title)) || titleWatched(title, history)) { continue; }
+      candidates.add(title);
+      if (candidates.length == 32) break;
     }
   }
-  return (story: successor, others: others);
+  final ranked = <({MetaPreview title, double overlap, int shared, int tie})>[];
+  var index = 0;
+  var expired = false;
+  // Stable across launches; the finished title only breaks equally relevant matches.
+  int tie(MetaPreview title) {
+    var hash = 0x811c9dc5;
+    for (final unit in '${previewKey(metaPreview(meta))}|${previewKey(title)}'.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0x7fffffff;
+    }
+    return hash;
+  }
+  Future<void> enrich() async {
+    while (!expired && index < candidates.length) {
+      final title = candidates[index++];
+      try {
+        final details = await addons.scopedMeta(title.type, title.id, title.scope);
+        if (expired) return;
+        final otherGenres = details.genres.map((g) => g.trim().toLowerCase()).where((g) => g.isNotEmpty).toSet();
+        final shared = genres.intersection(otherGenres).length;
+        if (shared == 0) continue;
+        ranked.add((title: title, overlap: shared / genres.union(otherGenres).length, shared: shared, tie: tie(title)));
+      } catch (_) { /* A failed title must not discard the other matches. */ }
+    }
+  }
+  await Future.wait(List.generate(4, (_) => enrich())).timeout(const Duration(seconds: 8), onTimeout: () {
+    expired = true;
+    return <void>[];
+  });
+  ranked.sort((a, b) {
+    final overlap = b.overlap.compareTo(a.overlap);
+    if (overlap != 0) return overlap;
+    final shared = b.shared.compareTo(a.shared);
+    return shared != 0 ? shared : a.tie.compareTo(b.tie);
+  });
+  return (story: successor, others: ranked.take(13).map((r) => r.title).toList());
 }

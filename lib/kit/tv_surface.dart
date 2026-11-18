@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
-import '../state.dart' show device;
 import 'focus.dart';
 
 /// Couch-distance spacing and type for the utility screens; phone layout stays local.
@@ -40,7 +39,7 @@ class TvSurface extends StatelessWidget {
             if (title != null) ...[
               Row(children: [
                 if (back) ...[
-                  FocusFrame.button(onActivate: () => Navigator.pop(context), semanticLabel: 'Back',
+                  FocusFrame.button(iconOnly: true, onActivate: () => Navigator.pop(context), semanticLabel: 'Back',
                     child: const SizedBox.square(dimension: 48, child: Icon(Icons.arrow_back))),
                   const SizedBox(width: FlickTv.contentGap),
                 ],
@@ -57,10 +56,11 @@ class TvSurface extends StatelessWidget {
   }
 }
 
-/// Give an existing Material control the TV ring without adding an activation owner.
+/// Give an existing Material control quiet TV feedback without another focus owner.
 class TvControl extends StatefulWidget {
-  const TvControl({super.key, required this.child});
+  const TvControl({super.key, required this.child, this.outline = false});
   final Widget child;
+  final bool outline;
 
   @override
   State<TvControl> createState() => _TvControlState();
@@ -92,8 +92,8 @@ class _TvControlState extends State<TvControl> {
   @override
   Widget build(BuildContext context) {
     if (!context.tv) return widget.child;
-    return CustomPaint(foregroundPainter: _focused ? FocusRing(radius: FlickTokens.controlRadius,
-      inset: device.desktop ? 8 + FlickTv.ringGap + FlickTv.ringWidth : 0) : null,
+    return CustomPaint(foregroundPainter: _focused ? widget.outline
+      ? const FocusRing(radius: FlickTokens.controlRadius) : const FocusTint() : null,
       child: widget.child);
   }
 }

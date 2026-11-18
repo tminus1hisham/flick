@@ -29,7 +29,7 @@ void main() {
     highlight(FocusHighlightStrategy.alwaysTraditional);
     final node = FocusNode();
     addTearDown(node.dispose);
-    await pump(tester, FocusFrame(focusNode: node, child: const SizedBox.expand()));
+    await pump(tester, FocusFrame(outline: true, focusNode: node, child: const SizedBox.expand()));
     expect(ring, findsNothing, reason: 'not focused yet');
 
     node.requestFocus();
@@ -52,7 +52,7 @@ void main() {
     Future<void> frame(FocusNode node, {bool other = false}) => pump(
         tester,
         Column(children: [
-          Expanded(child: FocusFrame(focusNode: node, child: const SizedBox.expand())),
+          Expanded(child: FocusFrame(outline: true, focusNode: node, child: const SizedBox.expand())),
           if (other) Focus(focusNode: c, child: const SizedBox(height: 10)),
         ]));
 
@@ -93,7 +93,7 @@ void main() {
     highlight(FocusHighlightStrategy.alwaysTraditional);
     final node = FocusNode();
     addTearDown(node.dispose);
-    await pump(tester, FocusFrame(focusNode: node, onActivate: () {}, child: const SizedBox.expand()));
+    await pump(tester, FocusFrame(outline: true, focusNode: node, onActivate: () {}, child: const SizedBox.expand()));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset.zero);
@@ -114,7 +114,7 @@ void main() {
   testWidgets('a left click focuses a frame; a touch or another mouse button does not', (tester) async {
     final node = FocusNode();
     addTearDown(node.dispose);
-    await pump(tester, FocusFrame(focusNode: node, onActivate: () {}, child: const SizedBox.expand()));
+    await pump(tester, FocusFrame(outline: true, focusNode: node, onActivate: () {}, child: const SizedBox.expand()));
     final at = tester.getCenter(find.byType(FocusFrame));
     await tester.tapAt(at);
     await tester.pump();
@@ -145,7 +145,7 @@ void main() {
 
   testWidgets('Select and Enter activate once per press', (tester) async {
     var activations = 0;
-    await pump(tester, FocusFrame(autofocus: true, onActivate: () => activations++, child: const SizedBox.expand()),
+    await pump(tester, FocusFrame(outline: true, autofocus: true, onActivate: () => activations++, child: const SizedBox.expand()),
         shortcuts: tvShortcuts);
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     expect(activations, 1);
@@ -155,7 +155,7 @@ void main() {
 
   testWidgets('a held Select activates once under tvShortcuts', (tester) async {
     var activations = 0;
-    await pump(tester, FocusFrame(autofocus: true, onActivate: () => activations++, child: const SizedBox.expand()),
+    await pump(tester, FocusFrame(outline: true, autofocus: true, onActivate: () => activations++, child: const SizedBox.expand()),
         shortcuts: tvShortcuts);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
     for (var i = 0; i < 3; i++) {
@@ -169,11 +169,11 @@ void main() {
     highlight(FocusHighlightStrategy.alwaysTraditional);
     double scale() => tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale;
 
-    await pump(tester, const FocusFrame(autofocus: true, lift: true, child: SizedBox.expand()));
+    await pump(tester, const FocusFrame(outline: true, autofocus: true, lift: true, child: SizedBox.expand()));
     await tester.pump();
     expect(scale(), FlickTv.lift);
 
-    await pump(tester, const FocusFrame(autofocus: true, lift: true, child: SizedBox.expand()), reduceMotion: true);
+    await pump(tester, const FocusFrame(outline: true, autofocus: true, lift: true, child: SizedBox.expand()), reduceMotion: true);
     await tester.pump();
     expect(scale(), 1);
     expect(ring, findsOneWidget, reason: 'reduced motion keeps the ring');
@@ -192,13 +192,13 @@ void main() {
     expect(taps, 1, reason: 'touch still works through the InkWell');
 
     // The count sees a stray focus owner: an InkWell that may take focus adds a second node.
-    await pump(tester, FocusFrame(child: Material(child: InkWell(onTap: () {}, child: const SizedBox.expand()))));
+    await pump(tester, FocusFrame(outline: true, child: Material(child: InkWell(onTap: () {}, child: const SizedBox.expand()))));
     expect(focusable(), 2);
   });
 
   testWidgets('the ring paints ringWidth + ringGap outside the child on every side', (tester) async {
     highlight(FocusHighlightStrategy.alwaysTraditional);
-    await pump(tester, const FocusFrame(autofocus: true, child: SizedBox.expand()));
+    await pump(tester, const FocusFrame(outline: true, autofocus: true, child: SizedBox.expand()));
     await tester.pump();
 
     const r = FlickTokens.artworkRadius, gap = FlickTv.ringGap, w = FlickTv.ringWidth;
@@ -214,25 +214,48 @@ void main() {
     );
   });
 
-  test('the phone theme keeps its focus colours; TV makes focus overlays transparent', () {
-    const focused = {WidgetState.focused}, pressed = {WidgetState.pressed};
-    final phone = flickTheme(), tv = flickTheme(tv: true);
-    final stockFocus = FilledButton.styleFrom(foregroundColor: FlickTokens.onAccent).overlayColor!.resolve(focused);
-
-    expect(phone.focusColor, ThemeData(useMaterial3: true, brightness: Brightness.dark).focusColor);
-    expect(phone.filledButtonTheme.style!.overlayColor!.resolve(focused), stockFocus);
-
-    expect(tv.focusColor, Colors.transparent);
-    for (final style in [
-      tv.filledButtonTheme.style!,
-      tv.outlinedButtonTheme.style!,
-      tv.textButtonTheme.style!,
-      tv.iconButtonTheme.style!,
-    ]) {
-      expect(style.overlayColor!.resolve(focused), Colors.transparent);
+  test('Material focus uses a quiet tint on phone and TV', () {
+    const focused = {WidgetState.focused};
+    for (final tv in [false, true]) {
+      final theme = flickTheme(tv: tv);
+      final tint = FlickTokens.textPrimary.withValues(alpha: 0.08);
+      expect(theme.focusColor, tint);
+      for (final style in [theme.filledButtonTheme.style!, theme.outlinedButtonTheme.style!,
+        theme.textButtonTheme.style!, theme.iconButtonTheme.style!]) {
+        expect(style.overlayColor!.resolve(focused), tint);
+      }
+      expect(theme.inputDecorationTheme.focusedBorder!.borderSide, BorderSide.none);
+      expect((theme.inputDecorationTheme.fillColor! as WidgetStateColor).resolve(focused),
+        Color.alphaBlend(tint, FlickTokens.surface2));
+      expect(theme.inputDecorationTheme.focusedErrorBorder!.borderSide.color, FlickTokens.danger);
     }
-    expect(tv.filledButtonTheme.style!.overlayColor!.resolve(pressed),
-        phone.filledButtonTheme.style!.overlayColor!.resolve(pressed));
+  });
+
+  testWidgets('default controls tint on keyboard focus and hover without an outline', (tester) async {
+    highlight(FocusHighlightStrategy.alwaysTraditional);
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    var activations = 0;
+    await pump(tester, FocusFrame.button(focusNode: node, onActivate: () => activations++,
+      child: const SizedBox.expand()), shortcuts: tvShortcuts);
+    final tint = find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusTint);
+    node.requestFocus();
+    await tester.pump();
+    expect(ring, findsNothing);
+    expect(tint, findsOneWidget);
+    expect(tint, paints..rrect(color: FlickTokens.textPrimary.withValues(alpha: 0.08)));
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    expect(activations, 1);
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+    await tester.pump();
+    expect(tint, findsNothing);
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(find.byType(FocusFrame)));
+    await tester.pump();
+    expect(ring, findsNothing);
+    expect(tint, findsOneWidget);
+    await mouse.removePointer();
   });
 
   testWidgets('Windows matches Android TV: page transition, no scrollbars, TV proportions', (tester) async {

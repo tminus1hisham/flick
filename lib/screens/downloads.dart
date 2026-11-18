@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/material.dart';
 
+import '../kit/hover_icon.dart';
 import '../downloads.dart';
 import '../playback.dart';
 import '../kit/sheet.dart';
@@ -188,7 +189,7 @@ class _DownloadRowState extends State<DownloadRow> {
 
     return RevealArea(child: Padding(
       padding: EdgeInsets.symmetric(vertical: context.tv ? FlickTv.gridPad : 0),
-      child: TvControl(child: InkWell(
+      child: TvControl(outline: true, child: InkWell(
       onTap: done && !_deleting ? _playStream : null,
       child: Container(
         padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 16, 4, 16),
@@ -252,7 +253,7 @@ class _DownloadRowState extends State<DownloadRow> {
             ),
           ),
           if (running && (torrent != null || r!.task.allowPause))
-            TvControl(child: IconButton(
+            TvControl(child: HoverIcon(child: IconButton(
               tooltip: 'Pause download',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: const Icon(Icons.pause),
@@ -260,10 +261,10 @@ class _DownloadRowState extends State<DownloadRow> {
                 try { await downloads.pause(torrent ?? r!); }
                 catch (_) { if (mounted) setState(() => _error = 'Could not pause this download. Try again.'); }
               },
-            )),
+            ))),
           // Tasks keep their own request headers, so they resume as they were queued.
           if (paused)
-            TvControl(child: IconButton(
+            TvControl(child: HoverIcon(child: IconButton(
               tooltip: 'Resume download',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: const Icon(Icons.play_arrow),
@@ -271,9 +272,9 @@ class _DownloadRowState extends State<DownloadRow> {
                 try { await downloads.resume(torrent ?? r!); }
                 catch (_) { if (mounted) setState(() => _error = 'Could not resume this download. Try again.'); }
               },
-            )),
+            ))),
           if (status == TaskStatus.failed)
-            TvControl(child: IconButton(
+            TvControl(child: HoverIcon(child: IconButton(
               tooltip: 'Retry download',
               icon: const Icon(Icons.refresh),
               onPressed: () async {
@@ -287,9 +288,9 @@ class _DownloadRowState extends State<DownloadRow> {
                   if (mounted) setState(() => _error = 'Could not retry this download. Try again.');
                 }
               },
-            )),
-          Builder(builder: (anchor) => TvControl(child: IconButton(tooltip: 'More actions',
-            onPressed: _deleting ? null : () => _more(anchor), icon: const Icon(Icons.more_vert)))),
+            ))),
+          Builder(builder: (anchor) => TvControl(child: HoverIcon(child: IconButton(tooltip: 'More actions',
+            onPressed: _deleting ? null : () => _more(anchor), icon: const Icon(Icons.more_vert))))),
         ]),
       ),
     ))));

@@ -1,26 +1,14 @@
 import 'package:flutter/material.dart';
 
-import 'focus.dart';
-import '../theme.dart';
+import 'tv_surface.dart';
+import 'hover_icon.dart';
 
-/// Retain each Material control's single focus owner and add the house TV ring.
-class QueueFocus extends StatefulWidget {
+/// Retain each Material control's focus owner and the shared quiet feedback.
+class QueueFocus extends StatelessWidget {
   const QueueFocus({required this.child, super.key});
   final Widget child;
   @override
-  State<QueueFocus> createState() => _QueueFocusState();
-}
-
-class _QueueFocusState extends State<QueueFocus> {
-  bool _focused = false;
-  @override
-  Widget build(BuildContext context) {
-    if (!context.tv) return widget.child;
-    return Focus(canRequestFocus: false, skipTraversal: true,
-      onFocusChange: (value) => setState(() => _focused = value),
-      child: CustomPaint(foregroundPainter: _focused ? FocusRing(radius: FlickTokens.controlRadius) : null,
-        child: widget.child));
-  }
+  Widget build(BuildContext context) => TvControl(child: child);
 }
 
 class QueueTextButton extends StatelessWidget {
@@ -41,6 +29,6 @@ class QueueIconButton extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   @override
-  Widget build(BuildContext context) => QueueFocus(child: IconButton(onPressed: onPressed,
-    icon: icon, tooltip: tooltip, focusNode: focusNode, autofocus: autofocus));
+  Widget build(BuildContext context) => QueueFocus(child: HoverIcon(child: IconButton(onPressed: onPressed,
+    icon: icon, tooltip: tooltip, focusNode: focusNode, autofocus: autofocus)));
 }

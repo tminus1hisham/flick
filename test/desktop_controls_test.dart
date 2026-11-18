@@ -47,7 +47,25 @@ void main() {
     expect(desktopFullscreen.value, isFalse);
   });
 
-  testWidgets('desktop button paints a compact ring but its whole 48 dp target activates', (tester) async {
+  test('restoration waits for an in-flight entry and is idempotent', () async {
+    final entered = Completer<void>();
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'Utils.EnterNativeFullscreen') await entered.future;
+      return null;
+    });
+    final toggle = toggleDesktopFullscreen();
+    final restore = setDesktopFullscreen(false);
+    entered.complete();
+    await toggle; await restore;
+    expect(desktopFullscreen.value, isFalse);
+    expect(calls, ['Utils.EnterNativeFullscreen', 'Utils.ExitNativeFullscreen']);
+    await setDesktopFullscreen(false);
+    expect(calls.length, 2);
+  });
+
+  testWidgets('desktop button paints a quiet tint but its whole 48 dp target activates', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     var presses = 0;
@@ -60,12 +78,11 @@ void main() {
       child: const SizedBox.square(dimension: 48, child: Icon(Icons.tune, size: 20))))));
     node.requestFocus();
     await tester.pump();
-    final painted = find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing);
-    final paint = tester.widget<CustomPaint>(painted);
-    final ring = paint.foregroundPainter! as FocusRing;
+    final painted = find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusTint);
     final target = tester.getRect(find.byType(FocusFrame));
     expect(target.size, const Size(48, 48));
-    expect(target.width - 2 * ring.inset + 2 * (FlickTv.ringGap + FlickTv.ringWidth), 32);
+    expect(painted, findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing), findsNothing);
     await tester.tapAt(target.topLeft + const Offset(2, 2));
     expect(presses, 1);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -107,8 +124,9 @@ void main() {
       await tester.pump();
       final painted = find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing);
       expect(painted, findsNothing);
+      expect(find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusTint), findsNothing);
       await tester.pumpWidget(MaterialApp(home: Center(child: FocusFrame.button(
-        compact: false, focusNode: node, onActivate: () {}, child: const SizedBox(width: 180, height: 240)))));
+        outline: true, compact: false, focusNode: node, onActivate: () {}, child: const SizedBox(width: 180, height: 240)))));
       await tester.pump();
       expect((tester.widget<CustomPaint>(painted).foregroundPainter! as FocusRing).inset, 0);
     } finally { debugDefaultTargetPlatformOverride = null; }
