@@ -17,6 +17,7 @@ const backupKeys = <String, Type>{
   'likes': List,
   'likesV2': List,
   'viewingHistory': String,
+  'seriesRestarts': String,
   'watchedVideos': String,
   'movieQueue': String,
   'addons': String,

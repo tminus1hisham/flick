@@ -1,5 +1,134 @@
 # Flick: work history
 
+## Main integration (2026-11-18)
+
+Committed the pending app changes, tests, design documents, plans and issue notes on `phone-companion`, then integrated that branch into local `main`. Fetched `origin` first; local `main` matched `origin/main` and was an ancestor of the source branch, allowing a fast-forward with no conflict resolution. The source branch and all nested/external worktrees remain intact. No remote push, installation or user-data change.
+
+Fresh checks on the integrated app source: all 1,486 Flutter tests pass (exit 0), `flutter analyze lib test` is clean, all 78 Android unit tests pass, both design gates report zero violations/suppressions, whitespace checks pass and the debug APK builds. Logs: `build/merge-main-tests.log`, `build/merge-main-analyze.log`, `build/merge-main-kotlin.log`, `build/merge-main-design.log` and `build/merge-main-apk.log`. The Flutter log still contains the previously recorded VM shutdown diagnostics despite its passing result. Only documentation and a trailing space in the issue notes changed during validation.
+
+Reviewed relevant backlog entries: retain the existing physical/provider/accessibility acceptance gaps in items 1, 24 and 31, both distinct Windows stutter investigations in items 32 and 33, and unfinished worktree edits in item 25. Already implemented search/completion/history/companion portions are already narrowed to their remaining work. No new product work was introduced. Windows release and physical-device acceptance were not repeated for this integration.
+
+## Viewing history layout (2026-11-18)
+
+Implemented the user-approved `design/history-layout.md`: a compact Back/title header, a centred content column
+capped at 960 logical pixels, 2:3 posters with the existing cached-image/fallback control, wrapping titles/episode
+details, elapsed/total times, house progress tracks and trailing 48-pixel labelled remove controls. Next episodes
+keep their label without a zero-time progress track. The empty state has an icon and explanation; watched-only
+Clear all, destructive confirmation, save-failure Retry and TV focus restoration retain their existing behavior.
+No history data, persistence, playback actions, dependencies or app installation changed.
+
+All 45 history/Settings/TV-shell regressions pass (`build/history-layout-regressions.log`); the final 11 history tests
+plus the real-font render export pass (`build/history-layout-final.log`). Narrow 320-pixel, desktop 960-pixel and
+wide 1600-pixel rows pass at 1.3x text. Phone and wide normal/1.3x renders in `build/history-layout/` were inspected,
+including next episodes and missing artwork. App/test analysis is clean (`build/history-layout-final-analysis.log`);
+design gates and whitespace checks pass. A separate reviewer found
+no concrete issues in the supplied code excerpt; that review did not inspect full files or execute checks.
+The full Flutter suite, native builds and physical-device/screen-reader checks were not repeated for this layout-only
+change. Physical history accessibility acceptance remains in `improvements.md` item 1.
+
+
+## Title casting, pinned remote Stop and startup overlap (2026-11-18)
+
+The phone Title header and episode Streams toolbar now expose the existing paired-screen cast flow. Movies use the
+opened title; shows use Watch Now's next/unfinished episode selection, reacting to history changes. Sending preserves the
+scoped saved position, receiver-owned provider resolution and replacement confirmation. Loading/missing episode details
+disable sending. Unsupported identities retain the existing explicit canonical-title restriction.
+
+Remote Stop is now a fixed sheet action, and subtitles open a separate bounded selector using the shared FlickChoice.
+The selector preserves selected state and the original receiver session. An 80-caption/larger-text regression proves
+Stop needs no scrolling, the last caption remains selectable, the session is retained and selection closes the list.
+Real-font 360×640 / 1.3× title, send and remote exports were inspected in `build/companion-visual/`.
+
+Startup was measured before tuning: production-engine advancement in 8.819 s (`build/cast-startup-timing.jsonl`), full
+receiver/player advancement about 12.5 s after the request (`build/cast-full-startup-timing.jsonl`). The full path serialized
+metadata, player initialization and provider lookup. The receiver now prewarms provider lookups alongside metadata using
+the existing cache. The validation/order regression failed before the change and passes after it. The earlier minute-long
+startup was not reproduced, so no speculative torrent/buffer/decoder change or provider-performance claim was made.
+
+Focused verification: 52 title/companion checks pass (`build/cast-focused-final.log`), followed by all 13 final UI/startup
+checks and renders (`build/cast-ui-final.log`). App/test analysis is clean (`build/cast-analysis-final.log`); both final
+design gates pass with zero violations/suppressions (`build/cast-design-final.log`). The full Flutter run passes all 1,483 tests (`build/cast-full-tests.log`, exit 0). It began before the last shared-choice
+refinement; the 13 final UI/startup checks above cover that refinement against the final source. Final focused-source
+analysis is clean (`build/cast-focused-analysis-final.log`). Android debug and normal Windows release builds pass
+(`build/cast-android-final.log`, `build/cast-windows-final.log`). Ready artifacts: `build/cast-ready/flick-android.apk` and
+the complete `build/cast-ready/windows/` bundle, with source/artifact SHA-256 records in `build/cast-ready/manifest.json`.
+Android host tests pass: 78 tests, zero failures/errors/skips (`build/cast-kotlin-tests.log`; Gradle reused the unchanged
+unit-test task). Existing Flutter VM shutdown diagnostics also occur in the earlier passing suites; no runtime-warning
+fix is claimed.
+
+The user explicitly requested waiting before installing/restarting either device. No updated build was installed and no
+further phone/desktop input was sent after that request. The preceding app installation and pairing remain in place.
+The pre-update phone APK was backed up to `build/cast-device-check/phone-before.apk`. Physical title casting, the revised
+selector/Stop and after-update startup timing remain in improvements.md item 31; the completed implementation-only Stop
+item was removed. Existing unrelated completion, passive-playback and concurrent Discover edits were preserved.
+
+## Search all title types by default (2026-11-18)
+
+Browse search now queries every searchable enabled catalog, including anime, independently of the category used
+for browsing. Search has its own All/Movies/Series selection on phone and TV; only choosing Movies or Series
+narrows the search. Clearing or closing resets All and preserves the underlying browsing category. Existing
+bounded requests, source-by-source results, deduplication, retry and pagination are reused.
+
+Phone/TV regressions cover both type filters, returning to All, clear/close reset, preserved browse type and
+TV focus. All 39 focused tests pass (`build/search-tests.log`), app/test analysis is clean
+(`build/search-analysis.log`) and design gates pass with zero violations. All 1,483 Flutter tests pass
+(`build/search-full-tests.log`), including the final focus-preservation keys. No native code, dependencies, app installation or saved data changed; physical
+remote/TalkBack acceptance was not performed. Backlog item 31 now retains only the unfinished recent-search feature.
+
+## Desktop update and physical phone remote acceptance (2026-11-18)
+
+Built the current checkout as a Windows release and updated `%LOCALAPPDATA%/Flick`, including the latest companion,
+completion and passive-playback work. All 35 release files match the installed copy by SHA-256; the desktop shortcut
+still targets that installation. Backup: `build/desktop-before-remote-update-20261118-121550/`. No phone APK replacement,
+app-data reset, source-code edit, dependency change or firewall change was needed.
+
+On the connected Redmi 2201116TG, automatic discovery and matching-code pairing succeeded. The Kid started on Windows
+at the phone's requested 4:12. Captures show decoded video and advancing time. Pause stayed at 5:27, forward advanced to
+5:37 and back returned to 5:27; resume, volume down/up, remote Stop, disconnect without stopping, phone background/resume,
+remembered reconnection and pairing persistence across both app restarts passed. Volume was restored to 100%. The updated
+desktop remains open on Home with the phone paired and test playback stopped. See `design/phone-companion.md` for the full
+ledger and `build/remote-device-check/` for screenshots, exact seek states and the installed-bundle hash manifest.
+
+The release build passes (`build/remote-desktop-release.log`), all 22 focused companion tests pass
+(`build/remote-companion-tests.log`) and app/test analysis is clean (`build/remote-analysis.log`). All 1,478 Flutter tests pass
+(`build/remote-full-tests.log`, exit 0). The log contains Flutter VM shutdown diagnostics also present in the earlier
+passing companion/completion runs; these were not resolved by this deployment. Other native platforms were not rebuilt for this desktop-only update.
+
+Acceptance limits: initial provider startup buffered for roughly a minute; no startup-performance or audible sound-quality
+claim. Phone-player handoff, Next, actual subtitle loading, other providers/encodings, long network interruptions,
+TV and accessibility acceptance remain outstanding. The real caption list pushes Stop below six swipes; this concrete
+usability follow-up is recorded in improvements.md item 31, with verified acceptance gaps removed from that item.
+
+## Completion suggestions, Rewatch and Restart (2026-11-18)
+
+Implemented the approved [completion design](completion.md): confirmed movie/final-released-episode completion offers a curated story successor, up to three genre suggestions, Rewatch/Restart and Back. Episode Up Next and explicit movie queues retain precedence. Selecting a suggestion uses normal source resolution through the existing playback handoff; recommendations never start streams. Bundled exact IMDb orders isolate Transformers and Spider-Man continuities and explicitly link Wonder Woman to theatrical Justice League. All 20 identities resolved through real Cinemeta metadata; publisher references are beside the registry design. No dependency, backend, account or API key was added.
+
+Rewatch starts at zero. Restart offers exactly beginning or season/episode selection, preserves watched marks and persists a scoped cursor only after playback advances successfully. Continue Watching follows the immediate next released episode during replay, including previously watched episodes. Backup/restore, older backups and clear history handle the cursor. Identified saved downloads reuse local files; incomplete offline episode lists are labelled and cannot imply the full series. Existing concurrent Watch Again and desktop passive-playback changes were preserved.
+
+Validation: the broad Flutter suite passed 1,477 tests (`build/completion-suite.log`). Its recorded input set differs from final source only by the final empty-episode chooser safeguard and its test; the subsequent 28 focused regressions pass against that safeguard (`build/completion-feature-final.log`). This is combined evidence, not a fresh full-suite run after that final guard. Final Dart analysis is clean (`build/completion-dart-final-analysis.log`), both design gates pass with zero violations/suppressions, whitespace validation passes, and Android unit tests pass 78 tests without failures/errors/skips (`build/completion-kotlin.log`). Twenty-four real-font/icon sheet renders cover phone, Windows and TV at normal/enlarged text (`build/completion-renders.log`, `build/completion-visual/`). Independent review covered supplied source excerpts only; it does not establish independent visual acceptance.
+
+Final Windows release and Android debug builds pass (`build/completion-windows-final.log`, `build/completion-apk-final.log`), producing `build/windows/x64/runner/Release/flick.exe` and `build/app/outputs/flutter-apk/app-debug.apk`. No installation or user-data reset was performed. Real-provider EOF/handoffs, physical-device seek-to-zero, fullscreen, remote navigation and screen-reader acceptance remain in improvements.md item 1. Bundled viewing orders require maintenance; playback availability depends on enabled sources. Companion restart-run protocol support remains outside this change.
+
+## Desktop passive playback focus handling (2026-11-18)
+
+Reproduced Multiview pausing on `inactive`: switching to another app was treated as backgrounding even while Flick remained visible. Desktop Multiview now leaves playback running across lifecycle changes. Disabled media_kit's additional lifecycle pause in Multiview because `LiveTile` already owns pause/resume, including source resolution and manual pauses. Both the phone-layout and TV/desktop-layout single-player video constructors explicitly disable background auto-pause on Windows. Android TV keeps auto-pause; Android phone PiP keeps its existing native onStop handling. No decoder/cache/priority tuning or new dependencies.
+
+Regression evidence: `build/desktop-focus-red2.log` reproduces the desktop Multiview pause and the previous single-player background policy. All 58 affected Multiview, shared-player and Live regressions pass (`build/desktop-focus-verified-tests.log`), including manual pauses, no source reopen, selected audio, desktop movie/Live policy, Android TV and phone PiP. App/test analysis is clean (`build/desktop-focus-analysis.log`, result exit 0); design gates pass with zero violations/suppressions (`build/desktop-focus-design.log`); whitespace validation passes. Concurrent completion/replay edits were preserved; corrected a nullable poster call and an invalid const test constructor to unblock compilation. Their broader behavior is outside this fix.
+
+The isolated native replay passes (`build/desktop-focus-native.jsonl` ends in `passed`), using mocked preferences, a public local clip, the real media engine and the previously verified release runner. Movie and Live advance about four seconds during four seconds of injected `inactive`, remain playing without buffering, and preserve a manual pause on focus return. Two real Multiview players preserve the playing tile and the manually paused tile. This injects Flutter lifecycle events; it is not physical app-switching/multi-monitor, real-provider or 4K picture/sound acceptance. The first replay's engine/route synchronization was corrected before the passing run. The normal Release directory initially contained a debug engine; stopped only the copied probe, then used the verified release runner for the isolated replay. No installed binary was replaced.
+
+The normal `flutter build windows --release --no-pub` passes (`build/desktop-focus-release.log`); the resulting bundle is `build/windows/x64/runner/Release/`, with the release engine restored. The broad suite, started before the final TV/desktop constructor correction, ends with 1,469 passes and the two desktop background-policy failures (`build/desktop-focus-suite.log`). Both failures are covered and passing in the subsequent 58-test run against the corrected constructor. This is combined regression evidence, not a claim that a fresh full-suite run against the final source was green. Android APK/Kotlin checks and installation were not performed for this Dart-only change.
+
+The user's separate lag report is WandaVision episode 8, 4K through Torrentio: both audio and picture stutter after switching apps in split screen/on a secondary monitor. This has not been reproduced by the local fixture and is not claimed fixed by removing lifecycle pauses. Keep the source-specific stutter investigation and physical split-screen/multi-monitor acceptance in improvements.md item 33. Item 32's picture-only freeze after episode skips remains separate. No installed app or user preferences were replaced.
+
+## Watch Again Home row (2026-11-18)
+
+Added a Watch Again poster row below Continue Watching, reusing `HomeRow` and existing title/episode routes. Playback completion retains names/posters alongside the existing scoped watched marks, so the row survives restart without a metadata lookup. Movies/shows are deduplicated, newest completion first; custom providers/parent IDs remain separate, and Miruro opens the completed episode through `WatchSourcesScreen`. Unmarking removes its metadata, clearing history clears the row, and failed manual-mark retention eviction restores title metadata with its watched mark. Existing ID-only watched marks remain valid and gain metadata on another completion. No packages or new preference keys were added for this row; backup's existing watched-video handling already carries and scrubs its optional poster.
+
+Verification: 101 affected history/watched/Home/backup tests passed before concurrent replay edits (`build/watch-again-focused-tests.log` was subsequently reused for the combined rerun; the earlier result is recorded here). Initial app/test analysis was clean, design gates and whitespace checks passed, Android unit tests passed (`build/watch-again-kotlin.log`), and a debug APK built successfully before the concurrent replay changes. Final isolated history verification passes all 14 tests (`build/watch-again-history-only.log`).
+
+The shared checkout changed during verification: another session added completion/replay UI, `seriesRestarts` and player restart hooks. Adjusted the existing ordinary-checkpoint assertion to keep checking that watched marks are not rewritten while permitting the new restart-state write. Final combined analysis then reported errors in the concurrent completion/player implementation (`build/watch-again-analysis.log`), and the combined focused rerun could not compile the missing `_commitRestart` hook. Stopped this task's broad suite/build attempts rather than reporting a green result against a moving checkout; the broad suite had reached more than 700 passing tests. Those concurrent edits were preserved. Physical-device replay/accessibility, optional legacy metadata backfill and final integrated validation remain outstanding. No installation, app data reset or current playback was changed.
+
 ## Desktop keyboard/fade Windows verification completed (2026-11-18)
 
 The existing workspace secure-storage compatibility patch resolves the earlier missing-ATL build failure without further product changes for this task. Full `flutter analyze lib test` is clean and `flutter build windows --release` passes (`build/desktop-keys-app-analysis-final.log`, `build/desktop-keys-release-final.log`; both result files record exit 0). The earlier 129 affected regressions and design gates remain passing; whitespace validation passes.

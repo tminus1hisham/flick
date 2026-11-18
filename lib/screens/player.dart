@@ -14,7 +14,9 @@ import '../kit/route.dart';
 import '../kit/focus.dart';
 import '../history.dart';
 import '../addons.dart' show Subtitle;
-import '../addons.dart' as catalog show Video;
+import '../addons.dart' as catalog show Video, Meta;
+import '../suggestions.dart';
+import 'completion.dart';
 import '../chapters.dart';
 import '../audio_sync.dart';
 import 'audio_sync_row.dart';
@@ -526,6 +528,8 @@ class PlayerScreen extends StatefulWidget {
     this.offlineSubtitle,
     this.playback,
     this.start,
+    this.restart = false,
+    this.partialMeta = false,
     this.filename,
     this.size,
     this.hash,
@@ -548,6 +552,8 @@ class PlayerScreen extends StatefulWidget {
 
   /// Explicit start for this open; Retry continues from the current position.
   final Duration? start;
+  final bool restart;
+  final bool partialMeta;
   final bool exactResume;
   bool get resumingExact => exactResume || starter?.resume != null;
   final bool live;
@@ -714,6 +720,13 @@ class _PlayerScreenState extends State<PlayerScreen>
   ResumeSource? _lastSource;
   Duration? _resumePosition;
   Duration _duration = Duration.zero;
+  bool _restartCommitted = false, _restartSaving = false;
+  Future<catalog.Meta?>? _completionMeta;
+  catalog.Meta? _knownMeta;
+  bool _metadataComplete = false;
+  Future<TitleSuggestions>? _suggestions;
+  bool _completionHandled = false;
+  late bool _nextReady = widget.next == null;
   // ±10 s seek (design/seek.md): taps add up and seek once, 400 ms after the
   // last, so a torrent clears its piece deadlines once per burst.
   final _taps = SeekTaps();
@@ -755,6 +768,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     WidgetsBinding.instance.addObserver(this);
     companionPlayback.attach(this, _companionState, _companionCommand);
     final playback = widget.playback;
+    _knownMeta =
+        playback?.meta ??
+        (playback == null ? null : downloadedSeriesMeta(playback));
+    _metadataComplete = playback?.meta != null && !widget.partialMeta;
     if (!widget.live && playback != null) {
       _pos =
           widget.start ??
@@ -804,6 +821,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           if (device.tv) _tvRefresh.value++;
           // Before the early return: a seek to the start must reset Up Next.
           _upNext(p);
+          _prepareCompletion(p);
           final position = watchPosition(
             p,
             started: _started,
@@ -812,11 +830,18 @@ class _PlayerScreenState extends State<PlayerScreen>
           );
           if (position != null && _burst.current(position)) _pos = position;
           final progress = p - _companionLast;
-          if (_started && !_opening && _player.state.playing && !_player.state.buffering &&
-              progress > Duration.zero && progress <= const Duration(seconds: 5)) {
+          if (_started &&
+              !_opening &&
+              _player.state.playing &&
+              !_player.state.buffering &&
+              progress > Duration.zero &&
+              progress <= const Duration(seconds: 5)) {
             _companionSamples++;
             _companionAdvancing = _companionSamples >= 2;
-          } else { _companionSamples = 0; _companionAdvancing = false; }
+          } else {
+            _companionSamples = 0;
+            _companionAdvancing = false;
+          }
           _companionLast = p;
           if (p <= Duration.zero) return;
           if (_stuck.position(p) && !_opening && !_player.state.buffering) {
@@ -874,6 +899,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           _syncTiming();
           _checkSkip(p);
           _syncSkip();
+          _commitRestart();
         }),
       )
       ..add(
@@ -941,6 +967,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               )) {
             if (mounted && !_queueShowing) _showQueue(context, automatic: true);
           }
+          _showCompletion();
         }),
       )
       ..add(
@@ -990,12 +1017,222 @@ class _PlayerScreenState extends State<PlayerScreen>
       ..add(_player.stream.error.listen(_showError));
     _init().catchError(_showError);
     if (widget.playback != null && widget.starter == null) _fetchSubtitles();
-    widget.next?.then((next) {
+    widget.next?.then(
+      (next) {
+        if (!mounted) return;
+        setState(() => _next = next);
+        _nextReady = true;
+        _nextBar.value++;
+        _upNext();
+        _showCompletion();
+      },
+      onError: (Object e) {
+        _nextReady = true;
+        debugPrint('up next: $e');
+        _showCompletion();
+      },
+    );
+  }
+
+  Future<void> _commitRestart() async {
+    final p = widget.playback, meta = _knownMeta;
+    if (_restartCommitted ||
+        _restartSaving ||
+        !_started ||
+        _opening ||
+        !_companionAdvancing ||
+        p == null ||
+        meta == null ||
+        p.type != 'series') {
+      return;
+    }
+    final cursor = history.restartCursor(p.type, meta.id, scope: meta.scope);
+    if (!widget.restart && (cursor == null || cursor.videoId == p.videoId)) {
+      _restartCommitted = true;
+      return;
+    }
+    _restartCommitted = _restartSaving = true;
+    try {
+      await history.startRestart(
+        meta.id,
+        WatchProgress(
+          type: p.type,
+          videoId: p.videoId,
+          scope: p.scope,
+          title: p.title,
+          subtitle: p.subtitle,
+          poster: p.poster,
+          position: Duration.zero,
+          duration: Duration.zero,
+          isNext: true,
+        ),
+        meta.videos.map((v) => v.id),
+        titleScope: meta.scope,
+      );
+    } catch (_) {
+      _showToast('Could not save restart progress. Try Restart again.');
+    } finally {
+      _restartSaving = false;
+    }
+  }
+
+  Future<catalog.Meta?> _loadCompletionMeta() async {
+    final p = widget.playback;
+    if (p == null) {
+      return null;
+    }
+    if (p.meta != null && !widget.partialMeta) {
+      return p.meta;
+    }
+    try {
+      final id = p.type == 'series'
+          ? p.scope?.titleId ?? p.videoId.split(':').first
+          : p.videoId;
+      final meta = await addons.scopedMeta(p.type, id, p.scope);
+      if (mounted) {
+        _knownMeta = meta;
+        _metadataComplete = true;
+      }
+      return meta;
+    } catch (_) {
+      return _knownMeta;
+    }
+  }
+
+  void _prepareCompletion(Duration position) {
+    if (_suggestions != null ||
+        widget.live ||
+        widget.playback == null ||
+        _player.state.duration <= Duration.zero ||
+        position < _player.state.duration - const Duration(seconds: 30)) {
+      return;
+    }
+    if (_knownMeta != null &&
+        widget.playback!.type == 'series' &&
+        nextReleasedVideo(_knownMeta!.videos, widget.playback!.videoId) !=
+            null) {
+      return;
+    }
+    _completionMeta ??= _loadCompletionMeta();
+    _suggestions = _completionMeta!.then(
+      (meta) =>
+          meta == null ||
+              !_metadataComplete ||
+              meta.type == 'series' &&
+                  nextReleasedVideo(meta.videos, widget.playback!.videoId) !=
+                      null
+          ? noSuggestions
+          : suggestTitles(meta, addons, history),
+    );
+  }
+
+  Future<void> _showCompletion() async {
+    final p = widget.playback;
+    if (!mounted ||
+        _completionHandled ||
+        !_completed ||
+        _endedEarly ||
+        _earlyEnd.pending ||
+        !_started ||
+        _opening ||
+        _error != null ||
+        _lastPlaybackError != null ||
+        widget.live ||
+        p == null ||
+        !{'movie', 'series'}.contains(p.type) ||
+        !_nextReady ||
+        _next != null ||
+        _committed ||
+        _queueShowing ||
+        _sheetShowing ||
+        _panel ||
+        _episodesShowing ||
+        p.type == 'movie' && movieQueue.items.isNotEmpty) {
+      return;
+    }
+    _completionHandled = true;
+    _sheetShowing = true;
+    _tvRefresh.value++;
+    try {
+      _saveProgress();
+      if (_video.currentState?.isFullscreen() == true) {
+        await _lock.leave(() => _video.currentState?.exitFullscreen());
+      }
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
+        _completionHandled = false;
+        return;
+      }
+      _completionMeta ??= _loadCompletionMeta();
+      if (p.type == 'series' &&
+          (widget.starter == null || widget.partialMeta)) {
+        final meta = await _completionMeta;
+        if (!mounted) return;
+        final following = meta == null
+            ? null
+            : nextReleasedVideo(meta.videos, p.videoId);
+        if (following != null) {
+          _next = (
+            episode: (
+              label: episodeLabel(following.season, following.episode),
+              title: following.title,
+              thumbnail: following.thumbnail,
+            ),
+            resolve: () async => TitleNext(
+              episodePlayback(meta!, following),
+              partialMeta: !_metadataComplete,
+            ),
+          );
+          _completionHandled = false;
+          _upNext(_pos);
+          return;
+        }
+      }
+      _suggestions ??= _completionMeta!.then(
+        (meta) => meta == null || !_metadataComplete
+            ? noSuggestions
+            : suggestTitles(meta, addons, history),
+      );
+      if (!mounted ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          !_completed ||
+          _endedEarly) {
+        return;
+      }
+      final meta = _knownMeta;
+      final result = await showFlickSheet<Object>(
+        context,
+        (_) => FutureBuilder<catalog.Meta?>(
+          future: _completionMeta,
+          initialData: meta,
+          builder: (_, snapshot) => CompletionPanel(
+            playback: p,
+            meta: snapshot.data,
+            suggestions: _suggestions!,
+            downloadedOnly: !_metadataComplete,
+          ),
+        ),
+      );
       if (!mounted) return;
-      setState(() => _next = next);
-      _nextBar.value++;
-      _upNext();
-    }, onError: (Object e) => debugPrint('up next: $e'));
+      if (result is ReplayCurrent) {
+        _pos = Duration.zero;
+        _savedPosition = null;
+        _completionHandled = false;
+        await _open(Duration.zero);
+      } else if (result is TitleNext) {
+        sleepTimer.handOff();
+        popForNext(context, result);
+      } else if (ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+      }
+    } finally {
+      _sheetShowing = false;
+      if (mounted) {
+        _tvRefresh.value++;
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          _entryFocus.requestFocus();
+        }
+      }
+    }
   }
 
   Future<void> _showQueue(
@@ -1138,7 +1375,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (_video.currentState?.isFullscreen() == true) {
       await _video.currentState?.exitFullscreen();
     }
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     if (!await _pip.enter() && mounted) {
       _controlNotice.value =
           'Picture-in-picture is unavailable. Check the app’s picture-in-picture permission in Android settings.';
@@ -1167,7 +1406,11 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _upNext([Duration? position]) {
     if (_earlyEnd.pending) return;
     final next = _next;
-    if (next == null || !mounted) return;
+    if (!mounted) return;
+    if (next == null) {
+      _showCompletion();
+      return;
+    }
     final p = position ?? _player.state.position;
     final at = upNextAt(
       _player.state.duration,
@@ -2005,13 +2248,24 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (_pending != null) return;
     final active = _selected ?? _player.state.track.subtitle;
     if (active.id != 'no' && active.id != 'auto') {
-      _captionRestore = _captions.where((c) => c.track.id == active.id).firstOrNull ?? _captionRestore;
-      await _choose((track: SubtitleTrack.no(), url: null,
-        lang: _language ?? 'und', label: 'Off', detail: ''));
+      _captionRestore =
+          _captions.where((c) => c.track.id == active.id).firstOrNull ??
+          _captionRestore;
+      await _choose((
+        track: SubtitleTrack.no(),
+        url: null,
+        lang: _language ?? 'und',
+        label: 'Off',
+        detail: '',
+      ));
     } else {
       final restore = _captionRestore;
-      if (restore != null && _captions.any((c) =>
-          restore.url != null ? c.url == restore.url : c.track.id == restore.track.id)) {
+      if (restore != null &&
+          _captions.any(
+            (c) => restore.url != null
+                ? c.url == restore.url
+                : c.track.id == restore.track.id,
+          )) {
         await _choose(restore);
       } else {
         _togglePanel(true);
@@ -2492,16 +2746,30 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   /// This session's best torrent rate teaches the picker what the connection can do.
-  bool get _companionSupported => !widget.live && widget.downloadId == null && widget.playback != null && companionTitle({
-    'type': widget.playback!.type, 'videoId': widget.playback!.videoId, 'position': 0,
-  });
+  bool get _companionSupported =>
+      !widget.live &&
+      widget.downloadId == null &&
+      widget.playback != null &&
+      companionTitle({
+        'type': widget.playback!.type,
+        'videoId': widget.playback!.videoId,
+        'position': 0,
+      });
 
   Widget _companionButton() {
     final session = companionPlayback.session;
-    return CompanionButton(playback: widget.playback, position: () => _pos, pause: () async {
-      if (!mounted || companionPlayback.session != session) throw const CompanionException('Your phone changed video. It was left playing.');
-      await _player.pause();
-    });
+    return CompanionButton(
+      playback: widget.playback,
+      position: () => _pos,
+      pause: () async {
+        if (!mounted || companionPlayback.session != session) {
+          throw const CompanionException(
+            'Your phone changed video. It was left playing.',
+          );
+        }
+        await _player.pause();
+      },
+    );
   }
 
   Map<String, dynamic> _companionState() {
@@ -2512,71 +2780,139 @@ class _PlayerScreenState extends State<PlayerScreen>
       'title': p?.title ?? 'Video on screen',
       if (p?.subtitle != null) 'subtitle': p!.subtitle,
       if (_companionSupported) ...{
-        'type': p!.type, 'videoId': p.videoId,
-        if (p.poster != null && Uri.tryParse(p.poster!)?.userInfo == '') 'poster': p.poster,
+        'type': p!.type,
+        'videoId': p.videoId,
+        if (p.poster != null && Uri.tryParse(p.poster!)?.userInfo == '')
+          'poster': p.poster,
       },
       'startRequest': widget.companionRequest,
-      'advancing': _companionAdvancing && _started && !_opening && state.playing && !state.buffering,
-      'playing': state.playing, 'buffering': _opening || state.buffering,
-      'position': _pos.inMilliseconds.clamp(0, 604800000), 'duration': state.duration.inMilliseconds.clamp(0, 604800000),
+      'advancing':
+          _companionAdvancing &&
+          _started &&
+          !_opening &&
+          state.playing &&
+          !state.buffering,
+      'playing': state.playing,
+      'buffering': _opening || state.buffering,
+      'position': _pos.inMilliseconds.clamp(0, 604800000),
+      'duration': state.duration.inMilliseconds.clamp(0, 604800000),
       'volume': (_sleepFade.base ?? state.volume).clamp(0, 100),
       'canControl': _companionSupported,
-      'canSeek': _companionSupported && _started && !_opening && state.duration > Duration.zero,
-      'canNext': _companionSupported && _next != null && !_resolving && !_committed,
-      if (_error != null) 'error': 'This video could not start. Try again on the screen.',
-      if (_companionSupported) 'captions': [
-        {'id': 'off', 'label': 'Off', 'selected': selected.id == 'no'},
-        for (final (i, c) in captions.indexed)
-          {'id': '$_trackGeneration:$i', 'label': c.label,
-            'selected': selected.id == c.track.id || c.url != null && _added[c.url] == selected.id},
-      ],
+      'canSeek':
+          _companionSupported &&
+          _started &&
+          !_opening &&
+          state.duration > Duration.zero,
+      'canNext':
+          _companionSupported && _next != null && !_resolving && !_committed,
+      if (_error != null)
+        'error': 'This video could not start. Try again on the screen.',
+      if (_companionSupported)
+        'captions': [
+          {'id': 'off', 'label': 'Off', 'selected': selected.id == 'no'},
+          for (final (i, c) in captions.indexed)
+            {
+              'id': '$_trackGeneration:$i',
+              'label': c.label,
+              'selected':
+                  selected.id == c.track.id ||
+                  c.url != null && _added[c.url] == selected.id,
+            },
+        ],
     };
   }
 
-  Future<Map<String, dynamic>> _companionCommand(Map<String, dynamic> message) async {
-    if (!mounted) throw const CompanionException('Playback changed. Try again.');
+  Future<Map<String, dynamic>> _companionCommand(
+    Map<String, dynamic> message,
+  ) async {
+    if (!mounted) {
+      throw const CompanionException('Playback changed. Try again.');
+    }
     final action = message['action'];
     final args = Map<String, dynamic>.from(message['args'] as Map);
-    if (!_companionSupported && action != 'stop') throw const CompanionException('This player cannot be controlled from a phone yet.');
+    if (!_companionSupported && action != 'stop') {
+      throw const CompanionException(
+        'This player cannot be controlled from a phone yet.',
+      );
+    }
     switch (action) {
-      case 'pause': await _player.pause();
-      case 'resume': if (!_player.state.playing) await _player.playOrPause();
+      case 'pause':
+        await _player.pause();
+      case 'resume':
+        if (!_player.state.playing) await _player.playOrPause();
       case 'seek':
-        if (_companionState()['canSeek'] != true || args['position'] is! int) throw const CompanionException('Seeking is unavailable.');
-        await _seekTo(Duration(milliseconds: (args['position'] as int).clamp(0, _player.state.duration.inMilliseconds)));
+        if (_companionState()['canSeek'] != true || args['position'] is! int) {
+          throw const CompanionException('Seeking is unavailable.');
+        }
+        await _seekTo(
+          Duration(
+            milliseconds: (args['position'] as int).clamp(
+              0,
+              _player.state.duration.inMilliseconds,
+            ),
+          ),
+        );
       case 'nudge':
-        if (_companionState()['canSeek'] != true || !const [-10, 10].contains(args['seconds'])) throw const CompanionException('Seeking is unavailable.');
+        if (_companionState()['canSeek'] != true ||
+            !const [-10, 10].contains(args['seconds'])) {
+          throw const CompanionException('Seeking is unavailable.');
+        }
         _nudge(args['seconds'] as int);
       case 'volume':
         final volume = args['volume'];
-        if (volume is! num || !volume.isFinite || volume < 0 || volume > 100) throw const CompanionException('Invalid player volume.');
+        if (volume is! num || !volume.isFinite || volume < 0 || volume > 100) {
+          throw const CompanionException('Invalid player volume.');
+        }
         await _setVolume(volume.toDouble());
       case 'subtitle':
-        if (_pending != null) throw const CompanionException('Wait for the current subtitle selection.');
+        if (_pending != null) {
+          throw const CompanionException(
+            'Wait for the current subtitle selection.',
+          );
+        }
         final id = args['id'];
         if (id == 'off') {
-          await _choose((track: SubtitleTrack.no(), url: null, lang: 'und', label: 'Off', detail: ''));
+          await _choose((
+            track: SubtitleTrack.no(),
+            url: null,
+            lang: 'und',
+            label: 'Off',
+            detail: '',
+          ));
         } else {
           final captions = _captions;
-          final index = captions.indexed.where((e) => '$_trackGeneration:${e.$1}' == id).firstOrNull;
-          if (index == null) throw const CompanionException('Subtitles changed. Choose again.');
+          final index = captions.indexed
+              .where((e) => '$_trackGeneration:${e.$1}' == id)
+              .firstOrNull;
+          if (index == null) {
+            throw const CompanionException('Subtitles changed. Choose again.');
+          }
           await _choose(index.$2);
         }
-        if (_subtitleError != null || _applicationError != null) throw const CompanionException('The subtitle could not load. Try another.');
+        if (_subtitleError != null || _applicationError != null) {
+          throw const CompanionException(
+            'The subtitle could not load. Try another.',
+          );
+        }
       case 'next':
-        if (_companionState()['canNext'] != true) throw const CompanionException('Next episode is unavailable.');
+        if (_companionState()['canNext'] != true) {
+          throw const CompanionException('Next episode is unavailable.');
+        }
         await _commit(forced: true);
       case 'stop':
         await _player.pause();
         _saveProgress();
-        if (_video.currentState?.isFullscreen() == true) await _lock.leave(() => _video.currentState?.exitFullscreen());
+        if (_video.currentState?.isFullscreen() == true) {
+          await _lock.leave(() => _video.currentState?.exitFullscreen());
+        }
         if (!mounted) return {};
         final route = ModalRoute.of(context);
         final navigator = Navigator.of(context);
         navigator.popUntil((r) => r == route || r.isFirst);
         if (route?.isCurrent == true) navigator.pop();
         companionPlayback.detach(this);
-      default: throw const CompanionException('That control is unavailable.');
+      default:
+        throw const CompanionException('That control is unavailable.');
     }
     companionPlayback.publish();
     return {};
@@ -2596,6 +2932,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _saveProgress() {
+    if (_restartSaving) return;
     final p = widget.playback;
     final source = widget.downloadId == null
         ? widget.starter?.checkpointSource ?? _lastSource
@@ -2633,7 +2970,29 @@ class _PlayerScreenState extends State<PlayerScreen>
       duration: _duration,
     );
     history
-        .save(progress, next: progress.finished ? nextUpFor(p) : null)
+        .save(
+          progress,
+          next: progress.finished
+              ? nextUpFor(
+                  _knownMeta == null
+                      ? p
+                      : (
+                          title: p.title,
+                          subtitle: p.subtitle,
+                          logo: p.logo,
+                          poster: p.poster,
+                          type: p.type,
+                          videoId: p.videoId,
+                          season: p.season,
+                          episode: p.episode,
+                          scope: p.scope,
+                          meta: _knownMeta,
+                        ),
+                )
+              : null,
+          restartTitleId: _knownMeta?.id,
+          restartScope: _knownMeta?.scope,
+        )
         .catchError((Object e) {
           _savedPosition = null;
           debugPrint('viewing progress: $e');
@@ -3360,7 +3719,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                 fit: _fit.value,
                 subtitleViewConfiguration: subtitleView(_appearance),
                 // Android onStop pauses playback after PiP is dismissed.
-                pauseUponEnteringBackgroundMode: !_androidPip,
+                pauseUponEnteringBackgroundMode:
+                    !device.desktop && !_androidPip,
                 controls: _controls,
                 // media_kit's default shows the bars and unlocks rotation.
                 onEnterFullscreen: setPlayerPresentation,
@@ -3602,6 +3962,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           fit: _fit.value,
           subtitleViewConfiguration: subtitleView(_appearance),
           controls: NoVideoControls,
+          pauseUponEnteringBackgroundMode: !device.desktop,
           onExitFullscreen: setPlayerPresentation,
         ),
         Positioned.fill(
@@ -3651,7 +4012,10 @@ class _PlayerScreenState extends State<PlayerScreen>
                 muted: _player.state.volume == 0,
                 onVolume: _showVolume,
                 onVolumeStep: (delta) => _setVolume(
-                  ((_sleepFade.base ?? _player.state.volume) + delta).clamp(0.0, 100.0),
+                  ((_sleepFade.base ?? _player.state.volume) + delta).clamp(
+                    0.0,
+                    100.0,
+                  ),
                 ),
                 onToggleCaptions: _toggleCaptions,
                 panel: _panel,

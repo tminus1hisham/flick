@@ -80,6 +80,33 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('search defaults to all types independently of Browse and filters only when chosen', (tester) async {
+    await _pump(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Series'));
+    await tester.pumpAndSettle();
+    await search(tester, 'title');
+    List<String> searchTypes() => tester.widget<CatalogFeed>(find.byType(CatalogFeed).last)
+        .searchCatalogs!.map((c) => c.type).toList();
+    expect(searchTypes(), ['movie', 'series', 'anime']);
+    await tester.tap(find.text('Movies'));
+    await tester.pumpAndSettle();
+    expect(searchTypes(), ['movie']);
+    await tester.tap(find.text('Series'));
+    await tester.pumpAndSettle();
+    expect(searchTypes(), ['series']);
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(searchTypes(), ['movie', 'series', 'anime']);
+    await tester.tap(find.text('Movies'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    expect(tester.widget<CatalogFeed>(find.byType(CatalogFeed).first).catalog!.type, 'series');
+    await search(tester, 'again');
+    expect(searchTypes(), ['movie', 'series', 'anime']);
+  });
+
   testWidgets('typing searches once after a pause; submit is immediate; clearing cancels', (tester) async {
     _fake._addon.searchNew = true;
     await _pump(tester);
@@ -154,7 +181,8 @@ void main() {
     await tester.pumpAndSettle();
     await search(tester, 'film');
     expect(find.text('Found elsewhere'), findsOneWidget);
-    expect(_fake.requests.where((r) => r.$3 == 'film').map((r) => r.$2), ['top', 'year']);
+    expect(_fake.requests.where((r) => r.$3 == 'film').map((r) => (r.$1, r.$2)),
+        [('movie', 'top'), ('movie', 'year'), ('series', 'top'), ('anime', 'anime')]);
 
     slow.complete([title('tt1', 'Duplicate'), title('tt2', 'Another result')]);
     await tester.pumpAndSettle();
@@ -172,7 +200,7 @@ void main() {
     fail = false;
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
-    expect(_fake.requests.skip(before), [('movie', 'top', 'film', 2)]);
+    expect(_fake.requests.skip(before), [('movie', 'top', 'film', 2), ('series', 'top', 'film', 2)]);
     expect(find.text('Retry'), findsNothing);
   });
 
@@ -326,7 +354,9 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
-    expect(_fake.requests.last, ('movie', 'top', 'zzz', 0));
+    expect(_fake.requests.where((r) => r.$3 == 'zzz'), [
+      ('movie', 'top', 'zzz', 0), ('series', 'top', 'zzz', 0), ('anime', 'anime', 'zzz', 0),
+    ]);
     expect(find.text('Nothing found for “zzz”'), findsOneWidget);
     expect(find.text('movie top 9'), findsNothing);
 

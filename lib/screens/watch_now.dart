@@ -18,6 +18,11 @@ import 'title.dart';
 /// unwatched episode after its latest mark, or null if there's none, because nothing already seen starts by itself.
 /// Otherwise the first of the show.
 Video? videoToWatch(Meta meta, Iterable<WatchProgress> entries, {Iterable<VideoKey> watched = const []}) {
+  final cursor = history.restartCursor(meta.type, meta.id, scope: meta.scope);
+  if (cursor != null) {
+    final video = meta.videos.where((v) => v.id == cursor.videoId).firstOrNull;
+    if (video != null) return video;
+  }
   for (final e in entries) {
     if (e.type != meta.type) continue;
     for (final v in meta.videos) {

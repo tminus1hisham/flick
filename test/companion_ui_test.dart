@@ -1,17 +1,23 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flick/companion.dart';
+import 'package:flick/addons.dart';
+import 'package:flick/history.dart';
 import 'package:flick/playback.dart';
 import 'package:flick/screens/companion.dart';
+import 'package:flick/screens/title.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Companion extends Companion {
   final commands = <String>[];
+  final arguments = <Map<String, dynamic>>[];
+  final sessions = <String?>[];
   bool fail = false, receiving = false;
   final confirmations = <bool>[];
   @override
@@ -31,6 +37,8 @@ class _Companion extends Companion {
   @override
   Future<Map<String, dynamic>> send(String action, {Map<String, dynamic> args = const {}, String? session}) async {
     commands.add(action);
+    arguments.add(args);
+    sessions.add(session);
     if (fail) throw const CompanionException('Screen unavailable.');
     return {'request': 'request-1'};
   }
@@ -40,11 +48,29 @@ class _Companion extends Companion {
 const Playback film = (scope: null, title: 'The Kid', subtitle: null, logo: null, poster: null,
   type: 'movie', videoId: 'tt0012349', season: null, episode: null, meta: null);
 
+class _TitleAddons extends Addons {
+  _TitleAddons(this.type);
+  final String type;
+  @override
+  Future<Meta> meta(String type, String id) async => (id: id, type: type, name: 'The Kid', poster: null,
+    background: null, logo: null, scope: null, description: null, releaseInfo: null, runtime: null,
+    imdbRating: null, genres: <String>[], trailers: <Trailer>[], videos: type == 'series' ? <Video>[
+      (id: '$id:1:1', title: 'First episode', season: 1, episode: 1, released: null, thumbnail: null, imdb: null),
+    ] : <Video>[]);
+  @override
+  List<Addon> streamSources(String type, String videoId) => [];
+}
+
 void main() {
   late Companion original;
+  late ViewingHistory originalHistory;
   late _Companion fake;
-  setUp(() { original = companion; companion = fake = _Companion(); });
-  tearDown(() async { await fake.close(); companion = original; device.tv = false; });
+  setUp(() async {
+    original = companion; companion = fake = _Companion();
+    originalHistory = history; history = ViewingHistory();
+    SharedPreferences.setMockInitialValues({}); await history.load();
+  });
+  tearDown(() async { await fake.close(); companion = original; history = originalHistory; device.tv = false; });
 
   Future<GlobalKey> app(WidgetTester tester, {double scale = 1, bool tv = false, Widget? home}) async {
     device.tv = tv;
@@ -100,13 +126,23 @@ void main() {
     fake.connected = true;
     fake.state({'session': 's1', 'title': 'The Kid', 'canControl': true, 'playing': true,
       'canSeek': true, 'position': 20000, 'duration': 3600000, 'volume': 50,
-      'captions': [{'id': 'off', 'label': 'Off', 'selected': true}]});
+      'captions': [{'id': 'off', 'label': 'Off', 'selected': true},
+        for (var i = 0; i < 80; i++) {'id': '$i', 'label': 'English · File $i', 'selected': false}]});
     final key = await app(tester, scale: 1.3);
     await tester.tap(find.textContaining('Living Room TV ·')); await tester.pumpAndSettle();
     await export(tester, key, 'phone-controls-1.3x');
     await tester.tap(find.byTooltip('Pause on screen').last); await tester.pumpAndSettle();
     expect(fake.commands, ['pause']);
-    await tester.ensureVisible(find.text('Stop playback'));
+    expect(find.text('Stop playback').hitTestable(), findsOneWidget);
+    expect(find.text('English · File 0'), findsNothing);
+    await tester.ensureVisible(find.text('Subtitles · Off'));
+    await tester.tap(find.text('Subtitles · Off')); await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('English · File 79'));
+    await tester.tap(find.text('English · File 79')); await tester.pumpAndSettle();
+    expect(fake.commands.last, 'subtitle');
+    expect(fake.arguments.last, {'id': '79'});
+    expect(fake.sessions.last, 's1');
+    expect(find.text('English · File 0'), findsNothing);
     await tester.tap(find.text('Stop playback')); await tester.pumpAndSettle();
     expect(fake.commands.last, 'stop');
     await tester.tap(find.text('Disconnect')); await tester.pumpAndSettle();
@@ -134,6 +170,31 @@ void main() {
     expect(paused, isFalse);
     expect(failure, isA<CompanionException>());
   });
+
+  for (final type in ['movie', 'series']) {
+    testWidgets('$type title casts directly to the paired screen without phone sources', (tester) async {
+      final originalAddons = addons;
+      addons = _TitleAddons(type);
+      addTearDown(() => addons = originalAddons);
+      fake.connected = true;
+      final id = type == 'movie' ? 'tt0012349' : 'tt0012349:1:1';
+      await history.save(WatchProgress(type: type, videoId: id, title: 'The Kid',
+        position: const Duration(seconds: 42), duration: const Duration(hours: 1)));
+      final key = await app(tester, scale: 1.3, home: TitleScreen((id: 'tt0012349', type: type,
+        name: 'The Kid', poster: null, releaseInfo: null, scope: null)));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.cast_connected).hitTestable(), findsOneWidget);
+      await export(tester, key, 'title-$type-cast-1.3x');
+      await tester.tap(find.byIcon(Icons.cast_connected)); await tester.pumpAndSettle();
+      await export(tester, key, 'title-$type-send-1.3x');
+      await tester.tap(find.text('Play on Living Room TV')); await tester.pumpAndSettle();
+      expect(fake.commands, ['start']);
+      expect(fake.arguments.single['type'], type);
+      expect(fake.arguments.single['videoId'], type == 'movie' ? 'tt0012349' : 'tt0012349:1:1');
+      expect(fake.arguments.single['position'], 42000);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('receiver defaults off and uses the house focus controls', (tester) async {
     final key = await app(tester, tv: true, scale: 1.3, home: const CompanionSettingsScreen());

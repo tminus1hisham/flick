@@ -1,5 +1,6 @@
 import 'package:flick/history.dart';
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/progress.dart';
 import 'package:flick/screens/settings.dart';
 import 'package:flick/screens/history.dart';
 import 'package:flick/state.dart';
@@ -56,8 +57,9 @@ void main() {
         subtitle: 'S1 E2', position: Duration.zero, duration: Duration.zero, isNext: true));
     await pump(tester);
     expect(find.text('Next episode'), findsOneWidget);
+    expect(find.byType(FlickProgress), findsNothing);
     expect(find.textContaining('0:00:00'), findsNothing);
-    await tester.tap(find.text('Remove from history'));
+    await tester.tap(find.byTooltip('Remove Show from history'));
     await tester.pumpAndSettle();
     expect(history.entries, isEmpty);
     expect(history.isWatched('series', 'tt123:1:1'), isTrue, reason: 'removing one entry leaves the marks');
@@ -81,7 +83,7 @@ void main() {
     await pump(tester);
     expect(find.text('Title 1'), findsOneWidget);
     expect(find.text('0:02:03 / 0:20:00'), findsNWidgets(2));
-    await tester.tap(find.text('Remove from history').first);
+    await tester.tap(find.byTooltip('Remove Title 1 from history'));
     await tester.pumpAndSettle();
     expect(find.text('Title 1'), findsNothing);
     expect(find.text('Title 0'), findsOneWidget);
@@ -119,7 +121,7 @@ void main() {
     await store.load();
     await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: HistoryScreen(store)));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove from history'));
+    await tester.tap(find.byTooltip('Remove Title 0 from history'));
     await tester.pumpAndSettle();
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('No unfinished videos'), findsOneWidget);
@@ -178,4 +180,28 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'History Back');
     expect(tester.takeException(), isNull);
   });
+
+  for (final size in [const Size(320, 640), const Size(960, 540), const Size(1600, 900)]) {
+    testWidgets('poster rows fit $size with large text and bounded content', (tester) async {
+      await history.save(const WatchProgress(type: 'movie', videoId: 'tt123',
+        title: 'A very long movie title that should wrap across multiple lines',
+        position: Duration(minutes: 15), duration: Duration(hours: 1)));
+      await history.save(const WatchProgress(type: 'series', videoId: 'tt456:1:1',
+        title: 'A series with a long title', subtitle: 'Season 1, Episode 1: A long episode name',
+        position: Duration(minutes: 2), duration: Duration.zero));
+      await pump(tester, tv: size.width > 400);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpAndSettle();
+      final row = find.byKey(ValueKey(history.entries.last.key));
+      await tester.scrollUntilVisible(row, 150);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(row).width, lessThanOrEqualTo(960));
+      expect(tester.widget<FlickProgress>(find.byType(FlickProgress)).value, 0.25);
+      final remove = find.byTooltip('Remove ${history.entries.last.title} from history');
+      expect(tester.getSize(remove).shortestSide, greaterThanOrEqualTo(48));
+      expect(find.byIcon(Icons.movie_outlined), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

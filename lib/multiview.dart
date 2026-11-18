@@ -47,7 +47,9 @@ class NativeMultiviewPlayer implements MultiviewPlayer {
   @override
   Future<void> seek(Duration to) => _player.seek(to);
   @override
-  Widget get video => Video(controller: _controller, controls: NoVideoControls, fit: BoxFit.contain);
+  Widget get video => Video(controller: _controller, controls: NoVideoControls, fit: BoxFit.contain,
+    // LiveTile owns background pause/resume and remembers manual pauses.
+    pauseUponEnteringBackgroundMode: false);
   @override
   bool get playing => _player.state.playing;
   @override

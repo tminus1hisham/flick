@@ -3,10 +3,13 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flick/addons.dart';
+import 'package:flick/history.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/home.dart';
 import 'package:flick/screens/discover.dart' show BrowseScreen;
 import 'package:flick/screens/movie_queue.dart';
+import 'package:flick/screens/title.dart';
+import 'package:flick/screens/continue_watching.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flick/widgets.dart' show Skeleton;
@@ -68,6 +71,56 @@ void main() {
         textScaler: TextScaler.linear(scale), disableAnimations: reduce), child: Scaffold(body: child is FeaturedTitles ? SingleChildScrollView(child: child) : child))));
     await tester.pumpAndSettle();
   }
+
+  for (final tv in [false, true]) {
+    testWidgets('Watch Again appears on completion, deduplicates shows and opens titles on tv=$tv', (tester) async {
+      Widget? opened;
+      await pump(tester, WatchAgain(onOpen: (page) => opened = page), tv: tv);
+      expect(find.text('Watch Again'), findsNothing);
+      Future<void> save(String id, int minutes) => history.save(WatchProgress(type: 'series', videoId: id,
+        title: 'Completed show', position: Duration(minutes: minutes), duration: const Duration(minutes: 20)));
+      await save('tt123:1:1', 10);
+      await tester.pumpAndSettle();
+      expect(find.text('Watch Again'), findsNothing);
+      await save('tt123:1:1', 19);
+      await save('tt123:1:2', 20);
+      await tester.pumpAndSettle();
+      expect(find.text('Watch Again'), findsOneWidget);
+      expect(find.text('Completed show'), findsOneWidget);
+      expect(tester.widget<HomeRow>(find.byType(HomeRow)).items.single.id, 'tt123');
+      if (tv) {
+        final frame = find.descendant(of: find.byType(HomeRow), matching: find.byType(FocusableActionDetector)).first;
+        tester.widget<FocusableActionDetector>(frame).focusNode!.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      } else {
+        await tester.tap(find.text('Completed show'));
+      }
+      expect((opened as TitleScreen).preview.id, 'tt123');
+      expect(history.position('series', 'tt123:1:2'), Duration.zero);
+      await history.clear();
+      await tester.pumpAndSettle();
+      expect(find.text('Watch Again'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Watch Again keeps custom owners separate and opens Miruro episodes', (tester) async {
+    for (final provider in ['one', 'two']) {
+      await history.save(WatchProgress(type: 'series', videoId: 'custom:1', scope: (provider: provider, titleId: 'show'),
+        title: provider, position: const Duration(minutes: 20), duration: const Duration(minutes: 20)));
+    }
+    await history.save(const WatchProgress(type: 'series', videoId: 'anilist:42:2', title: 'Anime',
+      position: Duration(minutes: 20), duration: Duration(minutes: 20)));
+    Widget? opened;
+    await pump(tester, WatchAgain(onOpen: (page) => opened = page));
+    final row = tester.widget<HomeRow>(find.byType(HomeRow));
+    expect(row.items, hasLength(3));
+    row.onOpen(row.items.first);
+    expect((opened as WatchSourcesScreen).progress.videoId, 'anilist:42:2');
+    row.onOpen(row.items.last);
+    expect((opened as TitleScreen).preview.scope, (provider: 'one', titleId: 'show'));
+  });
 
   for (final desktop in [false, true]) {
     testWidgets('restrained home hierarchy and growing hero on desktop=$desktop', (tester) async {

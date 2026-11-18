@@ -135,7 +135,8 @@ void main() {
       await h.save(_done('tt1:1:1'));
       h.writes.clear();
       await h.save(_at('tt1:1:2'));
-      expect(h.writes, ['viewingHistory']);
+      expect(h.writes, contains('viewingHistory'));
+      expect(h.writes, isNot(contains('watchedVideos')));
     });
 
     test('a failed write is retried by the next save', () async {
@@ -191,6 +192,19 @@ void main() {
   });
 
   group('marking by hand', () {
+    test('failed retention eviction restores Watch Again metadata with its watched mark', () async {
+      SharedPreferences.setMockInitialValues({'watchedVideos': jsonEncode([
+        for (var i = 1; i <= 5000; i++) {'type': 'movie', 'videoId': 'tt$i', 'title': 'Film $i'},
+      ])});
+      final h = _History();
+      await h.load();
+      h.fail = true;
+      await expectLater(h.setWatched('movie', 'tt5001', true), throwsStateError);
+      expect(h.isWatched('movie', 'tt1'), isTrue);
+      expect(h.watchAgain.last.title, 'Film 1');
+      expect(h.watchAgain, hasLength(5000));
+    });
+
     test('marking drops the checkpoint and unmarking restores it', () async {
       final h = ViewingHistory();
       await h.load();

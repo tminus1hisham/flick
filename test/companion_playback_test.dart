@@ -1,8 +1,47 @@
+import 'dart:async';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flick/addons.dart';
 import 'package:flick/companion.dart';
 import 'package:flick/companion_playback.dart';
+import 'package:flick/state.dart';
+
+class _LoadingTitle extends Addons {
+  final details = Completer<Meta>();
+  final requested = <String>[];
+  @override
+  Future<Meta> meta(String type, String id) => details.future;
+  @override
+  List<Addon> streamSources(String type, String videoId) => [
+    Addon({'id': 'test', 'name': 'Test'}, 'https://example.test'),
+  ];
+  @override
+  Future<List<AddonStream>> streams(Addon a, String type, String videoId) async { requested.add(videoId); return []; }
+}
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('receiver overlaps stream lookup with metadata and validates before any lookup', () async {
+    final original = addons;
+    final loading = _LoadingTitle();
+    addons = loading;
+    addTearDown(() => addons = original);
+    final navigator = GlobalKey<NavigatorState>();
+    await expectLater(startCompanionPlayback({'args': {'type': 'movie', 'videoId': 'file:///private', 'position': 0}}, navigator),
+      throwsA(isA<CompanionException>()));
+    expect(loading.requested, isEmpty);
+    final start = startCompanionPlayback({'session': null, 'request': 'one',
+      'args': {'type': 'movie', 'videoId': 'tt0012349', 'position': 0}}, navigator);
+    final result = expectLater(start, throwsA(isA<CompanionException>()));
+    await Future<void>.delayed(Duration.zero);
+    final warmed = List.of(loading.requested);
+    loading.details.complete((id: 'tt0012349', type: 'movie', name: 'The Kid', poster: null, background: null,
+      logo: null, scope: null, description: null, releaseInfo: null, runtime: null, imdbRating: null,
+      genres: <String>[], trailers: <Trailer>[], videos: <Video>[]));
+    await result;
+    expect(warmed, ['tt0012349']);
+  });
   test('old player disposal cannot detach its replacement', () {
     final host = CompanionPlayback();
     final old = Object(), next = Object();

@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/queue_controls.dart';
+import '../kit/progress.dart';
 import '../kit/refresh.dart';
 import '../theme.dart';
+import '../widgets.dart';
 
 /// Local unfinished-video checkpoints; removing one also removes its automatic resume position.
 class HistoryScreen extends StatefulWidget {
@@ -60,41 +63,69 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Widget _entry(WatchProgress progress) => RevealArea(key: ValueKey(progress.key), child: Padding(
     padding: const EdgeInsets.symmetric(vertical: FlickTokens.railGap),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(progress.title, style: context.tv ? FlickTv.railHeading : FlickText.railHeading),
-      if (progress.subtitle != null) Text(progress.subtitle!, style: context.tv ? FlickTv.body : FlickText.body),
-      Text(progress.isNext ? 'Next episode'
-          : '${_time(progress.position)}${progress.duration > Duration.zero ? ' / ${_time(progress.duration)}' : ''}',
-        style: context.tv ? FlickTv.meta : FlickText.metadata),
-      _action('Remove from history', () => _change(() => widget.history.remove(progress.type, progress.videoId, scope: progress.scope))),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      ExcludeSemantics(child: ClipRRect(
+        borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
+        child: SizedBox(width: context.tv ? 72 : 56, height: context.tv ? 108 : 84,
+          child: progress.poster != null ? NetImage(progress.poster!) : const ColoredBox(
+            color: FlickTokens.surface1, child: Center(child: Icon(Icons.movie_outlined, color: FlickTokens.textSecondary)))),
+      )),
+      const SizedBox(width: FlickTokens.railGap),
+      Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(progress.title, style: context.tv ? FlickTv.body.copyWith(fontWeight: FontWeight.w700) : FlickText.cardTitle),
+          if (progress.subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(progress.subtitle!, style: context.tv ? FlickTv.meta : FlickText.body),
+          ],
+          const SizedBox(height: 8),
+          Text(progress.isNext ? 'Next episode'
+              : '${_time(progress.position)}${progress.duration > Duration.zero ? ' / ${_time(progress.duration)}' : ''}',
+            style: context.tv ? FlickTv.meta : FlickText.metadata),
+          if (!progress.isNext && progress.duration > Duration.zero) ...[
+            const SizedBox(height: 8),
+            FlickProgress(
+              value: (progress.position.inMilliseconds / progress.duration.inMilliseconds).clamp(0.0, 1.0),
+              color: FlickTokens.progress,
+            ),
+          ],
+        ]),
+      )),
+      const SizedBox(width: 8),
+      QueueIconButton(tooltip: 'Remove ${progress.title} from history',
+        onPressed: _busy ? null : () => _change(() => widget.history.remove(progress.type, progress.videoId, scope: progress.scope)),
+        icon: const Icon(Icons.close, size: 20)),
     ]),
   ));
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(child: FocusTraversalGroup(
+    body: SafeArea(child: Align(alignment: Alignment.topCenter, child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 960), child: FocusTraversalGroup(
       policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
       child: Column(children: [
         Padding(
           padding: EdgeInsets.fromLTRB(context.tv ? FlickTv.insetH : FlickTokens.pageGutter,
             context.tv ? FlickTv.insetV : 0, context.tv ? FlickTv.insetH : FlickTokens.pageGutter, 0),
-          child: Align(alignment: Alignment.centerLeft, child: _action('Back', () => Navigator.pop(context),
-            node: _back, autofocus: context.tv)),
+          child: Row(children: [
+            _action('Back', () => Navigator.pop(context), node: _back, autofocus: context.tv),
+            const SizedBox(width: FlickTokens.railGap),
+            Expanded(child: Text('Viewing history', style: context.tv ? FlickTv.railHeading : FlickText.pageTitle)),
+          ]),
         ),
         Expanded(child: FlickRefresh(onRefresh: () async { setState(() {}); },
           child: ListenableBuilder(listenable: widget.history, builder: (context, _) {
         final entries = widget.history.entries;
         return ListView(
-          padding: EdgeInsets.all(context.tv ? FlickTv.insetH : FlickTokens.pageGutter),
+          padding: EdgeInsets.fromLTRB(context.tv ? FlickTv.insetH : FlickTokens.pageGutter,
+            FlickTokens.railGap, context.tv ? FlickTv.insetH : FlickTokens.pageGutter, FlickTokens.sectionGap),
           children: [
-            Text('Viewing history', style: context.tv ? FlickTv.page : FlickText.pageTitle),
-            const SizedBox(height: FlickTokens.railGap),
-            Text('Unfinished videos and next episodes saved on this device. Removing one clears its resume position.',
-              style: context.tv ? FlickTv.body : FlickText.body),
+            Text('Saved on this device. Removing a video clears its resume position.',
+              style: context.tv ? FlickTv.meta : FlickText.body),
             if (_retry != null) ...[
               const SizedBox(height: FlickTokens.railGap),
-              Text('Could not save the history change. Retry to keep it after restart.',
-                style: context.tv ? FlickTv.body : FlickText.body),
+              Semantics(liveRegion: true, child: Text('Could not save the history change. Retry to keep it after restart.',
+                style: context.tv ? FlickTv.body : FlickText.body)),
               Align(alignment: Alignment.centerLeft, child: _action('Retry', () => _change(_retry!))),
             ],
             // Marks outlive the entries, and clearing has to stay reachable for them.
@@ -109,16 +140,28 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ]),
               ] else Align(alignment: Alignment.centerLeft,
                 child: _action('Clear all', () => setState(() => _confirm = true))),
-              for (final entry in entries) _entry(entry),
+              for (final entry in entries) ...[
+                _entry(entry),
+                const Divider(height: 1, color: FlickTokens.surface2),
+              ],
             ],
             if (entries.isEmpty) ...[
               const SizedBox(height: FlickTokens.sectionGap),
-              Text('No unfinished videos', style: context.tv ? FlickTv.railHeading : FlickText.railHeading),
+              Padding(padding: const EdgeInsets.symmetric(vertical: FlickTokens.sectionGap),
+                child: Column(children: [
+                  const ExcludeSemantics(child: Icon(Icons.history, size: 40, color: FlickTokens.textSecondary)),
+                  const SizedBox(height: FlickTokens.railGap),
+                  Text('No unfinished videos', style: context.tv ? FlickTv.railHeading : FlickText.railHeading,
+                    textAlign: TextAlign.center),
+                  const SizedBox(height: 8),
+                  Text('Videos you pause and next episodes will appear here.',
+                    style: context.tv ? FlickTv.meta : FlickText.metadata, textAlign: TextAlign.center),
+                ])),
             ],
           ],
         );
       }))),
       ]),
-    )),
+    )))),
   );
 }

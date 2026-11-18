@@ -1,9 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import 'addons.dart';
 import 'companion.dart';
 import 'screens/companion.dart';
 import 'history.dart';
+import 'downloads.dart' show DownloadState;
+import 'offline_subtitles.dart' show OfflineSubtitle;
 import 'kit/route.dart';
 import 'live.dart';
 import 'queue.dart';
@@ -46,8 +50,65 @@ class MovieNext {
   final MovieChoice choice;
 }
 
+/// A deliberate title/replay choice, resolved before leaving the completed player.
+class TitleNext {
+  const TitleNext(this.playback, {this.restart = false, this.partialMeta = false});
+  final Playback playback;
+  final bool restart;
+  final bool partialMeta;
+}
+
+typedef LocalReplay = ({String path, String id, List<Subtitle> subtitles, OfflineSubtitle? caption});
+
+Meta? downloadedSeriesMeta(Playback p) {
+  if (p.type != 'series') return null;
+  final id = p.scope?.titleId ?? p.videoId.split(':').first;
+  final all = [p, for (final d in downloads.items) if (d.state == DownloadState.done) d.playback,
+    for (final d in downloads.torrentRecords) d.stream.playback,
+    for (final r in downloads.records) if (downloads.streamOf(r) case final d?) d.playback];
+  final episodes = <String, Video>{};
+  for (final q in all) {
+    if (q.type != p.type || q.scope != p.scope || (q.scope == null && q.videoId.split(':').first != id)) continue;
+    final parts = q.videoId.split(':');
+    final season = q.season ?? (parts.length == 3 ? int.tryParse(parts[1]) : null);
+    final episode = q.episode ?? (parts.length == 3 ? int.tryParse(parts[2]) : null);
+    if (season == null || episode == null) continue;
+    episodes[q.videoId] = (id: q.videoId, title: q.subtitle ?? episodeLabel(season, episode), season: season,
+      episode: episode, released: null, thumbnail: null, imdb: null);
+  }
+  if (episodes.isEmpty) return null;
+  return (id: id, type: p.type, name: p.title, poster: p.poster, background: null, logo: p.logo,
+    scope: p.scope, description: null, releaseInfo: null, runtime: null, imdbRating: null,
+    genres: [], trailers: [], videos: episodes.values.toList());
+}
+
+Future<LocalReplay?> localReplay(Playback p) async {
+  bool same(Playback q) => p.type == q.type && p.videoId == q.videoId &&
+    videoScope(p.videoId, p.scope) == videoScope(q.videoId, q.scope);
+  for (final d in downloads.items) {
+    if (d.state == DownloadState.done && same(d.playback) && await File(d.path).exists()) {
+      return (path: d.path, id: d.taskId, subtitles: d.subtitles, caption: await downloads.subtitles.get(d.taskId));
+    }
+  }
+  final candidates = [for (final d in downloads.torrentRecords) (id: d.taskId, stream: d.stream),
+    for (final r in downloads.records) if (downloads.streamOf(r) case final stream?) (id: r.taskId, stream: stream)];
+  for (final d in candidates) {
+    if (!same(d.stream.playback)) continue;
+    final path = await downloads.localPath(d.id);
+    if (path != null && await File(path).exists()) {
+      return (path: path, id: d.id, subtitles: d.stream.subtitles, caption: await downloads.subtitles.get(d.id));
+    }
+  }
+  return null;
+}
+
 /// Direct offline player routes use the same queue handoff as addon playback.
 Future<void> continueMovieQueue(BuildContext context, Object? result) async {
+  if (result is TitleNext && context.mounted) {
+    await play(context, null, result.playback, start: Duration.zero, restart: result.restart,
+      partialMeta: result.partialMeta, preferDownload: true, local: true);
+    return;
+  }
   if (result is! MovieNext || !context.mounted) return;
   final choice = result.choice;
   await play(context, choice.stream, moviePlayback(choice.item), addon: choice.addon,
@@ -73,7 +134,9 @@ Playback episodePlayback(Meta meta, Video video) {
 
 /// The history entry for the episode to offer after [videoId]: see `design/watched.md`.
 WatchProgress? nextUpAfter(Meta meta, String videoId) {
-  final video = nextUnwatched(meta.videos, videoId, (v) => history.isWatched(meta.type, v.id, scope: meta.scope));
+  final video = history.restartCursor(meta.type, meta.id, scope: meta.scope) != null
+    ? nextReleasedVideo(meta.videos, videoId)
+    : nextUnwatched(meta.videos, videoId, (v) => history.isWatched(meta.type, v.id, scope: meta.scope));
   if (video == null) return null;
   final p = episodePlayback(meta, video);
   return WatchProgress(type: p.type, videoId: p.videoId, scope: p.scope, title: p.title, subtitle: p.subtitle,
@@ -121,7 +184,7 @@ class ChooseResumeServer {
 /// lets Up Next find the next episode's stream in the same binge group. Returns when the user is back on a stream list.
 Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addon, Duration? start, QueuedMovie? queued, bool fade = false,
     ResumeSource? resume, ResumeSource? source, Future<AddonStream> Function()? resolveResume, VoidCallback? onChooseServer,
-    String? companionRequest, bool local = false}) async {
+    String? companionRequest, bool local = false, bool restart = false, bool preferDownload = false, bool partialMeta = false}) async {
   if (!local && !device.tv && companion.connected && companionRequest == null && s?.externalUrl == null) {
     await sendCompanionPlayback(context, p, start ?? history.position(p.type, p.videoId, scope: p.scope));
     return;
@@ -138,16 +201,26 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
     if (s != null && s.url == null && s.infoHash == null) throw ArgumentError('Stream has no playable source');
     final title = p.subtitle == null ? p.title : '${p.title} · ${p.subtitle}';
     final starter = StreamStarter(p, first: s, addon: addon, sameAddon: sameAddon, resume: resume, source: source, resolveResume: resolveResume);
+    final offline = preferDownload ? await localReplay(p) : null;
+    if (!context.mounted) { await starter.close(); return; }
     final pending = queued;
     void started() {
       if (pending != null) movieQueue.remove(pending);
     }
-    final next = _nextUp(starter, p);
+    final following = p.meta == null ? null : nextReleasedVideo(p.meta!.videos, p.videoId);
+    final next = partialMeta ? null : offline == null ? _nextUp(starter, p) : following == null ? null : Future<NextUp?>.value((
+      episode: (label: episodeLabel(following.season, following.episode), title: following.title, thumbnail: following.thumbnail),
+      resolve: () async => TitleNext(episodePlayback(p.meta!, following), partialMeta: partialMeta),
+    ));
     final video = p, from = start;
     final handOff = fade && !moved;
     final result = await Navigator.push<Object?>(context, EpisodeRoute(next: moved || fade, crossfade: handOff, builder: (_) => PlayerScreen(
-        title: title, starter: starter, playback: video, start: from, onStarted: started, next: next,
-        resolveEpisode: video.type == 'series' && video.meta != null && video.meta!.videos.isNotEmpty ? (episode) => resolveEpisode(starter, episode) : null,
+        title: title, starter: offline == null ? starter : null, source: offline?.path ?? '',
+        downloadId: offline?.id, offlineSubtitle: offline?.caption, subtitles: offline?.subtitles ?? const [],
+        playback: video, start: from, onStarted: started, next: next, restart: restart, partialMeta: partialMeta,
+        resolveEpisode: video.type == 'series' && video.meta != null && video.meta!.videos.isNotEmpty
+          ? offline != null ? (episode) async => TitleNext(episodePlayback(video.meta!, episode), partialMeta: partialMeta)
+            : (episode) => resolveEpisode(starter, episode) : null,
         panelShown: handOff, touchLock: lock, companionRequest: moved ? null : companionRequest)));
     // Before the next episode's add (same season pack), or this release would remove the torrent under it.
     await starter.close();
@@ -159,7 +232,13 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
     resume = source = null;
     resolveResume = null;
     sameAddon = false;
+    restart = false;
     switch (result) {
+      case TitleNext r:
+        (s, p, addon, queued, start) = (null, r.playback, null, null, Duration.zero);
+        restart = r.restart;
+        partialMeta = r.partialMeta;
+        preferDownload = true;
       case MovieNext r:
         final choice = r.choice;
         (s, p, addon, queued, start) = (choice.stream, moviePlayback(choice.item), choice.addon, choice.item, choice.item.start);
@@ -213,7 +292,7 @@ Future<NextStream> resolveEpisode(StreamStarter starter, Video video) async {
 /// Up Next for an addon episode: null for movies and the last episode. It follows whichever stream is playing by then.
 Future<NextUp?>? _nextUp(StreamStarter starter, Playback p) {
   final meta = p.meta;
-  final video = meta == null ? null : nextVideo(meta.videos, p.videoId);
+  final video = meta == null ? null : nextReleasedVideo(meta.videos, p.videoId);
   if (meta == null || video == null) return null;
   final NextUp up = (
     episode: (label: episodeLabel(video.season, video.episode), title: video.title, thumbnail: video.thumbnail),

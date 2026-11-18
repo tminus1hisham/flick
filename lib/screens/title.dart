@@ -27,6 +27,8 @@ import 'season_action.dart';
 import 'torrent.dart';
 import 'watch_now.dart' show videoToWatch;
 import 'watched.dart';
+import 'replay.dart';
+import 'companion.dart';
 
 /// Row text for a stream. Tests swap it, since describe() belongs to the addons contract.
 @visibleForTesting
@@ -278,6 +280,18 @@ class _TitleScreenState extends State<TitleScreen> {
           child: Row(children: [
             BackButton(style: IconButton.styleFrom(backgroundColor: _glass)),
             const Spacer(),
+            ListenableBuilder(listenable: history, builder: (context, _) => FutureBuilder<Meta>(future: _meta, builder: (context, snapshot) {
+              final m = snapshot.data;
+              final v = m == null || !_series ? null : videoToWatch(m, history.entries, watched: history.watchedLatestFirst);
+              final Playback? p = m == null ? null : _series ? v == null ? null : episodePlayback(m, v) :
+                (scope: videoScope(m.id, m.scope), title: m.name, subtitle: null, logo: m.logo, poster: m.poster,
+                  type: m.type, videoId: m.id, season: null, episode: null, meta: m);
+              if (p == null) {
+                return IconButton(tooltip: m == null ? 'Loading title details' : 'No episode available to cast',
+                  onPressed: null, icon: const Icon(Icons.cast), constraints: const BoxConstraints(minWidth: 48, minHeight: 48));
+              }
+              return CompanionButton(playback: p, position: () => history.position(p.type, p.videoId, scope: p.scope));
+            })),
             IconButton(
               tooltip: 'Sources',
               onPressed: () => _openSources(context),
@@ -342,6 +356,7 @@ class _TitleScreenState extends State<TitleScreen> {
           // Outside the loading branch: the preview is enough to save while the meta loads.
           const SizedBox(height: FlickTokens.grid * 4),
           _Saving(p),
+          if (m != null) ReplayTitleAction(m),
           const SizedBox(height: FlickTokens.grid),
         ]),
       ),
@@ -379,7 +394,7 @@ class _TitleScreenState extends State<TitleScreen> {
         const SliverToBoxAdapter(child: _Heading('Streams', style: FlickText.railHeading)),
         _StreamList(
             (title: m.name, subtitle: null, logo: m.logo, poster: m.poster ?? widget.preview.poster,
-                type: m.type, videoId: m.id, season: null, episode: null, scope: videoScope(m.id, m.scope), meta: null),
+                type: m.type, videoId: m.id, season: null, episode: null, scope: videoScope(m.id, m.scope), meta: m),
             poster: m.poster ?? widget.preview.poster, key: _streams),
       ];
     }
@@ -465,6 +480,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
       })),
       const SizedBox(height: 12),
       _Saving(p),
+      if (meta != null) ReplayTitleAction(meta),
     ]);
   }
 
@@ -491,7 +507,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
       ]),
     )),
     _StreamList(video == null
-        ? (title: meta.name, subtitle: null, logo: meta.logo, poster: meta.poster ?? widget.preview.poster, type: meta.type, videoId: meta.id, season: null, episode: null, scope: videoScope(meta.id, meta.scope), meta: null)
+        ? (title: meta.name, subtitle: null, logo: meta.logo, poster: meta.poster ?? widget.preview.poster, type: meta.type, videoId: meta.id, season: null, episode: null, scope: videoScope(meta.id, meta.scope), meta: meta)
         : episodePlayback(meta, video), poster: meta.poster ?? widget.preview.poster),
   ], key: ValueKey(video?.id ?? meta.id));
 
@@ -693,6 +709,8 @@ class _StreamsScreenState extends State<StreamsScreen> {
     final ep = episodeLabel(video.season, video.episode);
     return Scaffold(
       appBar: AppBar(title: const Text('Streams'), actions: [
+        CompanionButton(playback: episodePlayback(meta, video), position: () =>
+          history.position(meta.type, video.id, scope: videoScope(video.id, meta.scope))),
         IconButton(tooltip: 'Sources', onPressed: () => _openSources(context), icon: const Icon(Icons.settings_outlined)),
         const SizedBox(width: 8),
       ]),

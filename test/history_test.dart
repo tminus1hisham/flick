@@ -13,6 +13,41 @@ WatchProgress progress({String type = 'series', String id = 'tt123:1:2', Content
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('Watch Again retains completed title metadata after restart and clears with history', () async {
+    final h = ViewingHistory();
+    await h.load();
+    await h.save(progress(seconds: 1140));
+    await h.save(const WatchProgress(type: 'movie', videoId: 'tt456', title: 'Completed film',
+      poster: 'https://example.test/poster.jpg', position: Duration(minutes: 20), duration: Duration(minutes: 20)));
+    final restored = ViewingHistory();
+    await restored.load();
+    expect(restored.watchAgain.map((p) => p.videoId), ['tt456', 'tt123:1:2']);
+    expect(restored.watchAgain.first.title, 'Completed film');
+    expect(restored.watchAgain.first.poster, 'https://example.test/poster.jpg');
+    expect(restored.entries, isEmpty);
+    await restored.setWatched('movie', 'tt456', false);
+    expect(restored.watchAgain.map((p) => p.videoId), ['tt123:1:2']);
+    await restored.clear();
+    await restored.load();
+    expect(restored.watchAgain, isEmpty);
+  });
+
+  test('legacy marks and malformed optional title metadata preserve watched state', () async {
+    SharedPreferences.setMockInitialValues({'watchedVideos': jsonEncode([
+      {'type': 'movie', 'videoId': 'tt1'},
+      {'type': 'movie', 'videoId': 'tt2', 'title': 4},
+      {'type': 'movie', 'videoId': 'tt3', 'title': 'Film', 'poster': 4},
+    ])});
+    final h = ViewingHistory();
+    await h.load();
+    expect(h.watchedLatestFirst, hasLength(3));
+    expect(h.watchAgain.single.title, 'Film');
+    expect(h.watchAgain.single.poster, isNull);
+    await h.save(progress(type: 'movie', id: 'tt1', seconds: 1200));
+    await h.load();
+    expect(h.watchAgain.map((p) => p.videoId), ['tt1', 'tt3']);
+  });
+
   test('a seek to zero clears progress, but temporary open/close zeroes do not', () {
     expect(watchPosition(Duration.zero, started: true, opening: false, completed: false), Duration.zero);
     expect(watchPosition(Duration.zero, started: false, opening: true, completed: false), isNull);

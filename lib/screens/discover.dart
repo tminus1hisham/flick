@@ -21,7 +21,7 @@ export 'home.dart' show DiscoverScreen;
 (String, String, String) _key(Catalog c) => (c.addon.base, c.type, c.id);
 const _favourites = ('', '', 'favourites');
 
-/// D1: addon catalogs as a poster wall, with search over the current type.
+/// D1: addon catalogs as a poster wall, with all-title search by default.
 class BrowseScreen extends StatefulWidget {
   const BrowseScreen({this.onAddSources, this.initialCatalog, super.key});
   final Catalog? initialCatalog;
@@ -69,6 +69,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
   final _header = GlobalKey(debugLabel: 'Discover header');
   bool _searchOpen = false;
   String _type = 'movie', _query = '';
+  String? _searchType;
   (String, String, String)? _selected;
 
   @override
@@ -100,7 +101,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
     _debounce?.cancel();
     final q = v.trim();
     if (q.isEmpty) {
-      setState(() => _query = '');
+      _clear();
     } else {
       setState(() {}); // the clear button
       _debounce = Timer(const Duration(milliseconds: 500), () { if (mounted) setState(() => _query = q); });
@@ -109,13 +110,19 @@ class _DiscoverScreenState extends State<BrowseScreen> {
 
   void _submit(String q) {
     _debounce?.cancel();
-    setState(() => _query = q.trim());
+    setState(() {
+      _query = q.trim();
+      if (_query.isEmpty) _searchType = null;
+    });
   }
 
   void _clear() {
     _debounce?.cancel();
     _search.clear();
-    setState(() => _query = '');
+    setState(() {
+      _query = '';
+      _searchType = null;
+    });
   }
 
   void _pick(VoidCallback change) {
@@ -136,6 +143,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
     _search.clear();
     setState(() {
       _query = '';
+      _searchType = null;
       _searchOpen = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -266,17 +274,22 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                 borderRadius: BorderRadius.circular(FlickTv.segmentRadius),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final (type, label) in [('movie', 'Movies'), ('series', 'Series')])
+            for (final (type, label) in [if (_query.isNotEmpty) (null, 'All'), ('movie', 'Movies'), ('series', 'Series')])
               TvChoice(
                 label,
+                key: ValueKey(type),
                 segment: true,
-                selected: _type == type,
+                selected: (_query.isNotEmpty ? _searchType : _type) == type,
                 focusNode: type == 'movie' ? _typeSwitchFocus : null,
                 onActivate: () {
-                  if (_type != type) {
+                  if ((_query.isNotEmpty ? _searchType : _type) != type) {
                     _pick(() {
-                      _type = type;
-                      _selected = null;
+                      if (_query.isNotEmpty) {
+                        _searchType = type;
+                      } else {
+                        _type = type!;
+                        _selected = null;
+                      }
                     });
                   }
                 },
@@ -405,7 +418,8 @@ class _DiscoverScreenState extends State<BrowseScreen> {
           final selected = catalogs.where((c) => _key(c) == _selected).firstOrNull ?? catalogs.firstOrNull;
           final favourites = [for (final f in saved.favourites) if (f.type == _type) f];
           final showFavourites = _selected == _favourites && favourites.isNotEmpty;
-          final searchable = catalogs.where((c) => c.searchable).toList();
+          final searchable = addons.catalogs.where((c) => c.searchable &&
+              (_searchType == null || c.type == _searchType)).toList();
           final searching = _query.isNotEmpty;
           final heroes = !MediaQuery.disableAnimationsOf(context);
           if (context.tv) {
@@ -444,14 +458,19 @@ class _DiscoverScreenState extends State<BrowseScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
                 child: Row(children: [
-                  for (final (type, label) in [('movie', 'Movies'), ('series', 'Series')])
+                  for (final (type, label) in [if (searching) (null, 'All'), ('movie', 'Movies'), ('series', 'Series')])
                     Expanded(
+                      key: ValueKey(type),
                       child: _Segment(
                         label,
-                        selected: _type == type,
+                        selected: (searching ? _searchType : _type) == type,
                         onTap: () => _pick(() {
-                          _type = type;
-                          _selected = null;
+                          if (searching) {
+                            _searchType = type;
+                          } else {
+                            _type = type!;
+                            _selected = null;
+                          }
                         }),
                       ),
                     ),

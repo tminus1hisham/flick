@@ -21,6 +21,14 @@ Video? nextVideo(List<Video> videos, String id) {
   return i < 0 ? null : _after(sorted, i);
 }
 
+Video? nextReleasedVideo(List<Video> videos, String id, {DateTime? now}) {
+  final next = nextVideo(videos, id);
+  return next?.released?.isAfter(now ?? DateTime.now()) == true ? null : next;
+}
+
+Video? firstReleasedVideo(List<Video> videos, {DateTime? now}) => _inOrder(videos)
+  .where((v) => (v.season ?? 0) >= 1 && v.released?.isAfter(now ?? DateTime.now()) != true).firstOrNull;
+
 /// The episode to offer after [id]: the first later one not [watched], or null if it hasn't aired. Sorted once,
 /// because a long-running show with everything watched walks every episode.
 Video? nextUnwatched(List<Video> videos, String id, bool Function(Video) watched, {DateTime? now}) {

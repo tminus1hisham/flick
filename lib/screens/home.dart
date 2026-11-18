@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../addons.dart';
+import '../history.dart';
 import '../kit/cached_image.dart';
 import '../kit/focus.dart';
 import '../kit/refresh.dart';
@@ -207,7 +208,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
         controller: _scroll,
         padding: EdgeInsets.fromLTRB(context.tv ? FlickTv.gridPad : FlickTokens.pageGutter,
           context.tv ? FlickTv.insetV : 8, context.tv ? FlickTv.insetH : FlickTokens.pageGutter, FlickTokens.sectionGap),
-        itemCount: 5 + rows.length,
+        itemCount: 6 + rows.length,
         itemBuilder: (context, index) {
           if (index == 0) { return _header(context); }
           if (index == 1) { return featured == null
@@ -217,13 +218,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
                 autoplay: settings.autoplayPreviews && trailerPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,
                 onOpen: (p) => _open(TitleScreen(p)), onWatch: _watch, onRetry: _sourcesChanged); }
           if (index == 2) return const ContinueWatching(home: true);
-          if (index == 3 || index == 4) {
-            final items = index == 3 ? saved.myList : saved.favourites;
+          if (index == 3) return WatchAgain(onOpen: _open);
+          if (index == 4 || index == 5) {
+            final items = index == 4 ? saved.myList : saved.favourites;
             if (items.isEmpty) return const SizedBox.shrink();
-            return HomeRow(key: ValueKey(index), label: index == 3 ? 'My List' : 'Favourites',
+            return HomeRow(key: ValueKey(index), label: index == 4 ? 'My List' : 'Favourites',
               items: items, onOpen: (p) => _open(TitleScreen(p)));
           }
-          final c = rows[index - 5];
+          final c = rows[index - 6];
           return _CatalogRow(key: ValueKey((_revision, c.addon.scopeId, c.type, c.id)),
             label: c == movies ? 'Popular Movies' : c == series ? 'Popular Series' : '${c.name} · ${c.addon.name}',
             load: () => _page(c),
@@ -234,6 +236,36 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
       ))),
     ));
   }
+}
+
+/// Completed titles use the same poster rail and navigation as the other personal rows.
+class WatchAgain extends StatelessWidget {
+  const WatchAgain({required this.onOpen, super.key});
+  final ValueChanged<Widget> onOpen;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: history, builder: (context, _) {
+    final titles = <Object, WatchedTitle>{};
+    final items = <MetaPreview>[];
+    for (final title in history.watchAgain) {
+      final parts = title.videoId.split(':');
+      final id = title.scope?.titleId ?? (title.type == 'movie' ? title.videoId
+        : parts.first == 'kitsu' || parts.first == 'anilist' ? parts.take(2).join(':') : parts.first);
+      final MetaPreview preview = (id: id, type: title.type, name: title.title, poster: title.poster,
+        scope: title.scope, releaseInfo: null);
+      if (titles.containsKey(previewKey(preview))) continue;
+      titles[previewKey(preview)] = title;
+      items.add(preview);
+    }
+    if (items.isEmpty) return const SizedBox.shrink();
+    return HomeRow(label: 'Watch Again', items: items, onOpen: (preview) {
+      final title = titles[previewKey(preview)]!;
+      onOpen(preview.scope == null && preview.id.startsWith('anilist:')
+        ? WatchSourcesScreen(WatchProgress(type: title.type, videoId: title.videoId, title: title.title,
+            poster: title.poster, position: Duration.zero, duration: Duration.zero))
+        : TitleScreen(preview));
+    });
+  });
 }
 
 class _BrowsePage extends StatefulWidget {

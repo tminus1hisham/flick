@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../companion.dart';
 import '../companion_playback.dart';
 import '../kit/calibration.dart';
+import '../kit/choice.dart';
 import '../kit/focus.dart';
 import '../kit/sheet.dart';
 import '../kit/task_panel.dart';
@@ -120,6 +121,17 @@ class _CompanionSheetState extends State<_CompanionSheet> {
     finally { if (mounted) setState(() => _busy = false); }
   }
 
+  Future<void> _subtitles() async {
+    final session = companion.current['session'];
+    final id = await showFlickSheet<String>(context, (sheet) => ListenableBuilder(listenable: companion, builder: (_, _) =>
+      InitialFocus(child: FlickTaskPanel(title: 'Subtitles', details: [
+        for (final caption in companion.current['captions'] as List? ?? const [])
+          FlickChoice(label: Text(caption['label'] as String), selected: caption['selected'] == true,
+            autofocus: caption['selected'] == true, onSelected: (_) => Navigator.pop(sheet, caption['id'] as String)),
+      ], actions: [TextButton(onPressed: () => Navigator.pop(sheet), child: const Text('Close'))]))));
+    if (id != null && mounted) await _run(() async { await companion.send('subtitle', args: {'id': id}, session: session); });
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: companion, builder: (_, _) {
     final pair = companion.pairing;
@@ -137,8 +149,8 @@ class _CompanionSheetState extends State<_CompanionSheet> {
         FilledButton(onPressed: pair.approved ? null : () => _run(() => companion.confirmPairing(true)), child: const Text('Codes match')),
         TextButton(onPressed: () => _run(() => companion.confirmPairing(false)), child: const Text('Cancel pairing')),
       ] else if (companion.connected) ...[
-        if (s['session'] == null) Text('Choose a title on your phone, then press Play.', style: FlickText.body)
-        else ...[
+        if (s['session'] == null && playback == null) Text('Choose a title on your phone, then press Play.', style: FlickText.body)
+        else if (s['session'] != null) ...[
           Text(s['title'] as String? ?? 'Playing on screen', style: FlickText.cardTitle),
           if (s['subtitle'] is String) Text(s['subtitle'], style: FlickText.metadata),
           if (s['buffering'] == true) const Text('Buffering…'),
@@ -156,19 +168,15 @@ class _CompanionSheetState extends State<_CompanionSheet> {
           if (s['canControl'] == true) Row(children: [const Expanded(child: Text('Player volume')), Text('${(s['volume'] as num? ?? 100).round()}%', style: monoStyle),
             _RemoteButton(action: 'volume', args: {'volume': ((s['volume'] as num? ?? 100) - 5).clamp(0, 100)}, icon: Icons.remove, label: 'Decrease player volume'),
             _RemoteButton(action: 'volume', args: {'volume': ((s['volume'] as num? ?? 100) + 5).clamp(0, 100)}, icon: Icons.add, label: 'Increase player volume')]),
-          if (s['captions'] is List) ...[
-            const Text('Subtitles'),
-            for (final caption in s['captions'] as List) Semantics(selected: caption['selected'] == true, child: TextButton(
-              onPressed: _busy ? null : () => _run(() async { await companion.send('subtitle', args: {'id': caption['id']}); }),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (caption['selected'] == true) const Icon(Icons.check, size: 20),
-                Flexible(child: Text(caption['label'])),
-              ]))),
-          ],
-          TextButton(onPressed: _busy ? null : () => _run(() async { await companion.send('stop'); }), child: const Text('Stop playback')),
+          if (s['captions'] case final List captions when captions.isNotEmpty)
+            TextButton(onPressed: _busy ? null : _subtitles,
+              child: Text('Subtitles · ${captions.where((c) => c['selected'] == true).firstOrNull?['label'] ?? 'Choose'}')),
         ],
+        if (playback != null) Text([playback.title, ?playback.subtitle].join(' · '), style: FlickText.cardTitle),
+        if (playback != null && !canSend) const Text('This title cannot be sent. Use a Stremio movie or episode.'),
         if (canSend) FilledButton(onPressed: _busy ? null : () => _run(() => sendCompanionPlayback(context, playback,
-          widget.position?.call() ?? Duration.zero, pause: widget.pause)), child: const Text('Move this video here')),
+          widget.position?.call() ?? Duration.zero, pause: widget.pause)),
+          child: Text(widget.pause == null ? 'Play on ${companion.deviceName}' : 'Move this video here')),
       ] else if (pair == null) ...[
         Text('Open Flick on your TV or desktop and enable Phone control in Settings.', style: FlickText.body),
         if (companion.devices.isEmpty && !companion.discovering) const Padding(
@@ -197,6 +205,8 @@ class _CompanionSheetState extends State<_CompanionSheet> {
         ],
       ],
     ], actions: [
+      if (companion.connected && s['session'] != null)
+        TextButton(onPressed: _busy ? null : () => _run(() async { await companion.send('stop'); }), child: const Text('Stop playback')),
       if (companion.connected) TextButton(onPressed: () => _run(companion.disconnect), child: const Text('Disconnect')),
       TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
     ]));

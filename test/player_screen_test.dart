@@ -58,6 +58,7 @@ class FakeEngine implements PlayerEngine {
   final volumes = <double>[];
   final subtitleChanges = <String>[];
   bool failSubtitle = false;
+  bool? pauseInBackground;
 
   /// What mpv would answer for `idle-active` and `eof-reached`.
   var idle = false;
@@ -120,7 +121,10 @@ class FakeEngine implements PlayerEngine {
     VideoControlsBuilder? controls,
     Future<void> Function()? onEnterFullscreen,
     Future<void> Function()? onExitFullscreen,
-  }) => const SizedBox.expand();
+  }) {
+    pauseInBackground = pauseUponEnteringBackgroundMode;
+    return const SizedBox.expand();
+  }
   @override
   Future<void> dispose() async {}
 }
@@ -215,6 +219,28 @@ void main() {
   Future<void> close(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
+  }
+
+  for (final mode in [
+    (name: 'desktop', platform: TargetPlatform.windows, tv: true, pause: false),
+    (name: 'phone PiP', platform: TargetPlatform.android, tv: false, pause: false),
+    (name: 'Android TV', platform: TargetPlatform.android, tv: true, pause: true),
+  ]) {
+    for (final live in [true, false]) {
+      testWidgets('${mode.name} ${live ? 'live' : 'movie'} video background policy', (tester) async {
+        debugDefaultTargetPlatformOverride = mode.platform;
+        device.tv = mode.tv;
+        await open(tester, live: live);
+        expect(engine.pauseInBackground, mode.pause);
+        await playTo(tester, const Duration(seconds: 20));
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        expect(engine.state.playing, isTrue);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await close(tester);
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
   }
 
   testWidgets('phone commands use player seek/volume paths and reject stale sessions', (tester) async {

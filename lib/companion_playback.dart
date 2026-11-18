@@ -78,6 +78,7 @@ Future<Map<String, dynamic>> startCompanionPlayback(Map<String, dynamic> message
   final host = companionPlayback;
   if (host.session != null && args['replace'] != true) throw const CompanionException('Confirm replacing the current video first.');
   final videoId = args['videoId'] as String, type = args['type'] as String;
+  addons.warmStreams(type, videoId);
   final meta = await addons.meta(type, videoId.split(':').first).timeout(const Duration(seconds: 18),
     onTimeout: () => throw const CompanionException('Title details took too long. Try again.'));
   Playback playback;

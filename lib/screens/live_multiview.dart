@@ -52,7 +52,9 @@ class _LiveMultiviewScreenState extends State<LiveMultiviewScreen> with WidgetsB
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) => _view.background(state != AppLifecycleState.resumed);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!device.desktop) _view.background(state != AppLifecycleState.resumed);
+  }
 
   void _start() {
     if (_chosen.length < 2) return;

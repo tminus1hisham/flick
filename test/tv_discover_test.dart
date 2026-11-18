@@ -264,7 +264,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'kid');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    expect(find.text('top 2'), findsOneWidget, reason: 'the results show');
+    expect(find.text('top 2'), findsNWidgets(2), reason: 'movie and series results show');
     expect(textFocused(), isTrue, reason: 'focus stays in the field');
     final path = <String?>[];
     for (var i = 0; i < 4 && !(focused()?.startsWith('top') ?? false); i++) {
@@ -280,6 +280,39 @@ void main() {
     expect(focused(), 'Search titles');
     expect(railFocused(), isFalse);
     expect(find.byKey(const ValueKey('rail-panel')), findsNothing);
+  });
+
+  testWidgets('TV search defaults to All, supports type filters and resets after closing', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Series'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'kid');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    List<String> searchTypes() => tester.widget<CatalogFeed>(find.byType(CatalogFeed))
+        .searchCatalogs!.map((c) => c.type).toList();
+    expect(searchTypes(), ['movie', 'series']);
+    await tester.tap(find.text('Movies'));
+    await tester.pumpAndSettle();
+    expect(searchTypes(), ['movie']);
+    await tester.tap(find.text('Series'));
+    await tester.pumpAndSettle();
+    expect(searchTypes(), ['series']);
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(searchTypes(), ['movie', 'series']);
+    await tester.tap(find.text('Movies'));
+    await tester.pumpAndSettle();
+    await systemBack(tester);
+    expect(tester.widget<CatalogFeed>(find.byType(CatalogFeed)).catalog!.type, 'series');
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'again');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(searchTypes(), ['movie', 'series']);
   });
 
   testWidgets('multi-catalog TV search keeps focus as slower sources finish at larger text', (tester) async {

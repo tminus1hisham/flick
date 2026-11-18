@@ -9,6 +9,7 @@ import 'package:flick/screens/live_multiview.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -103,7 +104,35 @@ void main() {
   }
 
   TestWidgetsFlutterBinding.ensureInitialized();
-  tearDown(() { device.tv = false; });
+  tearDown(() {
+    device.tv = false;
+    debugDefaultTargetPlatformOverride = null;
+    TestWidgetsFlutterBinding.ensureInitialized().handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  for (final desktop in [true, false]) {
+    testWidgets('${desktop ? 'desktop keeps playing' : 'phone pauses'} when focus leaves Multiview', (tester) async {
+      debugDefaultTargetPlatformOverride = desktop ? TargetPlatform.windows : TargetPlatform.android;
+      final f = Fixture();
+      f.view.add(event(1), 2); f.view.add(event(2), 2);
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: LiveMultiviewScreen(controller: f.view, managePriority: false)));
+      await tester.pumpAndSettle();
+      await f.view.tiles.last.toggle();
+      final selected = f.view.selected;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(f.players.map((p) => p.playing), [desktop, false]);
+      expect(f.view.selected, same(selected));
+      expect(f.players.map((p) => p.level), [100, 0]);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(f.players.map((p) => p.playing), [true, false]);
+      expect(f.players.map((p) => p.opens), [1, 1]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 
   test('limits and grids follow available size and TV detection', () {
     expect(multiviewLimit(const Size(360, 640), tv: false), 2);
