@@ -99,7 +99,7 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
-- Player controls (2026-11-22): 2.5 s hide on phone/desktop/TV; desktop shortcuts and TV media Play/Pause act without revealing the bar (Tab reveals on desktop); phone swipes/double-tap seeks remount media_kit's bars hidden. Owed: phone check that swipes and double-tap seeks no longer leave the bars up, and physical keyboard/remote acceptance. Not installed. See newest work-history entry.
+- Player controls (2026-11-22): 2.5 s hide on phone/desktop/TV; desktop shortcuts and TV media Play/Pause act without revealing the bar (Tab reveals on desktop); phone swipes/double-tap seeks remount media_kit's bars hidden. Owed: phone check that swipes and double-tap seeks no longer leave the bars up, and physical keyboard/remote acceptance. Installed on Windows 2026-11-22 18:46 (backup `build/desktop-before-controls-update-20261122-184624/`); phone not installed. See newest work-history entry.
 
 - Auto Next hand-off fix installed (2026-11-22): serialized player teardown, window fullscreen/bars kept across episodes, next-episode torrent warm-up from 80%, slow torrents released not deleted. Installed at `%LOCALAPPDATA%/Flick` (backup `build/desktop-before-freeze-fix-20261122-174848/`). Owed: 4-5 HIMYM episodes back to back with Autoplay (no frozen picture) and a Torrentio anime hand-off without Retry; keep improvements.md item 32 open until then. If it still freezes, reuse one engine across episodes. See newest work-history entry.
 
