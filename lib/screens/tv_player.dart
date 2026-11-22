@@ -83,7 +83,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   void _arm() {
     _timer?.cancel();
     if (widget.modal || !_bar || !widget.playing || widget.panel || _scrub != null || _card.hasFocus || widget.error != null) return;
-    _timer = Timer(Duration(seconds: device.desktop ? 5 : 4), _hide);
+    _timer = Timer(const Duration(milliseconds: 2500), _hide);
   }
 
   void _show({bool focus = true}) {
@@ -148,7 +148,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
         FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null) {
       return KeyEventResult.ignored;
     }
-    _show(focus: false);
+    // Shortcuts act without revealing the bar; one already showing stays up.
+    _arm();
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.keyC) {
       if (event is KeyDownEvent) widget.onToggleCaptions?.call();
@@ -227,7 +228,6 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     final key = event.logicalKey;
     if (device.desktop && !widget.panel && _keys.hasPrimaryFocus && key == LogicalKeyboardKey.space) {
       if (event is KeyDownEvent) widget.onToggle();
-      _show(focus: false);
       return KeyEventResult.handled;
     }
     if (widget.error != null && !widget.panel) {
@@ -235,6 +235,11 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
         widget.onExit(); return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
+    }
+    // Shortcuts no longer reveal the bar, so a keyboard needs a key that does.
+    if (!_bar && !widget.panel && key == LogicalKeyboardKey.tab) {
+      _show();
+      return KeyEventResult.handled;
     }
     // Down only: holding Up must not run on into the next segment's button.
     if (key == LogicalKeyboardKey.arrowUp && event is KeyDownEvent && !_card.hasFocus && widget.onSkip != null &&
@@ -256,7 +261,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     switch (command) {
       case TvPlayerCommand.toggle:
         widget.onToggle();
-        if (!widget.panel && !_bar) _show();
+        if (!widget.panel && !_bar && key != LogicalKeyboardKey.mediaPlayPause) _show();
       case TvPlayerCommand.play:
         if (!widget.playing) widget.onToggle();
       case TvPlayerCommand.pause:

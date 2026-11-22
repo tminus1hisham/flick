@@ -241,7 +241,7 @@ void main() {
       engine.position(const Duration(seconds: 2));
       engine.position(const Duration(seconds: 10));
       await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab); await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Episodes')); await tester.pumpAndSettle();
       await tester.tap(find.text('S1 E2 · Second')); await tester.pumpAndSettle();
       expect(find.textContaining('Could not open'), findsOneWidget);
@@ -766,7 +766,7 @@ void main() {
           home: const PlayerScreen(title: 'The Kid', source: 'https://example.test/film.mp4')));
         await tester.pump(); await tester.pump();
         await playTo(tester, const Duration(seconds: 20));
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab); await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Subtitles')); await tester.pumpAndSettle();
         final subtitles = tester.getRect(find.text('Subtitles'));
         final audio = tester.getRect(find.text('Audio'));

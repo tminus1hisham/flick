@@ -190,7 +190,7 @@ void main() {
       await tester.tap(find.text('Skip recap'));
       await tester.pumpAndSettle();
       expect(h.currentState!.skips, 1);
-      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, LogicalKeyboardKey.tab);
       expect(tester.getBottomRight(skip).dy, 540 - FlickTv.insetV - 108);
       expect(tester.takeException(), isNull);
       await tester.pump(const Duration(seconds: 5));
@@ -200,7 +200,7 @@ void main() {
       await tester.pumpAndSettle();
       final card = find.byType(UpNextCard);
       expect(tester.getBottomRight(card).dy, hiddenBottom);
-      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, LogicalKeyboardKey.tab);
       expect(tester.getBottomRight(card).dy, 540 - FlickTv.insetV - 136);
       expect(tester.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
@@ -250,24 +250,28 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('desktop keyboard activity restarts five seconds and fading excludes focus and clicks', (tester) async {
+  testWidgets('desktop shortcuts act without revealing, Tab reveals and activity restarts 2.5 seconds', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final h = await pump(tester);
     h.currentState!.enableAll();
     await key(tester, LogicalKeyboardKey.arrowDown);
-    await tester.pump(const Duration(seconds: 4));
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, LogicalKeyboardKey.keyC);
+    expect(h.currentState!.volume, 95);
+    expect(h.currentState!.seeks, hasLength(1));
+    expect(h.currentState!.captionCalls, 1);
+    expect(find.byIcon(Icons.pause), findsNothing);
+    await key(tester, LogicalKeyboardKey.tab);
+    await tester.pump(const Duration(seconds: 2));
     expect(find.byIcon(Icons.pause), findsOneWidget);
     await key(tester, LogicalKeyboardKey.arrowRight);
-    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 2));
     expect(find.byIcon(Icons.pause), findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.byIcon(Icons.pause).hitTestable(), findsNothing);
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'Player keys');
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.pause), findsNothing);
-    await key(tester, LogicalKeyboardKey.keyC);
-    expect(h.currentState!.captionCalls, 1);
-    expect(find.byIcon(Icons.pause), findsOneWidget);
     await key(tester, LogicalKeyboardKey.space);
     await tester.pump(const Duration(seconds: 6));
     expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
@@ -316,14 +320,13 @@ void main() {
 
   testWidgets('revealing halfway through a fade keeps one toolbar and its focus nodes', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    final h = await pump(tester);
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await tester.pump(const Duration(seconds: 5));
+    await pump(tester);
+    await key(tester, LogicalKeyboardKey.tab);
+    await tester.pump(const Duration(milliseconds: 2500));
     await tester.pump(const Duration(milliseconds: 50));
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(find.byIcon(Icons.pause), findsOneWidget);
-    expect(h.currentState!.captionCalls, 1);
     await tester.pumpAndSettle();
     await key(tester, LogicalKeyboardKey.tab);
     expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Player keys'));
@@ -360,7 +363,7 @@ void main() {
     addTearDown(() => desktopFullscreen.value = false);
     final h = await pump(tester);
     h.currentState!.enableAll();
-    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.tab);
     expect(find.byTooltip('Enter fullscreen'), findsOneWidget);
     desktopFullscreen.value = true;
     await tester.pump();
@@ -394,7 +397,7 @@ void main() {
     expect(h.currentState!.seeks, hasLength(1));
     expect(h.currentState!.seeks.single.inSeconds, closeTo(450, 5));
     await mouse.moveTo(tester.getCenter(find.byIcon(Icons.skip_next).last));
-    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 2));
     expect(find.byIcon(Icons.skip_next), findsWidgets);
     await tester.tap(find.byIcon(Icons.skip_next).last);
     await tester.pump();
@@ -430,7 +433,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('desktop Back fades after five seconds even while hovered and reveals on motion', (tester) async {
+  testWidgets('desktop Back fades after 2.5 seconds even while hovered and reveals on motion', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final h = await pump(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -440,9 +443,9 @@ void main() {
     final button = find.byTooltip('Back');
     expect(tester.getSize(button), const Size(48, 48));
     await mouse.moveTo(tester.getCenter(button));
-    await tester.pump(const Duration(seconds: 4));
-    expect(button, findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 2));
+    expect(button.hitTestable(), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
     expect(button.hitTestable(), findsNothing);
     await tester.pumpAndSettle();
     expect(button, findsNothing);
@@ -484,7 +487,7 @@ void main() {
   testWidgets('desktop seek buttons without a duration cannot seek or pause through the bar', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final h = await pump(tester, duration: Duration.zero);
-    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.tab);
     await tester.tap(find.byTooltip('Back 10 seconds'));
     await tester.tap(find.byTooltip('Forward 10 seconds'));
     await tester.pump();
@@ -901,7 +904,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final h = await pump(tester, scale: 1.3);
     h.currentState!.enableAll();
-    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.tab);
     expect(tester.takeException(), isNull);
     for (final label in ['Back 10 seconds', 'Forward 10 seconds', 'Enter fullscreen']) {
       expect(tester.getSize(find.byTooltip(label)), const Size(48, 48));

@@ -99,6 +99,8 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
+- Player controls (2026-11-22): 2.5 s hide on phone/desktop/TV; desktop shortcuts and TV media Play/Pause act without revealing the bar (Tab reveals on desktop); phone swipes/double-tap seeks remount media_kit's bars hidden. Owed: phone check that swipes and double-tap seeks no longer leave the bars up, and physical keyboard/remote acceptance. Not installed. See newest work-history entry.
+
 - Auto Next hand-off fix installed (2026-11-22): serialized player teardown, window fullscreen/bars kept across episodes, next-episode torrent warm-up from 80%, slow torrents released not deleted. Installed at `%LOCALAPPDATA%/Flick` (backup `build/desktop-before-freeze-fix-20261122-174848/`). Owed: 4-5 HIMYM episodes back to back with Autoplay (no frozen picture) and a Torrentio anime hand-off without Retry; keep improvements.md item 32 open until then. If it still freezes, reuse one engine across episodes. See newest work-history entry.
 
 - Desktop manual refresh (2026-11-19): right-click Refresh / Ctrl+R reloads the current source at the retained position without stream selection; pause/rate/volume, track restoration, modal guards and Auto Next interlocking have regression coverage. All 285 affected tests, app/test analysis, design gates, 78 Kotlin tests and Windows/debug APK builds pass. The full suite's two new-test failures are corrected and pass in the final affected run; see work history for exact validation scope. Keep the unresolved Windows picture-freeze cause and real affected-torrent recovery in improvements.md item 32. No installation or running-app restart.

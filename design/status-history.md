@@ -1,5 +1,13 @@
 # Flick: work history
 
+## Player controls: 2.5 s hide, no reveal from shortcuts or gestures (2026-11-22)
+
+- **Timeout.** Desktop/TV bar (`TvPlayerControls._arm`, was 5 s desktop / 4 s TV) and phone media_kit bars (`controlsHoverDuration`, was media_kit's 3 s) now hide after 2.5 s.
+- **Desktop shortcuts.** C, F, Up/Down, Left/Right and Space no longer reveal the bar; they only restart the timer when it is already up. The "Seeking …" hint still shows, and pausing still shows the bar. **Tab** reveals the bar and focuses Play, because keyboard-only users had no other way to bring it up. TV: the remote's media Play/Pause key no longer reveals; Select and Up/Down still do; Left/Right never did.
+- **Phone gestures.** media_kit toggles its bars on every pointer-down, so a brightness/volume swipe or a double-tap seek used to flash them. A committed swipe, or the start of a double-tap burst, now remounts media_kit's controls hidden (`_hushBars`), the same remount the speed popover uses. A brief fade-in can still flash before the gesture is recognised.
+
+Verified: `flutter analyze lib test` clean; 148 player/TV/desktop/swipe/cinematic/issues control tests pass. Tests that used an arrow key to reveal the desktop bar now use Tab; the 5 s keyboard test is now a 2.5 s no-reveal/Tab test. Full suite: see below. **Not verified:** the phone gesture remount (the fake engine draws no picture, so media_kit's phone bars are not built in tests; needs a phone), physical keyboard/remote use, and screen-reader use. No installation.
+
 ## Auto Next hand-off and next-episode warm-up, installed (2026-11-22)
 
 Ported from a cloud session whose branch never reached GitHub (push refused), onto main plus the uncommitted Refresh work, then installed.

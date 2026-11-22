@@ -702,6 +702,15 @@ class _PlayerScreenState extends State<PlayerScreen>
   final _speedEntryFocus = FocusNode(debugLabel: 'Playback speed');
   final _speedOpen = ValueNotifier(false);
   bool _speedUsed = false;
+
+  /// media_kit shows its bars on every touch. A swipe or double-tap seek
+  /// remounts them hidden, the same remount the speed popover uses.
+  final _hush = ValueNotifier(0);
+  void _hushBars() {
+    _speedUsed = false;
+    _hush.value++;
+  }
+
   final _headingFocus = FocusNode();
   final _tvLanguageFocus = FocusNode(debugLabel: 'Subtitle language');
   final _trackCloseFocus = FocusNode(debugLabel: 'Close subtitles');
@@ -2795,6 +2804,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _entryFocus.dispose();
     _speedEntryFocus.dispose();
     _speedOpen.dispose();
+    _hush.dispose();
     _headingFocus.dispose();
     _tvLanguageFocus.dispose();
     _tvLanguageChoice.dispose();
@@ -3458,15 +3468,19 @@ class _PlayerScreenState extends State<PlayerScreen>
         TextDirection.ltr,
       );
     },
-    onCommit: _taps.cancel,
+    onCommit: (pointer) {
+      _taps.cancel(pointer);
+      _hushBars();
+    },
   );
   double _swipeFromVolume = 0;
 
   Widget _touchControls(VideoState state) => Stack(
     children: [
-      ValueListenableBuilder<bool>(
-        valueListenable: _speedOpen,
-        builder: (context, held, _) {
+      ListenableBuilder(
+        listenable: Listenable.merge([_speedOpen, _hush]),
+        builder: (context, _) {
+          final held = _speedOpen.value;
           final theme = MaterialVideoControlsTheme.of(context);
           MaterialVideoControlsThemeData hold(
             MaterialVideoControlsThemeData data,
@@ -3481,7 +3495,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             normal: hold(theme.normal),
             fullscreen: hold(theme.fullscreen),
             child: KeyedSubtree(
-              key: ValueKey(held),
+              key: ValueKey((held, _hush.value)),
               child: MaterialVideoControls(state),
             ),
           );
@@ -3527,7 +3541,10 @@ class _PlayerScreenState extends State<PlayerScreen>
                     ),
                     burst: _seek.value.$1,
                   );
-                  if (side != 0) _nudge(side * 10);
+                  if (side != 0) {
+                    if (_seek.value.$1 == 0) _hushBars();
+                    _nudge(side * 10);
+                  }
                 },
                 child: ValueListenableBuilder(
                   valueListenable: _seek,
@@ -3630,6 +3647,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
     );
     final theme = MaterialVideoControlsThemeData(
+      controlsHoverDuration: const Duration(milliseconds: 2500),
       displaySeekBar: !widget.live,
       topButtonBar: bar,
       topButtonBarMargin: EdgeInsets.zero,
