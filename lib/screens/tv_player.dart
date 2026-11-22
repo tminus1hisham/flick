@@ -8,6 +8,7 @@ import '../chapters.dart';
 import '../desktop_fullscreen.dart';
 import '../kit/focus.dart';
 import '../kit/live_loading.dart';
+import '../kit/popover.dart';
 import '../player_keys.dart';
 import '../stall.dart';
 import '../state.dart' show device;
@@ -25,7 +26,7 @@ class TvPlayerControls extends StatefulWidget {
     required this.buffer, required this.playing, required this.panel, required this.tracks,
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
     required this.muted, required this.onVolume, this.onVolumeStep, this.onToggleCaptions, this.onSpeed, this.onTools, this.onFullscreen, this.chapters = const [],
-    required this.onTracks, required this.onCloseTracks, required this.onRetry,
+    required this.onTracks, required this.onCloseTracks, required this.onRetry, this.onRefresh,
     this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onEpisodes, this.onChooseSource, this.onSkip, this.skip, this.panelShown = false, this.panelHeld = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
   final String? subtitle, error, logo, poster;
@@ -40,6 +41,7 @@ class TvPlayerControls extends StatefulWidget {
   final Widget? upNext;
   final BufferView buffering;
   final VoidCallback onToggle, onExit, onTracks, onCloseTracks, onRetry;
+  final VoidCallback? onRefresh;
   final Future<void> Function(BuildContext) onVolume;
   final Future<void> Function(BuildContext)? onSpeed;
   final Future<void> Function(BuildContext)? onTools;
@@ -134,6 +136,13 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
+    if (event.logicalKey == LogicalKeyboardKey.keyR && keyboard.isControlPressed &&
+        !keyboard.isAltPressed && !keyboard.isMetaPressed && !keyboard.isShiftPressed &&
+        !widget.modal && !widget.panel &&
+        focusedContext?.findAncestorStateOfType<EditableTextState>() == null) {
+      if (event is KeyDownEvent) widget.onRefresh?.call();
+      return KeyEventResult.handled;
+    }
     if (widget.modal || widget.panel || widget.error != null || _card.hasFocus ||
         keyboard.isControlPressed || keyboard.isAltPressed || keyboard.isMetaPressed || keyboard.isShiftPressed ||
         FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null) {
@@ -153,6 +162,25 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  Future<void> _refreshMenu(TapDownDetails details) async {
+    if (widget.modal || widget.panel || widget.onRefresh == null) return;
+    final refresh = await showFlickPopover<bool>(context, (context) => Shortcuts(
+      shortcuts: const {SingleActivator(LogicalKeyboardKey.keyR, control: true, includeRepeats: false): ActivateIntent()},
+      child: Actions(actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) { Navigator.pop(context, true); return null; }),
+      }, child: FocusFrame.button(autofocus: true,
+        onActivate: () => Navigator.pop(context, true),
+        child: const Padding(padding: EdgeInsets.all(16),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.refresh, size: 20), SizedBox(width: 12),
+            Flexible(child: Text('Refresh', style: FlickText.button)),
+            SizedBox(width: 32), Text('Ctrl+R', style: FlickText.metadata),
+          ])),
+      )),
+    ), label: 'Close refresh menu', position: details.globalPosition, maxWidth: 280);
+    if (mounted && refresh == true) widget.onRefresh?.call();
   }
 
   void _seek(bool forward, KeyEvent event) {
@@ -444,6 +472,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     },
     child: MouseRegion(onHover: device.desktop ? (_) => _pointerShow() : null,
       child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: device.desktop ? _pointerTap : null,
+      onSecondaryTapDown: device.desktop ? _refreshMenu : null,
       child: Focus(focusNode: _keys, autofocus: true, skipTraversal: true, onKeyEvent: _key,
       child: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
         child: Stack(children: [

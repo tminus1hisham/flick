@@ -77,6 +77,11 @@ class _Engine implements TorrentEngine {
   final added = <String>[], removed = <String>[], released = <String>[], stopped = <String>[], streamed = <String>[];
   final ids = <int, String>{};
   final ready = <String>{}, failing = <String>{}, errors = <String>{}, empty = <String>{}, finished = <String>{};
+  // Has its metadata but no peer yet: alive, still slow.
+  final known = <String>{};
+  // Released without ever streaming: a race loser or a warmed torrent, kept 60 s by the real engine.
+  final parked = <String>[];
+  final _streamedIds = <int>{};
   var videoFiles = <TorrentFile>[(index: 0, name: 'film.mp4', size: 1000)];
   int next = 1;
   int maxLive = 0;
@@ -103,7 +108,7 @@ class _Engine implements TorrentEngine {
   Future<TorrentStatus?> status(int id) async {
     final hash = ids[id];
     if (hash == null) return null;
-    return (name: hash, peers: ready.contains(hash) ? 5 : 0, rate: 0, hasMetadata: ready.contains(hash) || finished.contains(hash),
+    return (name: hash, peers: ready.contains(hash) ? 5 : 0, rate: 0, hasMetadata: ready.contains(hash) || finished.contains(hash) || known.contains(hash),
         error: errors.contains(hash) ? 'broken' : null);
   }
 
@@ -113,6 +118,7 @@ class _Engine implements TorrentEngine {
   @override
   Future<String> stream(int id, int file) async {
     streamed.add('${ids[id]}:$file');
+    _streamedIds.add(id);
     return 'http://127.0.0.1/$id/$file';
   }
 
@@ -130,7 +136,7 @@ class _Engine implements TorrentEngine {
   Future<void> stopStream(int id) async => stopped.add(ids[id]!);
 
   @override
-  Future<void> release(int id) async => released.add(ids.remove(id)!);
+  Future<void> release(int id) async => (_streamedIds.contains(id) ? released : parked).add(ids.remove(id)!);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -218,7 +224,7 @@ void main() {
     expect(engine.added, isEmpty);
   });
 
-  test('the first torrent with details and a peer wins; the others are removed', () async {
+  test('the first torrent with details and a peer wins; the others are released, not deleted', () async {
     addons = _Addons([_torrent('a', seeds: 300), _torrent('b', seeds: 200), _torrent('c', seeds: 100), _torrent('d', seeds: 50)]);
     engine.ready.add('b');
     // A real clock: on a loaded machine a tiny window can close before the first poll, starting a second round.
@@ -226,7 +232,8 @@ void main() {
     final started = await s.start();
     expect(engine.added, ['a', 'b', 'c'], reason: 'at most $raceSize race at once');
     expect(engine.streamed, ['b:0']);
-    expect(engine.removed..sort(), ['a', 'c']);
+    expect(engine.parked..sort(), ['a', 'c']);
+    expect(engine.removed, isEmpty, reason: 'beaten is not broken: a later round or Retry finds them warm');
     expect(started!.url, startsWith('http://127.0.0.1/'));
     expect(started.torrent!.id, 2);
     expect(started.addon, _addon);
@@ -251,6 +258,68 @@ void main() {
     expect(s.current, isNull);
     expect(engine.live, 0);
     expect(engine.added.length, 4);
+    expect(engine.removed, isEmpty, reason: 'slow torrents are released for 60 s, so Retry is not a cold start');
+    expect(engine.parked.length, 4);
+  });
+
+  test('a tapped release that shows life keeps its turn past the usual window', () async {
+    addons = _Addons([_torrent('other')]);
+    engine.ready.add('other');
+    engine.known.add('slow');
+    final s = starter(first: _torrent('slow'), window: const Duration(milliseconds: 80));
+    final pending = s.start();
+    // Past the usual window, inside the patient one.
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    engine.ready.add('slow');
+    final started = await pending;
+    expect(started!.stream.infoHash, 'slow');
+    expect(engine.added, ['slow'], reason: 'no lookup while it was still coming');
+  });
+
+  test('a tapped release with nothing at all still moves on after the usual window', () async {
+    addons = _Addons([_torrent('other')]);
+    engine.ready.add('other');
+    final started = await starter(first: _torrent('dead')).start();
+    expect(started!.stream.infoHash, 'other');
+    expect(engine.parked, ['dead']);
+  });
+
+  group('warming the next episode', () {
+    test('adds its torrent without streaming it, and releases it on close', () async {
+      addons = _Addons([_torrent('now')]);
+      engine.ready.add('now');
+      final s = starter(playback: _episode);
+      await s.start();
+      await s.warm(_torrent('next'));
+      expect(engine.added, ['now', 'next']);
+      expect(engine.streamed, ['now:0'], reason: 'only added: metadata and peers, no pieces');
+      await s.close();
+      expect(engine.released, ['now']);
+      expect(engine.parked, ['next'], reason: 'the next start re-adds it, which cancels the 60 s removal');
+      expect(engine.removed, isEmpty);
+    });
+
+    test('a season pack already playing is not added twice or released early', () async {
+      addons = _Addons([_torrent('pack')]);
+      engine.ready.add('pack');
+      final s = starter(playback: _episode);
+      await s.start();
+      await s.warm(_torrent('PACK'));
+      await s.close();
+      expect(engine.released, ['pack'], reason: 'released once, as the playing torrent');
+      expect(engine.parked, isEmpty);
+    });
+
+    test('nothing is warmed before a torrent plays (the notice may not be answered) or after closing', () async {
+      addons = _Addons([_direct('https://cdn.test/a.mp4')]);
+      final s = starter(playback: _episode);
+      await s.start();
+      await s.warm(_torrent('next'));
+      expect(engine.added, isEmpty);
+      await s.close();
+      await s.warm(_torrent('next'));
+      expect(engine.added, isEmpty);
+    });
   });
 
   test('a torrent that fails to add, reports an error or has no video drops out of the race', () async {

@@ -7,6 +7,7 @@ import 'package:flick/companion.dart';
 import 'package:flick/companion_playback.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/history.dart';
+import 'package:flick/offline_subtitles.dart';
 import 'package:flick/player_engine.dart';
 import 'package:flick/playback.dart';
 import 'package:flick/screens/buffering.dart';
@@ -30,6 +31,12 @@ class _Downloads extends Downloads {
   Future<void> beginPlayback(Object owner, {int? torrentId}) async {}
   @override
   Future<void> endPlayback(Object owner) async {}
+}
+
+class _CaptionFile extends OfflineSubtitle {
+  const _CaptionFile() : super(path: 'C:/Videos/caption.srt', label: 'English', lang: 'en');
+  @override
+  Future<String> read() async => '1\n00:00:00,000 --> 00:01:00,000\nHello\n';
 }
 
 class FakeEngine implements PlayerEngine {
@@ -58,7 +65,12 @@ class FakeEngine implements PlayerEngine {
   final rates = <double>[];
   final volumes = <double>[];
   final subtitleChanges = <String>[];
+  final audioChanges = <String>[];
+  int externalAdds = 0;
   bool failSubtitle = false;
+  bool failOpen = false;
+  Completer<void>? openHold;
+  Map<String, String>? lastHeaders;
   bool? pauseInBackground;
 
   /// What mpv would answer for `idle-active` and `eof-reached`.
@@ -76,6 +88,9 @@ class FakeEngine implements PlayerEngine {
   Future<void> open(Media media, {bool play = true}) async {
     onOpen?.call();
     opened.add((url: media.uri, start: media.start, play: play));
+    lastHeaders = media.httpHeaders;
+    await openHold?.future;
+    if (failOpen) throw StateError('reload failed');
     state = state.copyWith(position: Duration.zero, playing: false, completed: false);
   }
 
@@ -96,11 +111,19 @@ class FakeEngine implements PlayerEngine {
     state = state.copyWith(volume: volume);
   }
   @override
-  Future<void> setAudioTrack(AudioTrack track) async {}
+  Future<void> setAudioTrack(AudioTrack track) async {
+    audioChanges.add(track.id);
+    state = state.copyWith(track: state.track.copyWith(audio: track));
+  }
   @override
   Future<void> setSubtitleTrack(SubtitleTrack track) async {
     subtitleChanges.add(track.id);
     if (failSubtitle) throw StateError('subtitle failed');
+    if (track.data) {
+      final id = '${100 + ++externalAdds}';
+      properties['sid'] = id;
+      properties['track-list'] = '[{"id":$id,"type":"sub","external":true}]';
+    }
     state = state.copyWith(track: state.track.copyWith(subtitle: track));
   }
   @override
@@ -257,6 +280,197 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   }
+
+  Future<void> refreshKey(WidgetTester tester) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+  }
+
+  testWidgets('desktop Refresh menu and Ctrl+R reload the same source and position', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    final starter = _Starter();
+    await open(tester, starter: starter);
+    await playTo(tester, const Duration(minutes: 10));
+    await tester.pump(const Duration(seconds: 6));
+    await tester.tapAt(const Offset(350, 200), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Refresh'), findsOneWidget);
+    expect(find.text('Ctrl+R'), findsOneWidget);
+    await tester.tap(find.text('Refresh'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(engine.opened.length, 2);
+    expect(engine.opened.last, (url: engine.opened.first.url, start: const Duration(minutes: 10), play: true));
+    expect(starter.starts, 1);
+    await playTo(tester, const Duration(minutes: 11));
+    engine.playing(false);
+    await engine.setRate(1.25);
+    await engine.setVolume(35);
+    await refreshKey(tester);
+    expect(engine.opened.last, (url: engine.opened.first.url, start: const Duration(minutes: 11), play: false));
+    expect(engine.state.rate, 1.25);
+    expect(engine.state.volume, 35);
+    expect(starter.starts, 1);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyR);
+    await tester.pump(); await tester.pump();
+    final opens = engine.opened.length;
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(engine.opened.length, opens);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await close(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop Refresh ignores duplicate requests and reports reload failure', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    await open(tester);
+    await playTo(tester, const Duration(minutes: 10));
+    engine.openHold = Completer<void>();
+    await refreshKey(tester);
+    await refreshKey(tester);
+    expect(engine.opened.length, 2);
+    engine.failOpen = true;
+    engine.openHold!.complete();
+    await tester.pumpAndSettle();
+    expect(failed, findsOneWidget);
+    expect(history.position(_film.type, _film.videoId), const Duration(minutes: 10));
+    await close(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop Refresh menu dismisses without reloading', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester);
+    await playTo(tester, const Duration(minutes: 10));
+    for (final escape in [true, false]) {
+      await tester.tapAt(const Offset(790, 590), buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Refresh'), findsOneWidget);
+      if (escape) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      } else {
+        await tester.tapAt(const Offset(20, 20));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Refresh'), findsNothing);
+      expect(engine.opened.length, 1);
+    }
+    await close(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop Refresh preserves local paths, headers and paused embedded tracks', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    engine.state = engine.state.copyWith(
+      tracks: const Tracks(audio: [AudioTrack('2', 'French', 'fr')], subtitle: [SubtitleTrack('3', 'English', 'en')]),
+      track: const Track(audio: AudioTrack('2', 'French', 'fr'), subtitle: SubtitleTrack('3', 'English', 'en')),
+    );
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: const PlayerScreen(
+      title: 'Local', source: 'C:/Videos/episode.mkv', headers: {'Referer': 'https://example.test'}, playback: _film)));
+    await tester.pump(); await tester.pump();
+    await playTo(tester, const Duration(seconds: 50));
+    engine.playing(false);
+    await refreshKey(tester);
+    await tester.pump();
+    expect(engine.opened.last.url, engine.opened.first.url);
+    expect(engine.lastHeaders, {'Referer': 'https://example.test'});
+    expect(engine.opened.last.play, isFalse);
+    expect(engine.audioChanges.last, '2');
+    expect(engine.subtitleChanges.last, '3');
+    await close(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop Refresh restores added subtitle files with a new native id', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: const PlayerScreen(
+      title: 'Local', source: 'C:/Videos/episode.mkv', playback: _film,
+      offlineSubtitle: _CaptionFile())));
+    await tester.pump(); await tester.pump();
+    await playTo(tester, const Duration(seconds: 20));
+    await tester.pump();
+    expect(engine.externalAdds, 1);
+    engine.playing(false);
+    await refreshKey(tester);
+    await tester.pump(); await tester.pump();
+    expect(engine.externalAdds, 2);
+    expect(engine.properties['sid'], '102');
+    await close(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop Refresh shortcut respects panels and unrelated dialogs, menu accepts Enter', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    await open(tester);
+    await playTo(tester, const Duration(seconds: 20));
+    var controls = tester.widget<TvPlayerControls>(find.byType(TvPlayerControls));
+    controls.onTracks(); await tester.pump();
+    await refreshKey(tester);
+    expect(engine.opened.length, 1);
+    controls = tester.widget<TvPlayerControls>(find.byType(TvPlayerControls));
+    controls.onCloseTracks(); await tester.pump();
+    final context = tester.element(find.byType(PlayerScreen));
+    unawaited(showDialog<void>(context: context, builder: (_) => const Dialog(child: TextField(autofocus: true))));
+    await tester.pumpAndSettle();
+    await refreshKey(tester);
+    expect(engine.opened.length, 1);
+    Navigator.of(context).pop(); await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(350, 200), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump(); await tester.pump(const Duration(milliseconds: 300));
+    expect(engine.opened.length, 2);
+    await close(tester);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop Refresh holds Auto Next until the reload finishes', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    final resolved = Completer<Object?>();
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: PlayerScreen(
+      title: 'Episode', source: 'https://example.test/episode.mp4', playback: _film,
+      next: Future.value((episode: (label: 'S1 E2', title: 'Next', thumbnail: null), resolve: () => resolved.future)))));
+    await tester.pump(); await tester.pump();
+    await playTo(tester, const Duration(minutes: 59, seconds: 35));
+    engine.openHold = Completer<void>();
+    final controls = tester.widget<TvPlayerControls>(find.byType(TvPlayerControls));
+    await tester.tapAt(const Offset(350, 200), buttons: kSecondaryMouseButton);
+    await tester.pump(); await tester.pump(const Duration(seconds: 12));
+    expect(engine.state.playing, isTrue);
+    expect(find.text('Refresh'), findsOneWidget);
+    await tester.tap(find.text('Refresh'));
+    await tester.pump(); await tester.pump(const Duration(milliseconds: 300));
+    controls.onNext!();
+    await tester.pump(const Duration(seconds: 12));
+    expect(engine.opened.length, 2);
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    engine.openHold!.complete();
+    await tester.pump(); await tester.pump();
+    await playTo(tester, const Duration(minutes: 59, seconds: 35));
+    expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).onRefresh, isNotNull);
+    // A committed handoff cannot be refreshed, even using the old callback.
+    controls.onNext!(); await tester.pump();
+    await refreshKey(tester);
+    expect(engine.opened.length, 2);
+    await close(tester);
+    resolved.complete(null);
+    await tester.pump();
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   for (final mode in [
     (name: 'desktop', platform: TargetPlatform.windows, tv: true, pause: false),
@@ -533,6 +747,53 @@ void main() {
     expect(engine.state.playing, isTrue);
     await close(tester);
   });
+
+  for (final platform in [TargetPlatform.windows, TargetPlatform.android]) {
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('track tabs stay aligned and adjustments return to subtitles ($platform, $scale)', (tester) async {
+        device.tv = true;
+        debugDefaultTargetPlatformOverride = platform;
+        tester.view.physicalSize = const Size(960, 540);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        engine.state = engine.state.copyWith(tracks: const Tracks(
+          audio: [AudioTrack('a', 'Original surround mix', 'en')],
+          subtitle: [SubtitleTrack('s', 'English', 'en')],
+        ));
+        await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true),
+          builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(scale)), child: child!),
+          home: const PlayerScreen(title: 'The Kid', source: 'https://example.test/film.mp4')));
+        await tester.pump(); await tester.pump();
+        await playTo(tester, const Duration(seconds: 20));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Subtitles')); await tester.pumpAndSettle();
+        final subtitles = tester.getRect(find.text('Subtitles'));
+        final audio = tester.getRect(find.text('Audio'));
+        expect(subtitles.top, audio.top);
+        expect(subtitles.right, lessThan(audio.left));
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('Audio')); await tester.pumpAndSettle();
+        expect(find.text('Original surround mix'), findsOneWidget);
+        expect(find.text('Adjustments'), findsNothing);
+        await tester.tap(find.text('Subtitles')); await tester.pumpAndSettle();
+        await tester.tap(find.text('Adjustments')); await tester.pumpAndSettle();
+        expect(find.text('Subtitle adjustments'), findsOneWidget);
+        expect(find.text('Timing & appearance'), findsOneWidget);
+        expect(find.text('Audio'), findsNothing);
+        await tester.tap(find.bySemanticsLabel('Back to subtitles')); await tester.pumpAndSettle();
+        expect(find.text('Subtitles & audio'), findsOneWidget);
+        await tester.tap(find.text('Adjustments')); await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape); await tester.pumpAndSettle();
+        expect(find.text('Subtitles & audio'), findsOneWidget);
+        expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).panel, isTrue);
+        await tester.tap(find.byTooltip('Close subtitles')); await tester.pumpAndSettle();
+        expect(FocusManager.instance.primaryFocus?.debugLabel, 'Subtitles');
+        await close(tester);
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
+  }
 
   for (final languages in [false, true]) {
       testWidgets('subtitle X closes the whole TV panel (languages: $languages)', (tester) async {

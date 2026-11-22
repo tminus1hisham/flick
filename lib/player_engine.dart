@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -35,6 +37,27 @@ abstract interface class PlayerEngine {
 
 /// Tests swap in a fake, as with `addons` and `downloads`.
 PlayerEngine Function() newPlayerEngine = MediaKitEngine.new;
+
+var _retiring = 0;
+Completer<void>? _settled;
+
+/// Records the teardown of a player handing off to the next one, so [playersSettled] can wait for it.
+void retirePlayer(Future<void> done) {
+  _retiring++;
+  done.catchError((Object _) {}).whenComplete(() {
+    if (--_retiring > 0) return;
+    _settled?.complete();
+    _settled = null;
+  });
+}
+
+/// Waits until the players that handed off have released their decoder and video texture (at most [limit]). Up Next
+/// calls it between episodes: a new video output made while the old one was still being torn down froze the picture
+/// after a few episodes on Windows, with the audio still playing.
+Future<void> playersSettled({Duration limit = const Duration(seconds: 3)}) async {
+  if (_retiring == 0) return;
+  await (_settled ??= Completer<void>()).future.timeout(limit, onTimeout: () {});
+}
 
 class MediaKitEngine implements PlayerEngine {
   final _player = Player(configuration: const PlayerConfiguration(bufferSize: 400 * 1024 * 1024));

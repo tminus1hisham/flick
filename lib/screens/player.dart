@@ -518,7 +518,23 @@ class SeekTaps {
 
 enum _TracksView { subtitles, audio, adjustments }
 
+/// The system bars, rotation and desktop window state outside the player.
+void restorePlayerChrome() {
+  if (device.desktop) {
+    _PlayerScreenState._windowRestore =
+        setDesktopFullscreen(_PlayerScreenState._windowWasFullscreen)
+            .catchError((Object e) => debugPrint('restore fullscreen: $e'))
+            .whenComplete(() => _PlayerScreenState._windowRestore = null);
+  }
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setPreferredOrientations([]);
+}
+
 class PlayerScreen extends StatefulWidget {
+  /// Set while a player pops for the next episode, so its dispose leaves the
+  /// bars, rotation and window fullscreen as they are for the player that follows.
+  static bool handingOff = false;
+
   const PlayerScreen({
     required this.title,
     this.source = '',
@@ -760,8 +776,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool get _androidPip =>
       !kIsWeb && !device.tv && defaultTargetPlatform == TargetPlatform.android;
 
-  // Up Next pushes the next player before this one is disposed: only the last
-  // one out restores the system bars and rotation.
+  // Only the last player out restores the system bars, rotation and window.
   static int _live = 0;
   static bool _windowWasFullscreen = false;
   static Future<void>? _windowRestore;
@@ -808,6 +823,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       _since = DateTime.now();
     }
     _openSleep();
+    PlayerScreen.handingOff = false;
     if (_live++ == 0 && device.desktop && _windowRestore == null) {
       _windowWasFullscreen = desktopFullscreen.value;
     }
@@ -1225,7 +1241,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         _completionHandled = false;
         await _open(Duration.zero);
       } else if (result is TitleNext) {
-        sleepTimer.handOff();
+        _handOff();
         popForNext(context, result);
       } else if (ModalRoute.of(context)?.isCurrent == true) {
         Navigator.pop(context);
@@ -1313,7 +1329,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         await _lock.leave(() => _video.currentState?.exitFullscreen());
       }
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-        sleepTimer.handOff();
+        _handOff();
         popForNext(context, MovieNext(choice));
       }
     } catch (e) {
@@ -1410,7 +1426,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// back, prefetches once the card shows, runs the countdown timer only while
   /// the card could count, and plays the next episode after a genuine end.
   void _upNext([Duration? position]) {
-    if (_earlyEnd.pending) return;
+    if (_earlyEnd.pending || _retrying) return;
     final next = _next;
     if (!mounted) return;
     if (next == null) {
@@ -1429,7 +1445,12 @@ class _PlayerScreenState extends State<PlayerScreen>
       _dismissed = false;
     }
     final view = _upNextView(next, p);
-    if (view.visible) _prefetch(next);
+    // From 80% in, so the next episode's torrent (added by resolve) has its
+    // metadata and peers long before the hand-off.
+    final total = _player.state.duration;
+    if (view.visible || (total > Duration.zero && p >= total * 0.8)) {
+      _prefetch(next);
+    }
     if (view.visible && _shown?.visible != true) {
       // media_kit's fullscreen is a route above this one: leave it so the
       // card (and its stop controls) can be seen while it counts.
@@ -1464,7 +1485,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _tick() {
-    if (_episodesShowing) return;
+    if (_episodesShowing || _retrying) return;
+    if (device.desktop && ModalRoute.of(context)?.isCurrent != true) return;
     final next = _next;
     if (next == null || !mounted) return;
     final eligible = countdownEligible(
@@ -1485,6 +1507,17 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// Another player follows this one: keep the sleep timer and the screen state.
+  void _handOff() {
+    sleepTimer.handOff();
+    PlayerScreen.handingOff = true;
+    // Registered now: the popped route is disposed a frame later, and the
+    // next player must not start before that teardown is done.
+    if (_retired == null) retirePlayer((_retired = Completer<void>()).future);
+  }
+
+  Completer<void>? _retired;
+
   /// Calls resolve() once and caches it; the error, if any, reaches _commit.
   Future<Object?> _prefetch(NextUp next) =>
       _resolved ??= Future.sync(next.resolve)..ignore();
@@ -1492,7 +1525,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<void> _showEpisodes(BuildContext routeContext) async {
     final meta = widget.playback?.meta;
     final resolve = widget.resolveEpisode;
-    if (meta == null || resolve == null || _episodesShowing || _committed) {
+    if (meta == null || resolve == null || _episodesShowing || _committed || _retrying) {
       return;
     }
     _sheetShowing = _episodesShowing = true;
@@ -1517,7 +1550,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         await _lock.leave(() => _video.currentState?.exitFullscreen());
       }
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      sleepTimer.handOff();
+      _handOff();
       popForNext(context, result);
     } finally {
       _sheetShowing = _episodesShowing = false;
@@ -1531,9 +1564,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// The one way to the next episode: bar button, card button, countdown end
   /// and completion. Pops with the resolved answer if this route is still on top.
   Future<void> _commit({bool forced = false}) async {
+    if (device.desktop && ModalRoute.of(context)?.isCurrent != true) return;
     _earlyEnd.cancel();
     final next = _next;
-    if (next == null || _committed || !mounted) return;
+    if (next == null || _committed || _retrying || !mounted) return;
     final token = ++_token;
     _countdown?.cancel();
     _countdown = null;
@@ -1559,7 +1593,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     if (!mounted || token != _token) return;
     if (ok && ModalRoute.of(context)?.isCurrent == true) {
-      if (result is! PickStream) sleepTimer.handOff();
+      if (result is! PickStream) _handOff();
       popForNext(context, result);
       return;
     }
@@ -2180,7 +2214,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _autoPick() async {
-    if (!mounted || !_started || _retrying || _autoPicking) return;
+    if (!mounted || (!_started && !_openedPaused) || _retrying || _autoPicking) return;
     final generation = _trackGeneration;
     _autoPicking = true;
     try {
@@ -2211,7 +2245,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   Set<String> _forcedIds = const {};
 
   void _autoPickSubtitle() {
-    if (!mounted || !_started || _manual || _autoPicked || _pending != null) {
+    if (!mounted || (!_started && !_openedPaused) || _manual || _autoPicked || _pending != null) {
       return;
     }
     final preference = settings.subtitleLanguage;
@@ -2496,6 +2530,53 @@ class _PlayerScreenState extends State<PlayerScreen>
     });
   }
 
+  bool get _canRefresh => !_loadingFile && (_started || _openedPaused || _error != null) &&
+      !_starting && !_switching && !_retrying &&
+      !_committed && !_movieAdvancing && !_sheetShowing && !_queueShowing &&
+      !_panel && !_episodesShowing && !_audioPending && _pending == null &&
+      _controlNotice.value == null;
+
+  Future<void> _refresh() async {
+    if (!mounted || !_canRefresh || ModalRoute.of(context)?.isCurrent != true) return;
+    final position = _pos;
+    final playing = _player.state.playing;
+    final rate = _player.state.rate, volume = _player.state.volume;
+    final audio = _player.state.track.audio;
+    final subtitle = _selected ?? _player.state.track.subtitle;
+    if (audio.id != 'auto') _audioChoice = audio;
+    _captionChoice = subtitle.id == 'no'
+        ? (track: SubtitleTrack.no(), url: null, lang: 'und', label: 'Off', detail: '')
+        : _captions.where((c) => c.track.id == subtitle.id).firstOrNull ?? _captionChoice;
+    _saveProgress();
+    _countdown?.cancel();
+    _countdown = null;
+    setState(() {
+      _retrying = true;
+      _error = null;
+      _selected = null;
+    });
+    _tvRefresh.value++;
+    _added.clear();
+    _lastPlaybackError = null;
+    try {
+      await _open(position, play: playing);
+      if (!mounted) return;
+      await _player.setRate(rate);
+      if (!mounted) return;
+      await _player.setVolume(volume);
+    } catch (e) {
+      if (mounted) _showFailure();
+      debugPrint('player refresh: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _retrying = false);
+        _tvRefresh.value++;
+        _autoPick();
+        _upNext();
+      }
+    }
+  }
+
   Future<void> _retry() async {
     if (_retrying) return;
     final retryPosition = _pos;
@@ -2738,16 +2819,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     for (final s in _subs) {
       s.cancel();
     }
-    _player.dispose();
-    if (--_live == 0) {
-      if (device.desktop) {
-        _windowRestore = setDesktopFullscreen(_windowWasFullscreen)
-            .catchError((Object e) => debugPrint('restore fullscreen: $e'))
-            .whenComplete(() => _windowRestore = null);
-      }
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-      SystemChrome.setPreferredOrientations([]);
-    }
+    final teardown = _player.dispose();
+    _retired?.complete(teardown);
+    // Handing off to the next episode keeps the bars, rotation and window
+    // fullscreen; play() restores them if no player follows after all.
+    if (--_live == 0 && !PlayerScreen.handingOff) restorePlayerChrome();
     super.dispose();
   }
 
@@ -4057,6 +4133,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 onSeek: _seekTo,
                 onExit: () => Navigator.pop(context),
                 onRetry: _retry,
+                onRefresh: device.desktop && _canRefresh ? _refresh : null,
                 onTracks: () => _togglePanel(true),
                 onCloseTracks: () {
                   if (_languages) {
@@ -4128,7 +4205,13 @@ class _PlayerScreenState extends State<PlayerScreen>
             focusNode: node,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: selected ? FlickTokens.surface2 : null,
+                  borderRadius: BorderRadius.circular(
+                    FlickTokens.controlRadius,
+                  ),
+                ),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 8,
                   vertical: 10,
@@ -4188,11 +4271,17 @@ class _PlayerScreenState extends State<PlayerScreen>
       children: [
         Row(
           children: [
-            if (_languages)
+            if (_languages || _trackView == _TracksView.adjustments)
               FocusFrame.button(
                 iconOnly: true,
                 semanticLabel: 'Back to subtitles',
-                onActivate: () => _tvLanguages(false),
+                onActivate: () {
+                  if (_languages) {
+                    _tvLanguages(false);
+                  } else {
+                    setState(() => _trackView = _TracksView.subtitles);
+                  }
+                },
                 child: const SizedBox.square(
                   dimension: 48,
                   child: Icon(Icons.arrow_back, size: 20),
@@ -4204,7 +4293,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                 child: Semantics(
                   header: true,
                   child: Text(
-                    _languages ? 'Languages' : 'Subtitles & audio',
+                    _languages
+                        ? 'Languages'
+                        : _trackView == _TracksView.adjustments
+                        ? 'Subtitle adjustments'
+                        : 'Subtitles & audio',
                     style: context.tv
                         ? FlickTv.railHeading
                         : FlickText.cardTitle,
@@ -4227,31 +4320,39 @@ class _PlayerScreenState extends State<PlayerScreen>
             ),
           ],
         ),
-        if (!_languages) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              'Audio: $_activeAudio\nSubtitles: $_activeSubtitle',
-              style: context.tv ? FlickTv.meta : FlickText.metadata,
-            ),
-          ),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
+        if (!_languages && _trackView != _TracksView.adjustments) ...[
+          const SizedBox(height: FlickTokens.railGap),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final (view, label) in [
-                (_TracksView.subtitles, 'Subtitles'),
-                (_TracksView.audio, 'Audio'),
-                (_TracksView.adjustments, 'Adjustments'),
+              for (final (view, label, value) in [
+                (_TracksView.subtitles, 'Subtitles', _activeSubtitle),
+                (_TracksView.audio, 'Audio', _activeAudio),
               ])
-                FlickChoice(
-                  label: Text(label),
-                  selected: _trackView == view,
-                  onSelected: (_) => setState(() => _trackView = view),
+                Expanded(
+                  child: FlickChoice(
+                    label: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label),
+                        Text(
+                          value,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              (context.tv ? FlickTv.meta : FlickText.metadata)
+                                  .copyWith(color: FlickTokens.textSecondary),
+                        ),
+                      ],
+                    ),
+                    selected: _trackView == view,
+                    onSelected: (_) => setState(() => _trackView = view),
+                  ),
                 ),
             ],
           ),
-        ] else
+          const SizedBox(height: FlickTokens.railGap),
+        ] else if (_languages)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: TextField(
@@ -4333,6 +4434,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                   detail: language == null
                       ? 'Choose language'
                       : subtitleLanguageName(language),
+                ),
+                row(
+                  'Adjustments',
+                  () => setState(() => _trackView = _TracksView.adjustments),
+                  detail: 'Appearance & timing',
                 ),
                 if (widget.downloadId != null) _offlineSubtitleControls(),
                 if (_loading)

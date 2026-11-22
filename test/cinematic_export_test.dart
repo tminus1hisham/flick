@@ -130,6 +130,7 @@ void main() {
           await capture('$prefix-subtitles');
           await tester.tap(find.text('Audio')); await tester.pumpAndSettle();
           await capture('$prefix-audio');
+          await tester.tap(find.text('Subtitles')); await tester.pumpAndSettle();
           await tester.tap(find.text('Adjustments')); await tester.pumpAndSettle();
           await capture('$prefix-adjustments');
           await tester.pumpWidget(const SizedBox()); await tester.pump(const Duration(seconds: 5));

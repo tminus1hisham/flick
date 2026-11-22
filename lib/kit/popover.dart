@@ -8,11 +8,14 @@ import 'focus.dart';
 
 /// An undimmed, input-blocking route on the active navigator, including fullscreen.
 Future<T?> showFlickPopover<T>(BuildContext anchor, WidgetBuilder builder,
-    {String label = 'Close panel', double? maxWidth, double maxHeightFraction = .7}) async {
+    {String label = 'Close panel', double? maxWidth, double maxHeightFraction = .7,
+    Offset? position}) async {
   final navigator = Navigator.of(anchor);
   final overlay = navigator.overlay!.context.findRenderObject()! as RenderBox;
   final box = anchor.findRenderObject()! as RenderBox;
-  final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+  final rect = position == null
+    ? box.localToGlobal(Offset.zero, ancestor: overlay) & box.size
+    : overlay.globalToLocal(position) & Size.zero;
   final focus = FocusManager.instance.primaryFocus;
   try {
     return await navigator.push<T>(_PopoverRoute<T>(anchor: rect,

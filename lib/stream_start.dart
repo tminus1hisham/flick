@@ -13,6 +13,10 @@ import 'torrent.dart';
 /// Tuning values; adjust after device measurements.
 const raceSize = 3, raceRounds = 3, raceWindow = Duration(seconds: 20);
 
+/// How long the tapped stream, the next episode's release or the remembered one keeps its turn once it has shown
+/// life (metadata or a peer). Cold starts of thinly seeded releases take 21 to 83 s (design/autostream.md).
+const promisingWindow = Duration(seconds: 45);
+
 /// A stream ready for the player.
 typedef StartedStream = ({
   String url,
@@ -68,6 +72,8 @@ class StreamStarter {
   // The release this title last played from, when this lookup offers it again, and when [current] became current.
   Object? _remembered;
   DateTime? _since;
+  // The next episode's torrent, added ahead of time by [warm] so its metadata and peers are ready.
+  ({TorrentEngine engine, int id})? _warm;
 
   // The engine lowercases info-hashes; an addon may not.
   static Object _identity(AddonStream s) => s.infoHash?.toLowerCase() ?? s.url ?? s;
@@ -147,7 +153,7 @@ class StreamStarter {
     if (tapped != null && !_firstTried) {
       _firstTried = true;
       if (_firstExpired && addon?.isMoviepire == true) tapped = await _freshMoviepire(addon!);
-      final started = await _try([(stream: tapped, addon: addon)], stale);
+      final started = await _try([(stream: tapped, addon: addon)], stale, patient: true);
       if (started != null || stale() || declined) return started;
     }
     final ranked = await _lookup(duration);
@@ -165,7 +171,7 @@ class StreamStarter {
       final again = _identity(left.first.stream) == _remembered;
       if (!again) rounds--;
       final group = again || left.first.stream.url != null ? [left.first] : left.where((c) => c.stream.url == null).take(raceSize).toList();
-      final started = await _try(group, stale);
+      final started = await _try(group, stale, patient: again);
       if (started != null || stale() || declined) return started;
       // It no longer works, so the next start goes straight to the race.
       if (again) await settings.saveStreamMark(titleKey(playback), null);
@@ -182,7 +188,7 @@ class StreamStarter {
     return found.first;
   }
 
-  Future<StartedStream?> _try(List<StreamChoice> group, bool Function() stale) async {
+  Future<StartedStream?> _try(List<StreamChoice> group, bool Function() stale, {bool patient = false}) async {
     _tried.addAll(group.map((c) => _identity(c.stream)));
     if (stale()) return null;
     final direct = group.first;
@@ -196,7 +202,7 @@ class StreamStarter {
       return null;
     }
     if (stale()) return null;
-    return _race(group, stale);
+    return _race(group, stale, patient: patient);
   }
 
   StartedStream _adopt(StartedStream started) {
@@ -211,7 +217,10 @@ class StreamStarter {
       a?.torrent != null && a?.torrent?.id == b?.torrent?.id;
 
   /// The first torrent with details, a peer and a playable file wins; the others are removed.
-  Future<StartedStream?> _race(List<StreamChoice> group, bool Function() stale) async {
+  /// Torrents that were only slow or beaten are released, so a later round or Retry finds their metadata and peers
+  /// again within 60 s; failed ones are removed. A [patient] race (a single release the user or Up Next chose) gets
+  /// [promisingWindow] once it shows life.
+  Future<StartedStream?> _race(List<StreamChoice> group, bool Function() stale, {bool patient = false}) async {
     final engine = await _engineOf();
     final entries = <int, StreamChoice>{};
     await Future.wait([
@@ -231,8 +240,17 @@ class StreamStarter {
         }(),
     ]);
     StartedStream? winner;
-    final deadline = DateTime.now().add(_window);
-    while (winner == null && entries.isNotEmpty && !stale() && DateTime.now().isBefore(deadline)) {
+    final began = DateTime.now();
+    var deadline = began.add(_window);
+    var promising = false, extended = false;
+    bool waiting() {
+      if (DateTime.now().isBefore(deadline)) return true;
+      if (!patient || !promising || extended) return false;
+      extended = true;
+      deadline = began.add(_window * (promisingWindow.inMilliseconds / raceWindow.inMilliseconds));
+      return DateTime.now().isBefore(deadline);
+    }
+    while (winner == null && entries.isNotEmpty && !stale() && waiting()) {
       for (final MapEntry(key: id, value: c) in entries.entries.toList()) {
         if (winner != null || stale()) break;
         try {
@@ -242,6 +260,7 @@ class StreamStarter {
             continue;
           }
           if (status.error != null) throw StateError(status.error!);
+          if (status.hasMetadata || status.peers > 0) promising = true;
           if (!status.hasMetadata) continue;
           // A finished download has no need of peers.
           if (status.peers == 0 && (await engine.downloadStatus(id))?.done != true) continue;
@@ -262,7 +281,7 @@ class StreamStarter {
     }
     // Beaten, not failed: still worth trying if the winner turns out slow.
     if (winner != null) _tried.removeAll(entries.values.map((c) => _identity(c.stream)));
-    await Future.wait(entries.keys.map((id) => _drop(engine, id)));
+    await Future.wait(entries.keys.map((id) => _park(engine, id)));
     if (winner == null) return null;
     if (stale()) {
       if (!_sameTorrent(current, winner) && !_sameTorrent(_previous, winner)) await _release(winner);
@@ -284,10 +303,42 @@ class StreamStarter {
     return videos.where((f) => f.index == index).firstOrNull;
   }
 
+  // The torrent playing now (or the warmed next one) can come back from add under the same id; a race must not touch it.
+  bool _owned(int id) => id == current?.torrent?.id || id == _previous?.torrent?.id || id == _warm?.id;
+
+  /// A torrent that failed: removed with its data.
   Future<void> _drop(TorrentEngine engine, int id) async {
-    // The torrent playing now can come back from add under the same id; losing a race must not delete it.
-    if (id == current?.torrent?.id || id == _previous?.torrent?.id) return;
+    if (_owned(id)) return;
     await engine.remove(id, unlessKept: true).catchError((Object _) {});
+  }
+
+  /// A torrent that was only slow or beaten: kept for 60 s (a re-add cancels that), so it isn't started cold again.
+  Future<void> _park(TorrentEngine engine, int id) async {
+    if (_owned(id)) return;
+    await engine.release(id).catchError((Object _) {});
+  }
+
+  /// Adds the next episode's torrent ahead of time, without streaming it, so its start finds metadata and peers.
+  /// Only when this video already plays from a torrent, so the torrent notice has been accepted. Never throws.
+  Future<void> warm(AddonStream next) async {
+    if (_closed || _warm != null || next.infoHash == null || current?.torrent == null) return;
+    try {
+      final engine = await _engineOf();
+      final dir = await _dirOf();
+      if (_closed || _warm != null) return dir.delete();
+      final int id;
+      try {
+        id = await engine.add(magnetFor(next), dir.path);
+      } catch (_) {
+        return dir.delete();
+      }
+      // The same torrent (a season pack) is already ours.
+      if (_owned(id)) return;
+      if (_closed) return engine.release(id);
+      _warm = (engine: engine, id: id);
+    } catch (_) {
+      // Warming is only a head start.
+    }
   }
 
   /// Stops the stream that was replaced, once the player has moved off it.
@@ -340,6 +391,12 @@ class StreamStarter {
       await settings.saveStreamMark(titleKey(playback), mark).catchError((Object _) => false);
     }
     await _release(owned);
+    // The next episode's start re-adds it, which cancels the 60 s removal; otherwise it goes.
+    final warmed = _warm;
+    _warm = null;
+    if (warmed != null && warmed.id != owned?.torrent?.id) {
+      await warmed.engine.release(warmed.id).catchError((Object _) {});
+    }
   }
 }
 
