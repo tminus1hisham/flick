@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flick/addons.dart';
-import 'package:flick/history.dart' show ContentScope;
+import 'package:flick/history.dart' show ContentScope, WatchProgress;
 import 'package:flick/kit/cached_image.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/quick_look.dart';
@@ -22,6 +22,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Real-font renders for review and the QA critic: flutter test --dart-define=EXPORT_QUICK_LOOK=true test/quick_look_export_test.dart
 /// Artwork is an optional build-only fixture in build/quick-look-art (public Cinemeta images); renders land in build/quick-look-visual.
 const art = 'build/quick-look-art';
+const wanda = (id: 'tt9140560', type: 'series', name: 'WandaVision', poster: null, scope: null, releaseInfo: '2021');
+const standalone = (id: 'tt0000001', type: 'movie', name: 'A Standalone Film', poster: null, scope: null, releaseInfo: '2020');
 const winterSoldier = (id: 'tt1843866', type: 'movie', name: 'Captain America: The Winter Soldier', poster: 'https://ql.test/tt1843866.jpg',
   scope: null, releaseInfo: '2014');
 
@@ -41,6 +43,14 @@ class _Addons extends Addons {
   Future<Meta> scopedMeta(String type, String id, ContentScope? scope) {
     if (mode == 'loading' && id == winterSoldier.id) return hold.future;
     if (mode == 'offline') return Future.error(StateError('offline'));
+    if (id == wanda.id || id == standalone.id) {
+      final series = id == wanda.id;
+      return Future.value((id: id, type: type, name: series ? wanda.name : standalone.name, scope: null, poster: null,
+        background: null, logo: null, description: 'A preview description for this title.', releaseInfo: series ? '2021' : '2020',
+        runtime: series ? null : '98 min', imdbRating: '7.9', genres: const ['Drama'], trailers: const <Trailer>[],
+        videos: series ? <Video>[for (var e = 1; e <= 9; e++) (id: '${wanda.id}:1:$e', title: 'Episode $e', season: 1, episode: e,
+          released: DateTime(2021, 1, e), thumbnail: null, imdb: null)] : const <Video>[]));
+    }
     final main = id == winterSoldier.id;
     final names = {'tt1270798': 'X-Men: First Class', 'tt1877832': 'X-Men: Days of Future Past', 'tt0468569': 'The Dark Knight'};
     return Future.value((id: id, type: type, name: main ? winterSoldier.name : names[id] ?? id, scope: null,
@@ -91,7 +101,21 @@ void main() {
     ]) {
       for (final scale in [1.0, 1.3]) {
         // The first 'release' pass only warms the image cache; the second overwrites it.
-        for (final state in ['release', 'release', 'story', 'loading', 'offline', 'swapped', if (mode.tv) 'focused']) {
+        for (final state in ['release', 'release', 'story', 'loading', 'offline', 'swapped', 'more', 'series', 'resume',
+            'standalone', if (mode.tv) 'focused', if (mode.tv) 'play-focused']) {
+          debugClearSagaPosters();
+          final preview = state == 'series' ? wanda : state == 'standalone' ? standalone : winterSoldier;
+          await tester.runAsync(() async {
+            await history.setWatched('series', '${wanda.id}:1:1', state == 'series');
+            await history.setWatched('series', '${wanda.id}:1:2', state == 'series');
+            if (state == 'resume') {
+              await history.save(WatchProgress(type: 'movie', videoId: winterSoldier.id, title: winterSoldier.name,
+                position: const Duration(minutes: 42, seconds: 10), duration: const Duration(minutes: 136)));
+            } else {
+              await history.remove('movie', winterSoldier.id);
+            }
+          });
+          if (state == 'play-focused') FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
           debugDefaultTargetPlatformOverride = mode.name == 'desktop' ? TargetPlatform.windows : TargetPlatform.android;
           device.tv = mode.tv;
           tester.view.physicalSize = mode.size; tester.view.devicePixelRatio = 1;
@@ -102,7 +126,7 @@ void main() {
             builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(scale), disableAnimations: true), child: child!),
             home: Scaffold(body: Builder(builder: (context) => Center(child: TextButton(
-              onPressed: () => openQuickLook(context, winterSoldier), child: const Text('Open'))))))));
+              onPressed: () => openQuickLook(context, preview), child: const Text('Open'))))))));
           await tester.tap(find.text('Open'));
           for (var n = 0; n < 4; n++) {
             await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
@@ -116,6 +140,12 @@ void main() {
               await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
               await tester.pump(const Duration(milliseconds: 300));
             }
+          }
+          if (state == 'more') {
+            final more = find.text('More like this');
+            await tester.scrollUntilVisible(more, 200, scrollable: find.descendant(of: find.byType(QuickLook),
+              matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down)).first);
+            await tester.pump(const Duration(milliseconds: 400));
           }
           if (state == 'focused') {
             FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;

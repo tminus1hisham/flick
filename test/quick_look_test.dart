@@ -72,13 +72,13 @@ void main() {
     await pump(tester, winterSoldier, []);
     await reveal(tester, find.text('Story'));
     expect(find.textContaining('Marvel Cinematic Universe'), findsWidgets);
-    expect(find.textContaining('9 of 52'), findsOneWidget);
+    expect(find.textContaining('09 / 52'), findsWidgets);
     expect(labelled('10 of 52, Guardians of the Galaxy, 2014, next'), findsOneWidget);
 
     await tester.tap(find.text('Story'));
     await tester.pumpAndSettle();
     expect(sagaStoryOrder.value, isTrue);
-    expect(find.textContaining('10 of 52'), findsOneWidget);
+    expect(find.textContaining('10 / 52'), findsWidgets);
   });
 
   testWidgets('a strip entry swaps in place; Back steps back, then closes without a result', (tester) async {
@@ -121,8 +121,8 @@ void main() {
     await pump(tester, winterSoldier, results);
     expect(find.textContaining("Couldn't load details"), findsOneWidget);
     expect(find.text('Details'), findsOneWidget);
-    await reveal(tester, find.textContaining('9 of 52'));
-    expect(find.textContaining('9 of 52'), findsOneWidget);
+    await reveal(tester, find.textContaining('09 / 52').last);
+    expect(find.textContaining('09 / 52'), findsWidgets);
 
     fake.fail = false;
     await reveal(tester, find.text('Retry'), delta: -120);
@@ -145,7 +145,7 @@ void main() {
   testWidgets('a title outside every saga has no strip', (tester) async {
     await pump(tester, plain, []);
     expect(find.text('Play'), findsOneWidget);
-    expect(find.textContaining(' of '), findsNothing);
+    expect(find.textContaining(' / '), findsNothing);
     expect(find.text('Story'), findsNothing);
   });
 
@@ -168,7 +168,7 @@ void main() {
     await tester.pumpAndSettle();
     setSagaOrder(true);
     await tester.pumpAndSettle();
-    expect(find.textContaining('10 of 52'), findsOneWidget);
+    expect(find.textContaining('10 / 52'), findsWidgets);
     expect(sagaSection(tester.element(find.byType(Scaffold)), plain, onPlay: (_) {}, onDetails: (_) {}), isNull);
   });
 }

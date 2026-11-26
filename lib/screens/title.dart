@@ -27,7 +27,7 @@ import '../upnext.dart';
 import '../widgets.dart';
 import 'season_action.dart';
 import 'torrent.dart';
-import 'quick_look.dart' show sagaSection;
+import 'quick_look.dart' show openTitleDetails, sagaSection;
 import 'watch_now.dart' show WatchNowScreen, videoToWatch;
 import 'watched.dart';
 import 'replay.dart';
@@ -1578,7 +1578,7 @@ class _EpisodeSkeleton extends StatelessWidget {
 Widget? _saga(BuildContext context, MetaPreview current) {
   final strip = sagaSection(context, current,
     onPlay: (p) => Navigator.push(context, EpisodeRoute<void>(next: true, crossfade: true, builder: (_) => WatchNowScreen(p))),
-    onDetails: (p) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => TitleScreen(p))));
+    onDetails: (p) => openTitleDetails(context, p));
   return strip == null ? null
     : SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.only(top: FlickTokens.sectionGap), child: strip));
 }

@@ -516,7 +516,7 @@ class HomeRow extends StatelessWidget {
             ]));
             return context.tv ? RevealArea(child: FocusFrame.button(outline: true, compact: false, semanticLabel: p.name,
               onActivate: () => onOpen(p), child: content)) : Semantics(button: true,
-                child: InkWell(onTap: () => onOpen(p), child: content));
+                child: PosterPress(onTap: () => onOpen(p), onDown: () => prefetchTitle(p), child: content));
           })),
           ]),
         )),

@@ -14,7 +14,6 @@ import '../kit/sidebar.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'title.dart';
 import 'history.dart';
 import 'movie_queue.dart';
 import 'continue_watching.dart';
@@ -1079,29 +1078,8 @@ class _CatalogFeedState extends State<CatalogFeed> {
 /// Poster taps open Quick Look; Play goes to Watch Now and Details to the Title page, for the title the card ended on.
 void _openTitle(BuildContext context, MetaPreview m) => quickLook(context, m,
   onPlay: (p) => Navigator.push(context, EpisodeRoute<void>(next: true, crossfade: true, builder: (_) => WatchNowScreen(p))),
-  onDetails: (p) => _openDetails(context, p));
+  onDetails: (p) => openTitleDetails(context, p));
 
-/// Phone and TV share the existing Hero tag, preview and fade route.
-void _openDetails(BuildContext context, MetaPreview m) {
-  final d = MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.sheetDuration;
-  final preview = (
-    id: m.id,
-    type: m.type == 'anime' ? 'series' : m.type,
-    name: m.name,
-    poster: m.poster,
-    scope: m.scope, releaseInfo: m.releaseInfo,
-  );
-  Navigator.push(
-    context,
-    PageRouteBuilder<void>(
-      transitionDuration: d,
-      reverseTransitionDuration: d,
-      pageBuilder: (_, _, _) => TitleScreen(preview),
-      transitionsBuilder: (_, a, _, child) =>
-          FadeTransition(opacity: a.drive(CurveTween(curve: FlickTokens.curveIn)), child: child),
-    ),
-  );
-}
 
 class _TvPoster extends StatelessWidget {
   const _TvPoster(this.preview, {required this.focusNode, super.key});
@@ -1228,7 +1206,7 @@ class _PosterState extends State<_Poster> {
       onTap: _open,
       excludeSemantics: true,
       child: Listener(
-        onPointerDown: (_) => _press(true),
+        onPointerDown: (_) { _press(true); prefetchTitle(widget.preview); },
         onPointerUp: (_) => _press(false),
         onPointerCancel: (_) => _press(false),
         child: AnimatedScale(
