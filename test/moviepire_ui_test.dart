@@ -107,7 +107,9 @@ void main() {
       expect(find.byTooltip('Download'), findsNothing);
       final queue = find.byTooltip('Add to playback queue');
       expect(queue, findsOneWidget);
-      await tester.ensureVisible(queue); await tester.tap(queue); await tester.pumpAndSettle();
+      // Centred: the Dark Knight trilogy strip below the streams makes the pane long enough to clip a top-aligned row.
+      await Scrollable.ensureVisible(tester.element(queue), alignment: 0.5); await tester.pumpAndSettle();
+      await tester.tap(queue); await tester.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
       final stored = prefs.getString('movieQueue')!;
       expect(stored, contains('tt0468569'));

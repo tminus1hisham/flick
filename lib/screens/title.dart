@@ -15,6 +15,7 @@ import '../kit/toggle.dart';
 import '../kit/focus.dart';
 import '../kit/choice.dart';
 import '../kit/refresh.dart';
+import '../kit/route.dart';
 import '../kit/queue_controls.dart';
 import '../playback.dart';
 import '../season_download.dart';
@@ -26,7 +27,8 @@ import '../upnext.dart';
 import '../widgets.dart';
 import 'season_action.dart';
 import 'torrent.dart';
-import 'watch_now.dart' show videoToWatch;
+import 'quick_look.dart' show sagaSection;
+import 'watch_now.dart' show WatchNowScreen, videoToWatch;
 import 'watched.dart';
 import 'replay.dart';
 import 'companion.dart';
@@ -248,6 +250,7 @@ class _TitleScreenState extends State<TitleScreen> {
           builder: (context, s) => CustomScrollView(controller: _scroll, slivers: [
             SliverToBoxAdapter(child: _hero(s.data, loading: !s.hasData && !s.hasError)),
             ..._body(s),
+            ?_saga(context, widget.preview),
             SliverPadding(padding: EdgeInsets.only(bottom: 28 + MediaQuery.paddingOf(context).bottom)),
           ]),
         )),
@@ -488,7 +491,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
     key: key,
     child: CustomScrollView(
       cacheExtent: MediaQuery.sizeOf(context).height,
-      slivers: [...slivers, const SliverToBoxAdapter(child: SizedBox(height: FlickTv.insetV))],
+      slivers: [...slivers, ?_saga(context, widget.preview), const SliverToBoxAdapter(child: SizedBox(height: FlickTv.insetV))],
     ),
   );
 
@@ -1569,4 +1572,13 @@ class _EpisodeSkeleton extends StatelessWidget {
           ),
         ]),
       );
+}
+
+/// The franchise order after the title's own content; its entries open Quick Look, then Watch Now or their Title page.
+Widget? _saga(BuildContext context, MetaPreview current) {
+  final strip = sagaSection(context, current,
+    onPlay: (p) => Navigator.push(context, EpisodeRoute<void>(next: true, crossfade: true, builder: (_) => WatchNowScreen(p))),
+    onDetails: (p) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => TitleScreen(p))));
+  return strip == null ? null
+    : SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.only(top: FlickTokens.sectionGap), child: strip));
 }

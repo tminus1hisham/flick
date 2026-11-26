@@ -147,6 +147,8 @@ void main() {
         await tester.tap(find.text('south.test'));
       }
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
       expect(tester.widget<TitleScreen>(find.byType(TitleScreen)).preview.scope!.provider,
         client.active.firstWhere((a) => a.name == 'south.test').scopeId);
       expect(requests.where((u) => u.path.contains('/meta/')).every((u) => u.host == 'south.test'), isTrue);

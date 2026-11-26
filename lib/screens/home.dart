@@ -19,6 +19,7 @@ import 'continue_watching.dart';
 import 'companion.dart';
 import 'discover.dart' show BrowseScreen, CatalogFeed;
 import 'movie_queue.dart';
+import 'quick_look.dart';
 import 'title.dart';
 import 'watch_now.dart';
 
@@ -188,6 +189,19 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     }
   }
 
+  /// Poster taps: Quick Look first, then this page's own Watch Now / Title routes for the title the card ended on.
+  Future<void> _peek(MetaPreview p) async {
+    setState(() => _covered = true);
+    QuickLookResult? result;
+    try {
+      result = await openQuickLook(context, p);
+    } finally {
+      if (mounted) setState(() => _covered = false);
+    }
+    if (result == null || !mounted) return;
+    if (result.action == QuickLookAction.play) { await _watch(result.title); } else { await _open(TitleScreen(result.title)); }
+  }
+
   Future<void> _watch(MetaPreview p) async {
     setState(() => _covered = true);
     try {
@@ -288,19 +302,19 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
                 autoplay: settings.autoplayPreviews && trailerPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,
                 onOpen: (p) => _open(TitleScreen(p)), onWatch: _watch, onRetry: _sourcesChanged); }
           if (index == 2) return const ContinueWatching(home: true);
-          if (index == 3) return WatchAgain(onOpen: _open);
+          if (index == 3) return WatchAgain(onOpen: _open, onPeek: _peek);
           if (index == 4 || index == 5) {
             final items = index == 4 ? saved.myList : saved.favourites;
             if (items.isEmpty) return const SizedBox.shrink();
             return HomeRow(key: ValueKey(index), label: index == 4 ? 'My List' : 'Favourites',
-              items: items, onOpen: (p) => _open(TitleScreen(p)));
+              items: items, onOpen: _peek);
           }
           final c = rows[index - 6];
           return _CatalogRow(key: ValueKey((_revision, c.addon.scopeId, c.type, c.id)),
             label: c == movies ? 'Popular Movies' : c == series ? 'Popular Series' : '${c.name} · ${c.addon.name}',
             load: () => _page(c),
             retry: () { _pages.remove((c.addon.scopeId, c.type, c.id)); },
-            onOpen: (p) => _open(TitleScreen(p)),
+            onOpen: _peek,
             onAll: () => _browse(c));
         },
       )))),
@@ -317,8 +331,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
 
 /// Completed titles use the same poster rail and navigation as the other personal rows.
 class WatchAgain extends StatelessWidget {
-  const WatchAgain({required this.onOpen, super.key});
+  const WatchAgain({required this.onOpen, this.onPeek, super.key});
   final ValueChanged<Widget> onOpen;
+  /// Opens Quick Look for titles with a Title page; without it they open the Title page directly.
+  final ValueChanged<MetaPreview>? onPeek;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: history, builder: (context, _) {
@@ -337,7 +353,9 @@ class WatchAgain extends StatelessWidget {
     if (items.isEmpty) return const SizedBox.shrink();
     return HomeRow(label: 'Watch Again', items: items, onOpen: (preview) {
       final title = titles[previewKey(preview)]!;
-      onOpen(preview.scope == null && preview.id.startsWith('anilist:')
+      final anilist = preview.scope == null && preview.id.startsWith('anilist:');
+      if (!anilist && onPeek != null) return onPeek!(preview);
+      onOpen(anilist
         ? WatchSourcesScreen(WatchProgress(type: title.type, videoId: title.videoId, title: title.title,
             poster: title.poster, position: Duration.zero, duration: Duration.zero))
         : TitleScreen(preview));

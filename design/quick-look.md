@@ -26,10 +26,10 @@ Poster tap / Select ──▶ Quick Look ──Play──────▶ Watch N
 
 ## Presentation per device
 
-The card opens through the kit's `showPlaybackSidebar` (`lib/kit/sidebar.dart`), so no new container is added:
+The card opens through existing kit containers, so no new container is added:
 
-- **Phone:** a draggable `showFlickSheet`. It rises over `sheetDuration`. A drag or flick down closes the whole card.
-- **TV and desktop:** a 440 dp right sidebar over a 25% scrim. It slides in from the right with `curveIn` and leaves the same way with `curveOut`. It restores focus to the poster.
+- **Phone:** the content-sized `showFlickSheet` (up to 85% of the screen, 544 dp on a 640 dp phone). It rises over `sheetDuration`. A drag or flick down closes the whole card. The draggable variant was rejected because it opens at 65% height and hides Details on a 360×640 phone (see decisions.md).
+- **TV and desktop:** the kit's `showPlaybackSidebar`, a 440 dp right sidebar over a 25% scrim. It slides in from the right with `curveIn` and leaves the same way with `curveOut`. It restores focus to the poster.
 - **Back, Esc, scrim and the header arrow** all step back through the in-card history first (the scrim goes through `maybePop`, so it respects the history), then close the card.
 - **Reduced motion:** the kit already cuts to zero duration. Every in-card transition becomes an instant cut, with no displacement, scale or blur.
 - Inside the card, the content of each newly shown title fades up 8 dp over `artworkFadeDuration`. It never scales from 0.
@@ -44,7 +44,7 @@ The card opens through the kit's `showPlaybackSidebar` (`lib/kit/sidebar.dart`),
    - **Details**, then a My List toggle (`ToggleAction`).
    - On TV, initial focus is Play.
 4. **Saga strip**, only when `sagaFor(id)` matches:
-   - The heading reads "Part of the Marvel Cinematic Universe", with "· 10 of 52" below it. Position, cell numbers, spoken labels and the Next marker all come from the order currently selected.
+   - The heading is the saga's name ("Marvel Cinematic Universe"), with "10 of 52" below it. A "Part of …" template was dropped because it misreads for names like "Star Wars". Position, cell numbers, spoken labels and the Next marker all come from the order currently selected.
    - A Release / Story switch follows when the saga has a story order. The choice is remembered for the session and shared with the Title page.
    - A horizontal rail of numbered posters. Each cell has its position number (mono), poster, name and year, and a series tag for series. The current title has the red slash and "Now"; white outlines are only ever focus, never "current". Watched titles get a quiet check (`titleWatched`). The first unwatched entry after the current one gets a "Next" label.
    - The current title is scrolled into view, centred, on open. Posters load lazily through `scopedMeta` for visible cells only. Until a poster arrives, a bundled name card shows instead of a skeleton, so the strip works offline.

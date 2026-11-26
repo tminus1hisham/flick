@@ -282,6 +282,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kitsu trending'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
       expect(find.byType(TitleScreen), findsOneWidget);
       expect(_catalogs.metaRequests.last, (type == 'anime' ? 'series' : type, 'kitsu:11'));
       await tester.pageBack();

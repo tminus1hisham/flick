@@ -9,6 +9,7 @@ import '../history.dart';
 import '../kit/focus.dart';
 import '../kit/choice.dart';
 import '../kit/refresh.dart';
+import '../kit/route.dart';
 import '../kit/sidebar.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -17,6 +18,8 @@ import 'title.dart';
 import 'history.dart';
 import 'movie_queue.dart';
 import 'continue_watching.dart';
+import 'quick_look.dart';
+import 'watch_now.dart' show WatchNowScreen;
 export 'home.dart' show DiscoverScreen;
 
 (String, String, String) _key(Catalog c) => (c.addon.base, c.type, c.id);
@@ -1073,8 +1076,13 @@ class _CatalogFeedState extends State<CatalogFeed> {
       });
 }
 
+/// Poster taps open Quick Look; Play goes to Watch Now and Details to the Title page, for the title the card ended on.
+void _openTitle(BuildContext context, MetaPreview m) => quickLook(context, m,
+  onPlay: (p) => Navigator.push(context, EpisodeRoute<void>(next: true, crossfade: true, builder: (_) => WatchNowScreen(p))),
+  onDetails: (p) => _openDetails(context, p));
+
 /// Phone and TV share the existing Hero tag, preview and fade route.
-void _openTitle(BuildContext context, MetaPreview m) {
+void _openDetails(BuildContext context, MetaPreview m) {
   final d = MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.sheetDuration;
   final preview = (
     id: m.id,

@@ -5,6 +5,7 @@ import 'package:flick/downloads.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/rail.dart';
 import 'package:flick/main.dart';
+import 'package:flick/screens/quick_look.dart' show QuickLook;
 import 'package:flick/screens/anime.dart';
 import 'package:flick/screens/discover.dart';
 import 'package:flick/screens/sources.dart';
@@ -208,10 +209,14 @@ void main() {
     expect(focused(), 'top 6, 2019');
 
     await key(tester, LogicalKeyboardKey.select);
+    expect(find.byType(QuickLook), findsOneWidget, reason: 'a poster opens Quick Look first');
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    await key(tester, LogicalKeyboardKey.select);
     expect(find.byType(TitleScreen), findsOneWidget);
 
     await systemBack(tester);
     expect(find.byType(TitleScreen), findsNothing);
+    expect(find.byType(QuickLook), findsNothing);
     expect(focused(), 'top 6, 2019');
   });
 
@@ -581,6 +586,9 @@ void main() {
     }
     final poster = focused();
     expect(poster, startsWith('kitsu-anime-trending '));
+    await key(tester, LogicalKeyboardKey.select);
+    expect(find.byType(QuickLook), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.arrowRight);
     await key(tester, LogicalKeyboardKey.select);
     expect(find.byType(TitleScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
