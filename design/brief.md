@@ -62,7 +62,7 @@ Back always returns one level. Player close → Torrent start pops itself → us
 
 ## Allowed to scroll
 
-D1, D2, D3, D4 (list). Torrent start must fit 360×640.
+D1, D2, D3, D4 (list), and Quick Look (design/quick-look.md): its saga strip and More like this row cannot fit 640 dp at 1.3× text, so the card scrolls as one surface with Play above the fold at 1.0×. Torrent start must fit 360×640.
 
 Viewport exception: the player is landscape-only, so its overlays (buffering panel, tracks panel) are checked against **640×360 dp** at 1.3× text instead of 360×640 (design/buffering.md).
 

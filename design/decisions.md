@@ -197,3 +197,16 @@ Spec: `design/backup.md`. From `morefeature.md`: My List, sources, history and s
 
 - User direction overrides earlier app-wide ring guidance: white outlines remain only on movie/series cards and episode rows. Buttons, navigation, choices, streams and player/subtitle tools use quiet background feedback, including inside Title details.
 - Focus ownership, activation, restoration, selection slashes, hover enlargement, reduced motion and error indicators remain. Skip and lock controls have no white perimeter. No preference switch.
+
+## Quick Look ponytail gate (2026-11-26)
+
+- cut: separate centred desktop panel and right-anchored TV panel → the kit's `showPlaybackSidebar` (draggable `showFlickSheet` on phone; 440 dp right sidebar on TV/desktop that slides in and out the same way and restores focus).
+- cut: description "More" expander → 3 lines; the Title page (Details) has the full text.
+- cut: 5-deep cap on the in-card history → an unbounded in-state stack (a list of previews, trivial memory).
+- cut: Hero flight into the card → none. Posters already press to 0.97 and the sheet rises from the edge; a Hero over a sheet route fights the row scroll.
+- cut: a new "Next in saga" caption on Continue Watching / Watch Again → deferred to improvements.md item 31 (it adds a third surface for the same data).
+- kept: the Release/Story control, because the user asked for "the order" and the MCU's two orders differ from the first film.
+- kept: the visible back arrow after an in-card swap, because Back must stay predictable inside a modal (`back-stack-integrity`).
+- kept: the blur during the swap crossfade (phone/desktop only), as one `ImageFiltered`; it removes the double-image look of two posters crossfading.
+- kept: lazy per-cell poster lookups, because bundled names make the strip usable offline and fetching 52 metas up front is waste.
+- Codex spec review round 1 (REVISE, 10 points): all accepted. One settled differently: the scrim steps back through in-card history like Back (Flutter's barrier uses `maybePop`, which respects `PopScope`), while a drag-down closes the whole card. Stepping back re-centres the strip on that title instead of restoring the exact scroll offset and invoking cell.
