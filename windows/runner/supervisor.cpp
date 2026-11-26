@@ -102,6 +102,23 @@ BOOL CALLBACK CloseWindowsOf(HWND window, LPARAM pid) {
   return TRUE;
 }
 
+struct AppWindow {
+  DWORD pid;
+  HWND window = nullptr;
+};
+
+BOOL CALLBACK FindAppWindow(HWND window, LPARAM param) {
+  auto* app = reinterpret_cast<AppWindow*>(param);
+  DWORD owner = 0;
+  ::GetWindowThreadProcessId(window, &owner);
+  if (owner == app->pid && ::IsWindowVisible(window) &&
+      !::GetWindow(window, GW_OWNER)) {
+    app->window = window;
+    return FALSE;
+  }
+  return TRUE;
+}
+
 }  // namespace
 
 bool RunSupervisor(int* exit_code) {
@@ -154,6 +171,17 @@ bool RunSupervisor(int* exit_code) {
 
     ::ResetEvent(lost);
     std::thread reader(Drain, out_read, &log, lost);
+    // Windows lets the process the user launched (this one) take the
+    // foreground, not its child, so bring the app's window to front here.
+    for (int i = 0; i < 150; ++i) {
+      if (::WaitForSingleObject(child.hProcess, 100) == WAIT_OBJECT_0) break;
+      AppWindow app{child.dwProcessId};
+      ::EnumWindows(FindAppWindow, reinterpret_cast<LPARAM>(&app));
+      if (app.window) {
+        ::SetForegroundWindow(app.window);
+        break;
+      }
+    }
     const HANDLE waits[] = {child.hProcess, lost};
     const bool was_lost =
         ::WaitForMultipleObjects(2, waits, FALSE, INFINITE) ==
