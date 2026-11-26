@@ -7,6 +7,8 @@ import 'desktop_fullscreen.dart';
 import 'companion.dart';
 import 'companion_playback.dart';
 import 'screens/companion.dart';
+import 'screens/continue_watching.dart' show WatchSourcesScreen;
+import 'screens/player.dart' show PlayerScreen;
 
 import 'kit/cached_image.dart';
 import 'kit/focus.dart';
@@ -27,7 +29,7 @@ import 'widgets.dart';
 import 'moviepire.dart';
 import 'screens/windows_moviepire.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (device.desktop) {
     final browser = WindowsMoviepire(_navigator);
@@ -56,6 +58,17 @@ Future<void> main() async {
   // The remote is a keyboard: the ring shows from the first frame, even before a key press.
   if (device.tv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   runApp(const FlickApp());
+  if (args.contains('--resume-after-gpu-reset')) _resumeAfterGpuReset(fullscreen: args.contains('--fullscreen'));
+}
+
+/// The Windows supervisor restarted the app because the GPU context was lost (windows/runner/supervisor.cpp):
+/// pick the latest video up at its checkpoint, on the same server, as Continue Watching would.
+void _resumeAfterGpuReset({required bool fullscreen}) {
+  final progress = history.entries.firstOrNull;
+  if (progress == null) return;
+  PlayerScreen.fullscreenOnOpen = fullscreen;
+  WidgetsBinding.instance.addPostFrameCallback((_) =>
+      _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => WatchSourcesScreen(progress))));
 }
 
 Future<T> _timed<T>(String name, Future<T> work) {

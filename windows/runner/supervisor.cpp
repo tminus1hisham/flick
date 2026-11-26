@@ -143,6 +143,9 @@ bool RunSupervisor(int* exit_code) {
   log.Line("supervisor: started");
   HANDLE lost = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
   std::deque<std::chrono::steady_clock::time_point> restarts;
+  const std::wstring launch = ::GetCommandLineW();
+  // After a restart the app resumes the video it was playing (lib/main.dart).
+  std::wstring resume;
 
   while (true) {
     SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
@@ -155,7 +158,7 @@ bool RunSupervisor(int* exit_code) {
     startup.hStdOutput = out_write;
     startup.hStdError = out_write;
     PROCESS_INFORMATION child{};
-    std::wstring command = ::GetCommandLineW();
+    std::wstring command = launch + resume;
     const BOOL started =
         ::CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, 0,
                          nullptr, nullptr, &startup, &child);
@@ -188,7 +191,21 @@ bool RunSupervisor(int* exit_code) {
             WAIT_OBJECT_0 + 1 ||
         ::WaitForSingleObject(lost, 0) == WAIT_OBJECT_0;
     if (was_lost) {
-      log.Line("supervisor: GPU context lost; restarting the app");
+      // media_kit's native fullscreen sizes the window to its monitor.
+      AppWindow app{child.dwProcessId};
+      ::EnumWindows(FindAppWindow, reinterpret_cast<LPARAM>(&app));
+      RECT bounds{};
+      MONITORINFO monitor{sizeof(monitor)};
+      const bool fullscreen =
+          app.window && ::GetWindowRect(app.window, &bounds) &&
+          ::GetMonitorInfoW(
+              ::MonitorFromWindow(app.window, MONITOR_DEFAULTTONEAREST),
+              &monitor) &&
+          ::EqualRect(&bounds, &monitor.rcMonitor);
+      resume = fullscreen ? L" --resume-after-gpu-reset --fullscreen"
+                          : L" --resume-after-gpu-reset";
+      log.Line(std::string("supervisor: GPU context lost; restarting the app") +
+               (fullscreen ? " (fullscreen)" : ""));
       ::EnumWindows(CloseWindowsOf, child.dwProcessId);
       if (::WaitForSingleObject(child.hProcess, 8000) != WAIT_OBJECT_0) {
         log.Line("supervisor: app did not close; ending it");
