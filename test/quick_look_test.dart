@@ -71,14 +71,13 @@ void main() {
   testWidgets('shows the franchise position in release order and switches to story order', (tester) async {
     await pump(tester, winterSoldier, []);
     await reveal(tester, find.text('Story'));
-    expect(find.textContaining('Marvel Cinematic Universe'), findsWidgets);
-    expect(find.textContaining('09 / 52'), findsWidgets);
+    expect(find.text('Marvel Cinematic Universe'), findsWidgets);
     expect(labelled('10 of 52, Guardians of the Galaxy, 2014, next'), findsOneWidget);
 
     await tester.tap(find.text('Story'));
     await tester.pumpAndSettle();
     expect(sagaStoryOrder.value, isTrue);
-    expect(find.textContaining('10 / 52'), findsWidgets);
+    expect(labelled('11 of 52, Guardians of the Galaxy, 2014'), findsOneWidget);
   });
 
   testWidgets('a strip entry swaps in place; Back steps back, then closes without a result', (tester) async {
@@ -166,9 +165,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: false), home: Scaffold(body: Builder(builder: (context) =>
       SingleChildScrollView(child: sagaSection(context, winterSoldier, onPlay: (_) {}, onDetails: (_) {})!)))));
     await tester.pumpAndSettle();
+    expect(labelled('10 of 52, Guardians of the Galaxy, 2014'), findsOneWidget);
     setSagaOrder(true);
     await tester.pumpAndSettle();
-    expect(find.textContaining('10 / 52'), findsWidgets);
+    expect(labelled('11 of 52, Guardians of the Galaxy, 2014'), findsOneWidget);
     expect(sagaSection(tester.element(find.byType(Scaffold)), plain, onPlay: (_) {}, onDetails: (_) {}), isNull);
   });
 }

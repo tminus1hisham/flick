@@ -57,7 +57,7 @@ Widget? sagaSection(BuildContext context, MetaPreview current,
     onOpen: (p) => quickLook(context, p, onPlay: onPlay, onDetails: onDetails)));
 }
 
-/// The Title page through the shared fade route (Discover's), for every Details hand-off.
+/// The Title page through the shared fade route.
 Future<void> openTitleDetails(BuildContext context, MetaPreview m) {
   final d = MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.sheetDuration;
   return Navigator.push(context, PageRouteBuilder<void>(transitionDuration: d, reverseTransitionDuration: d,
@@ -66,13 +66,13 @@ Future<void> openTitleDetails(BuildContext context, MetaPreview m) {
       FadeTransition(opacity: a.drive(CurveTween(curve: FlickTokens.curveIn)), child: child)));
 }
 
-/// Warms the metadata cache on press-down so the card fills sooner; failures surface in the card instead.
+/// Warm metadata on press-down; failures surface in the card.
 void prefetchTitle(MetaPreview m) {
   final p = _normal(m);
   addons.scopedMeta(p.type, p.id, p.scope).ignore();
 }
 
-/// Renders and tests start the strip without posters the session already found.
+/// Renders and tests start without metadata already found this session.
 @visibleForTesting
 void debugClearSagaPosters() => _SagaStripState._posters.clear();
 
@@ -198,12 +198,12 @@ class _QuickLookState extends State<QuickLook> {
           )),
         ),
         if (_stack.length > 1)
-          Positioned(left: 12, top: top, child: _FocusLane(0, child: _QuietAction(
+          Positioned(left: 12, top: math.max(top, 20.0), child: _FocusLane(0, child: _QuietAction(
             label: 'Back to ${_stack[_stack.length - 2].name}', icon: Icons.arrow_back,
             iconOnly: true, onPressed: _back))),
       ]);
-      // Reduced motion skips it: a zero-duration AnimatedSize re-dirties itself during its own layout.
-      if (!context.tv && !still) {
+      // Skip entirely under reduced motion; zero-duration AnimatedSize can dirty its own layout.
+      if (!(context.tv && !device.desktop) && !still) {
         content = AnimatedSize(duration: FlickTokens.sheetDuration,
           curve: FlickTokens.curveIn, alignment: Alignment.topCenter, clipBehavior: Clip.none, child: content);
       }
@@ -226,7 +226,7 @@ class _QuickLookState extends State<QuickLook> {
       if (!still) {
         content = Opacity(opacity: animation.value,
           child: Transform.translate(offset: Offset(0, 8 * (1 - animation.value)), child: content));
-        if (!context.tv && outgoing) {
+        if (!(context.tv && !device.desktop) && outgoing) {
           final sigma = (1 - animation.value) * 2;
           if (sigma > 0) {
             content = ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma), child: content);
@@ -322,18 +322,20 @@ class _QuickLookBodyState extends State<_QuickLookBody> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
     final tv = context.tv;
     final safe = MediaQuery.viewPaddingOf(context);
     final insets = _QuickLookInsets.of(context);
     final bodyStyle = (tv ? FlickTv.body : FlickText.body).copyWith(color: FlickTokens.textSecondary);
     final loading = widget.meta == null && !widget.failed;
+    final header = _HeaderGeometry(context, width: constraints.maxWidth, title: widget.title,
+      meta: widget.meta, hasBack: widget.depth > 0, hasSaga: widget.saga != null);
 
-    Widget content = ListenableBuilder(listenable: Listenable.merge([history, saved]),
+    Widget scroll = ListenableBuilder(listenable: Listenable.merge([history, saved]),
       builder: (context, _) => ListView(
-        controller: _scroll, primary: false, shrinkWrap: !tv, clipBehavior: Clip.none,
+        controller: _scroll, primary: false, shrinkWrap: !tv, clipBehavior: Clip.hardEdge,
         padding: EdgeInsets.only(bottom: FlickTokens.pageGutter + insets.bottom), children: [
-        _QuickLookHeader(title: widget.title, meta: widget.meta, hasBack: widget.depth > 0,
+        _QuickLookHeader(title: widget.title, meta: widget.meta, geometry: header,
           saga: widget.saga, storyOrder: widget.storyOrder),
         Padding(padding: _gutter(context), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 8),
@@ -378,79 +380,122 @@ class _QuickLookBodyState extends State<_QuickLookBody> {
         _Recommendations(future: widget.suggestions, pending: loading, saga: widget.saga, onOpen: widget.onOpen),
       ]));
 
+    scroll = ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false), child: scroll);
     if (!tv) {
-      // The kit owns the handle band and the sheet's surface.
       final available = math.max(0.0, MediaQuery.sizeOf(context).height * 0.85 - 48 - safe.bottom);
-      content = ConstrainedBox(constraints: BoxConstraints(maxHeight: available), child: content);
+      scroll = ConstrainedBox(constraints: BoxConstraints(maxHeight: available), child: scroll);
     }
-    return content;
+
+    final handle = tv ? 0.0 : 48.0;
+    return Stack(alignment: Alignment.topCenter, clipBehavior: Clip.none, children: [
+      if (header.backdrop != null)
+        Positioned(left: 0, right: 0, top: -handle, height: header.height + handle,
+          child: IgnorePointer(child: ExcludeSemantics(child: _HeaderArtwork(
+            backdrop: header.backdrop!, poster: header.poster, tv: tv)))),
+      scroll,
+    ]);
+  });
+}
+
+/// Shared measurements keep stationary art aligned with the scrolling header.
+class _HeaderGeometry {
+  _HeaderGeometry(BuildContext context, {required double width, required MetaPreview title,
+      required Meta? meta, required bool hasBack, required bool hasSaga}) {
+    final tv = context.tv;
+    final insets = _QuickLookInsets.of(context);
+    titleStyle = (tv ? FlickTv.title : FlickText.detailTitle).copyWith(color: FlickTokens.textPrimary);
+    mono = _mono(context).copyWith(color: FlickTokens.textPrimary);
+    poster = _nonEmpty(title.poster) ?? _nonEmpty(meta?.poster);
+    backdrop = _nonEmpty(meta?.background) ?? poster;
+    final noArt = backdrop == null && poster == null;
+    final chrome = hasBack ? math.max(insets.top, 20.0) + FlickTokens.minTouchTarget - insets.top : 0.0;
+    contextTop = (tv && !noArt ? 44.0 : 0.0) + chrome + insets.top;
+    contextHeight = hasSaga ? math.max(_lineHeight(context, mono) + 4,
+      MediaQuery.textScalerOf(context).scale(FlickTv.slashHeight)) : 0.0;
+    titleTop = contextTop + (hasSaga ? contextHeight + 8 : 0);
+    posterTop = noArt ? contextTop : (tv ? 72.0 : 24.0) + chrome + insets.top;
+    final titleWidth = math.max(0.0, width - FlickTokens.pageGutter - insets.right - 84);
+    final lines = _wordLines(context, title.name, titleStyle, titleWidth, 3);
+    final measured = math.max(1, lines.length) * _lineHeight(context, titleStyle).ceilToDouble();
+    titleHeight = noArt ? measured : math.max(72.0, measured);
+    height = noArt
+      ? math.max(titleTop + titleHeight, posterTop + 72) + 16
+      : math.max((tv ? 164.0 : 116.0) + chrome + insets.top,
+          math.max(titleTop + titleHeight + 14, posterTop + 72 + 20));
   }
+
+  late final TextStyle titleStyle, mono;
+  late final String? poster, backdrop;
+  late final double contextTop, contextHeight, titleTop, posterTop, titleHeight, height;
+}
+
+class _HeaderArtwork extends StatelessWidget {
+  const _HeaderArtwork({required this.backdrop, required this.poster, required this.tv});
+  final String backdrop;
+  final String? poster;
+  final bool tv;
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (bounds) => LinearGradient(
+      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+      colors: [FlickTokens.textPrimary, FlickTokens.textPrimary.withValues(alpha: 0)],
+      stops: const [0.55, 1],
+    ).createShader(bounds),
+    child: Stack(fit: StackFit.expand, children: [
+      NetImage(backdrop, fallback: poster, icon: false),
+      DecoratedBox(decoration: BoxDecoration(gradient: context.flick.scrimTop)),
+      if (!tv) DecoratedBox(decoration: BoxDecoration(gradient: context.flick.scrimBottom)),
+    ]),
+  );
 }
 
 class _QuickLookHeader extends StatelessWidget {
-  const _QuickLookHeader({required this.title, required this.meta, required this.hasBack,
+  const _QuickLookHeader({required this.title, required this.meta, required this.geometry,
     required this.saga, required this.storyOrder});
   final MetaPreview title;
   final Meta? meta;
-  final bool hasBack;
+  final _HeaderGeometry geometry;
   final Saga? saga;
   final bool storyOrder;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
-    final tv = context.tv;
+  Widget build(BuildContext context) {
     final insets = _QuickLookInsets.of(context);
-    final titleStyle = (tv ? FlickTv.title : FlickText.detailTitle).copyWith(color: FlickTokens.textPrimary);
-    final mono = _mono(context).copyWith(color: FlickTokens.textSecondary);
-    final chrome = hasBack ? FlickTokens.minTouchTarget : 0.0;
-    final contextTop = (tv ? 44.0 : 0.0) + chrome + insets.top;
-    final contextHeight = saga != null ? math.max(_lineHeight(context, mono),
-      MediaQuery.textScalerOf(context).scale(FlickTv.slashHeight)) : 0.0;
-    final titleTop = contextTop + (saga == null ? 0 : contextHeight + 8);
-    final posterTop = (tv ? 72.0 : 24.0) + chrome + insets.top;
-    final titleWidth = math.max(0.0, constraints.maxWidth - FlickTokens.pageGutter - insets.right - 84);
-    final titleLines = _wordLines(context, title.name, titleStyle, titleWidth, 3);
-    final titleHeight = math.max(72.0, titleLines.length * _lineHeight(context, titleStyle));
-    final height = math.max((tv ? 164.0 : 116.0) + chrome + insets.top,
-      math.max(titleTop + titleHeight + 14, posterTop + 72 + 20));
-    final poster = _nonEmpty(title.poster) ?? _nonEmpty(meta?.poster);
-    final backdrop = _nonEmpty(meta?.background) ?? poster;
-    final handle = tv ? 0.0 : 48.0;
     final entries = saga?.ordered(story: storyOrder);
     final index = entries?.indexWhere((e) => e.id == title.id) ?? -1;
+    final name = title.name.trim();
+    final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
 
-    Widget artwork = Stack(fit: StackFit.expand, children: [
-      ColoredBox(color: FlickTokens.surface1,
-        child: backdrop == null ? null : NetImage(backdrop, fallback: poster, icon: false)),
-      DecoratedBox(decoration: BoxDecoration(gradient: context.flick.scrimTop)),
-      if (!tv) DecoratedBox(decoration: BoxDecoration(gradient: context.flick.scrimBottom)),
-    ]);
-    artwork = ShaderMask(blendMode: BlendMode.dstIn, shaderCallback: (bounds) => LinearGradient(
-      begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [FlickTokens.textPrimary, FlickTokens.textPrimary.withValues(alpha: 0)],
-      stops: const [0.55, 1],
-    ).createShader(bounds), child: artwork);
-
-    return SizedBox(height: height, child: Stack(clipBehavior: Clip.none, children: [
-      Positioned(left: 0, right: 0, top: 0, height: height + handle,
-        child: IgnorePointer(child: ExcludeSemantics(
-          child: Transform.translate(offset: Offset(0, -handle), child: artwork)))),
-      Positioned(left: FlickTokens.pageGutter, top: posterTop, width: 48, height: 72,
+    return SizedBox(height: geometry.height, child: Stack(children: [
+      Positioned(left: FlickTokens.pageGutter, top: geometry.posterTop, width: 48, height: 72,
         child: ExcludeSemantics(child: ClipRRect(borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
-          child: poster == null ? const ColoredBox(color: FlickTokens.surface2) : NetImage(poster)))),
+          child: geometry.poster != null ? NetImage(geometry.poster!) : DecoratedBox(
+            decoration: BoxDecoration(color: FlickTokens.surface1,
+              borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
+              border: Border.all(color: FlickTokens.outline)),
+            child: Center(child: Text(initial, style: monoStyle.copyWith(color: FlickTokens.textSecondary))))))),
       if (saga != null)
         Positioned(left: 84, right: FlickTokens.pageGutter + insets.right,
-          top: contextTop, height: contextHeight, child: ExcludeSemantics(child: Row(children: [
+          top: geometry.contextTop, height: geometry.contextHeight,
+          child: ExcludeSemantics(child: Row(children: [
             const SlashMarker(),
             const SizedBox(width: 8),
-            Expanded(child: Text(
-              '${(index + 1).toString().padLeft(2, '0')} / ${entries!.length.toString().padLeft(2, '0')} · ${saga!.name}',
-              maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: mono)),
+            Flexible(child: DecoratedBox(decoration: BoxDecoration(
+              color: FlickTokens.background.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(FlickTokens.grid)),
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Text(
+                  '${(index + 1).toString().padLeft(2, '0')} / ${entries!.length.toString().padLeft(2, '0')}',
+                  maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: geometry.mono)))),
           ]))),
-      Positioned(left: 84, right: FlickTokens.pageGutter + insets.right, top: titleTop, height: titleHeight,
-        child: _TitleLogo(name: title.name, url: _nonEmpty(meta?.logo), style: titleStyle)),
+      Positioned(left: 84, right: FlickTokens.pageGutter + insets.right,
+        top: geometry.titleTop, height: geometry.titleHeight,
+        child: _TitleLogo(name: title.name, url: _nonEmpty(meta?.logo), style: geometry.titleStyle)),
     ]));
-  });
+  }
 }
 
 /// Keep the name visible until the logo has decoded.
@@ -529,43 +574,64 @@ class _MetaFacts extends StatelessWidget {
   final bool loading;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
     final style = _mono(context).copyWith(color: FlickTokens.textSecondary);
     final year = _nonEmpty(meta?.releaseInfo) ?? _nonEmpty(title.releaseInfo);
     final runtime = _nonEmpty(meta?.runtime);
     final rating = _nonEmpty(meta?.imdbRating);
     final type = (meta?.type ?? title.type) == 'series' ? 'Series' : 'Movie';
     final facts = [?year, ?runtime, if (rating != null) 'IMDb $rating', type];
+    final shape = [?year, '136m', 'IMDb 7.7', type];
+    final rows = _factRows(context, shape, style, constraints.maxWidth);
+    final lineHeight = _lineHeight(context, style).ceilToDouble();
+    final enlarged = MediaQuery.textScalerOf(context).scale(style.fontSize!) > style.fontSize!;
+    final reservedLines = enlarged ? rows.length : math.min(2, rows.length);
+    final reserve = lineHeight * math.max(1, reservedLines);
+    final runtimeIndex = year == null ? 0 : 1;
 
+    Widget content;
     if (loading) {
-      return ConstrainedBox(constraints: BoxConstraints(minHeight: math.max(40.0, _lineHeight(context, style) * 2)),
-        child: ExcludeSemantics(child: Wrap(
-          spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          if (year != null) Text(year, style: style),
-          const _Bone(width: 52, height: 12),
-          const _Bone(width: 64, height: 12),
-          Text(type, style: style),
-        ])));
+      content = ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final row in rows.take(reservedLines))
+          SizedBox(height: lineHeight, child: Row(children: [
+            for (var n = 0; n < row.length; n++) ...[
+              if (n > 0) Text(' · ', style: style),
+              if (row[n] == runtimeIndex || row[n] == runtimeIndex + 1)
+                SizedBox(width: _textWidth(context, shape[row[n]], style), height: lineHeight,
+                  child: const Align(alignment: Alignment.centerLeft, child: _Bone(height: 12)))
+              else
+                Text(shape[row[n]], maxLines: 1, softWrap: false, style: style),
+            ],
+          ])),
+      ]));
+    } else {
+      final lines = _factRows(context, facts, style, constraints.maxWidth)
+        .map((row) => row.map((i) => facts[i]).join(' · ')).toList();
+      content = _FadeUp(key: const ValueKey('facts-loaded'), child: Semantics(
+        label: facts.join(', '), excludeSemantics: true, child: Text(lines.join('\n'),
+          maxLines: enlarged ? null : 2, overflow: enlarged ? TextOverflow.visible : TextOverflow.ellipsis, style: style)));
     }
+    return ConstrainedBox(constraints: BoxConstraints(minHeight: reserve), child: content);
+  });
+}
 
-    return _FadeUp(key: const ValueKey('facts-loaded'), child: LayoutBuilder(builder: (context, constraints) {
-      final lines = <String>[];
-      var line = '';
-      for (final fact in facts) {
-        final candidate = line.isEmpty ? fact : '$line · $fact';
-        if (line.isNotEmpty && _textWidth(context, candidate, style) > constraints.maxWidth) {
-          lines.add(line);
-          line = fact;
-        } else {
-          line = candidate;
-        }
-      }
-      if (line.isNotEmpty) lines.add(line);
-      final enlarged = MediaQuery.textScalerOf(context).scale(style.fontSize!) > style.fontSize!;
-      return Semantics(label: facts.join(', '), excludeSemantics: true, child: Text(lines.join('\n'),
-        maxLines: enlarged ? null : 2, overflow: enlarged ? TextOverflow.visible : TextOverflow.ellipsis, style: style));
-    }));
+List<List<int>> _factRows(BuildContext context, List<String> facts, TextStyle style, double width) {
+  final rows = <List<int>>[];
+  var row = <int>[];
+  var line = '';
+  for (var i = 0; i < facts.length; i++) {
+    final candidate = line.isEmpty ? facts[i] : '$line · ${facts[i]}';
+    if (row.isNotEmpty && _textWidth(context, candidate, style) > width) {
+      rows.add(row);
+      row = [i];
+      line = facts[i];
+    } else {
+      row.add(i);
+      line = candidate;
+    }
   }
+  if (row.isNotEmpty) rows.add(row);
+  return rows;
 }
 
 class _DescriptionSkeleton extends StatelessWidget {
@@ -574,7 +640,7 @@ class _DescriptionSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final line = _lineHeight(context, style);
+    final line = _lineHeight(context, style).ceilToDouble();
     return ExcludeSemantics(child: SizedBox(height: line * 3, child: Column(
       crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final fraction in [1.0, 0.92, 0.68])
@@ -690,9 +756,11 @@ class _QuietActionState extends State<_QuietAction> {
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
     final focused = _focus.hasFocus && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    final lifted = widget.primary && focused && !still;
+    final lifted = widget.primary && focused;
     final fg = widget.primary ? context.flick.playFg : FlickTokens.textPrimary;
-    final bg = widget.primary ? context.flick.playBg : FlickTokens.surface2;
+    final bg = widget.primary
+      ? context.flick.playBg.withValues(alpha: focused ? 0.88 : 1)
+      : FlickTokens.surface2;
     final style = (context.tv ? FlickTv.card : FlickText.button).copyWith(color: fg);
 
     return AnimatedScale(scale: lifted ? FlickTv.lift : 1,
@@ -733,7 +801,9 @@ class _Recommendations extends StatelessWidget {
       final others = (snapshot.data?.others ?? const <MetaPreview>[]).where((p) => !ids.contains(p.id)).take(12).toList();
       final loading = !snapshot.hasError && snapshot.connectionState != ConnectionState.done;
       if (!loading && others.isEmpty) return const SizedBox.shrink();
-      final geometry = _RailGeometry(context);
+      final geometry = _RailGeometry(context, facts: [
+        for (final p in others) (year: p.releaseInfo, series: false, progress: null),
+      ]);
       final count = loading ? 2 : others.length;
       Widget rail = SizedBox(height: geometry.height(status: false), child: ListView.builder(
         primary: false, scrollDirection: Axis.horizontal, itemCount: count,
@@ -741,7 +811,7 @@ class _Recommendations extends StatelessWidget {
         itemBuilder: (context, i) => Padding(
           padding: EdgeInsets.only(right: i == count - 1 ? 0 : FlickTokens.railGap),
           child: loading ? _CellSkeleton(geometry: geometry) : _Cell(
-            key: ValueKey(previewKey(others[i])), label: others[i].name,
+            key: ValueKey(previewKey(others[i])), geometry: geometry, label: others[i].name,
             sub: others[i].releaseInfo, poster: others[i].poster, onTap: () => onOpen(others[i])),
         ),
       ));
@@ -778,9 +848,11 @@ class SagaStrip extends StatefulWidget {
 }
 
 class _SagaStripState extends State<SagaStrip> {
-  /// Failed requests are evicted so a later build can recover.
-  static final _posters = <String, Future<String?>>{};
+  /// Metadata supplies both artwork and released-episode completion.
+  static final _posters = <String, Future<Meta?>>{};
 
+  final _resolved = <String, Meta>{};
+  final _listened = <String, Future<Meta?>>{};
   final _nodes = <String, FocusNode>{};
   ScrollController? _scroll;
   Object? _scrollKey, _layoutKey;
@@ -815,11 +887,42 @@ class _SagaStripState extends State<SagaStrip> {
     super.dispose();
   }
 
-  Future<String?> _poster(SagaEntry e) => _posters.putIfAbsent(e.id, () =>
-    addons.scopedMeta(e.type, e.id, null).then((m) => m.poster, onError: (Object _) {
+  Future<Meta?> _poster(SagaEntry e) => _posters.putIfAbsent(e.id, () =>
+    addons.scopedMeta(e.type, e.id, null).then<Meta?>((m) => m, onError: (Object _) {
       _posters.remove(e.id);
       return null;
     }));
+
+  void _lookup(SagaEntry e) {
+    final future = _poster(e);
+    if (_listened[e.id] == future) return;
+    _listened[e.id] = future;
+    future.then((meta) {
+      if (meta == null || !mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _listened[e.id] != future || _resolved[e.id] == meta) return;
+        setState(() => _resolved[e.id] = meta);
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    });
+  }
+
+  ({bool complete, int watched, int total}) _progress(SagaEntry e, DateTime now) {
+    if (e.type != 'series') {
+      return (complete: titleWatched(_entryPreview(e), history), watched: 0, total: 0);
+    }
+    final meta = _resolved[e.id];
+    if (meta == null) return (complete: false, watched: 0, total: 0);
+    final released = <String>{};
+    for (final video in meta.videos) {
+      if ((video.season ?? 0) < 1) continue;
+      final date = video.released;
+      if (date != null && !(DateTime.tryParse('$date')?.isBefore(now) ?? false)) continue;
+      released.add(video.id);
+    }
+    final count = released.where((id) => history.isWatched('series', id)).length;
+    return (complete: released.isNotEmpty && count == released.length, watched: count, total: released.length);
+  }
 
   double _offsetFor(int index, int count) {
     final stride = _width + FlickTokens.railGap;
@@ -888,30 +991,23 @@ class _SagaStripState extends State<SagaStrip> {
   Widget build(BuildContext context) => ListenableBuilder(listenable: history, builder: (context, _) {
     final entries = widget.saga.ordered(story: widget.storyOrder);
     final index = entries.indexWhere((e) => e.id == widget.current.id);
-    final next = index < 0 ? -1 : entries.indexWhere((e) => !titleWatched(_entryPreview(e), history), index + 1);
-    final geometry = _RailGeometry(context);
+    final now = DateTime.now();
+    final progress = {for (final e in entries) e.id: _progress(e, now)};
+    final next = index < 0 ? -1 : entries.indexWhere((e) => !progress[e.id]!.complete, index + 1);
+    final partial = <String, String>{
+      for (final e in entries)
+        if (e.type == 'series' && !progress[e.id]!.complete && progress[e.id]!.watched > 0)
+          e.id: '${progress[e.id]!.watched}/${progress[e.id]!.total}',
+    };
+    final geometry = _RailGeometry(context, facts: [
+      for (final e in entries) (year: e.year, series: e.type == 'series', progress: partial[e.id]),
+    ]);
     final headingStyle = (context.tv ? FlickTv.card : FlickText.cardTitle).copyWith(color: FlickTokens.textPrimary);
-    final numberStyle = _mono(context).copyWith(color: FlickTokens.textSecondary);
-    final count = '${(index + 1).toString().padLeft(2, '0')} / ${entries.length.toString().padLeft(2, '0')}';
     final hasOrder = widget.saga.story != null;
 
     Widget strip = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(padding: _gutter(context), child: LayoutBuilder(builder: (context, constraints) {
-        final fits = _textWidth(context, widget.saga.name, headingStyle) +
-          _textWidth(context, count, numberStyle) + FlickTokens.railGap <= constraints.maxWidth;
-        final heading = Semantics(header: true, child: Text(widget.saga.name, style: headingStyle));
-        final position = Semantics(label: '${index + 1} of ${entries.length}', excludeSemantics: true,
-          child: Text(count, style: numberStyle));
-        return fits ? Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Expanded(child: heading),
-          const SizedBox(width: FlickTokens.railGap),
-          position,
-        ]) : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          heading,
-          const SizedBox(height: 4),
-          Align(alignment: Alignment.centerRight, child: position),
-        ]);
-      })),
+      Padding(padding: _gutter(context), child: Semantics(header: true, child: Text(widget.saga.name,
+        maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: headingStyle))),
       if (hasOrder) ...[
         const SizedBox(height: 8),
         Padding(padding: _gutter(context),
@@ -944,17 +1040,24 @@ class _SagaStripState extends State<SagaStrip> {
             padding: padding,
             itemBuilder: (context, i) {
               final e = entries[i];
-              final watched = titleWatched(_entryPreview(e), history);
-              final state = [if (i == index) 'now', if (watched) 'watched', if (i == next) 'next'];
+              _lookup(e);
+              final p = progress[e.id]!;
+              final watched = p.complete;
+              final state = [
+                if (i == index) 'now',
+                if (watched) 'watched',
+                if (partial.containsKey(e.id)) '${p.watched} of ${p.total} episodes watched',
+                if (i == next) 'next',
+              ];
               final node = _nodes.putIfAbsent(e.id, () => FocusNode(debugLabel: 'Saga ${e.id}'));
               return Padding(key: ValueKey(i),
                 padding: EdgeInsets.only(right: i == entries.length - 1 ? 0 : FlickTokens.railGap),
-                child: FutureBuilder<String?>(future: _poster(e), builder: (context, snapshot) => _Cell(
-                  contentKey: (widget.storyOrder, e.id), focusNode: node,
-                  number: i + 1, label: e.name, sub: e.year, series: e.type == 'series',
-                  poster: snapshot.data, current: i == index, watched: watched, next: i == next,
+                child: _Cell(
+                  geometry: geometry, contentKey: (widget.storyOrder, e.id), focusNode: node,
+                  number: i + 1, label: e.name, sub: e.year, series: e.type == 'series', progress: partial[e.id],
+                  poster: _resolved[e.id]?.poster, current: i == index, watched: watched, next: i == next,
                   semantics: '${i + 1} of ${entries.length}, ${e.name}, ${e.year}${state.isEmpty ? '' : ', ${state.join(', ')}'}',
-                  onTap: i == index ? null : () => widget.onOpen(_entryPreview(e)))));
+                  onTap: i == index ? null : () => widget.onOpen(_entryPreview(e))));
             },
           );
         }))),
@@ -1015,8 +1118,18 @@ class _SagaOrderSwitch extends StatelessWidget {
   }
 }
 
+typedef _CellFacts = ({String? year, bool series, String? progress});
+
+TextSpan _factsSpan(_CellFacts facts, TextStyle mono, TextStyle label) => TextSpan(
+  style: mono.copyWith(color: FlickTokens.textSecondary), children: [
+    if (facts.year != null) TextSpan(text: facts.year),
+    if (facts.progress != null) TextSpan(text: '${facts.year == null ? '' : ' · '}${facts.progress}'),
+    if (facts.series) TextSpan(
+      text: facts.year == null && facts.progress == null ? 'Series' : ' · Series', style: label),
+  ]);
+
 class _RailGeometry {
-  _RailGeometry(BuildContext context)
+  _RailGeometry(BuildContext context, {Iterable<_CellFacts> facts = const []})
     : width = context.tv ? (MediaQuery.textScalerOf(context).scale(1) >= 1.2 ? 136 : 112) : 88,
       artwork = context.tv ? (MediaQuery.textScalerOf(context).scale(1) >= 1.2 ? 204 : 168) : 132,
       pad = context.tv ? FlickTv.gridPad : 8,
@@ -1025,14 +1138,17 @@ class _RailGeometry {
       metaStyle = (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.textSecondary),
       numberStyle = _mono(context).copyWith(color: FlickTokens.textPrimary),
       scaler = MediaQuery.textScalerOf(context) {
-    // Whole pixels per line: text lays out on the pixel grid, so fractional reservations overflow by a hair at 1.3x.
+    // Reserve whole pixels per line, and only the facts lines this row actually needs.
     titleHeight = (scaler.scale(titleStyle.fontSize!) * titleStyle.height!).ceilToDouble() * 2;
     final line = (scaler.scale(metaStyle.fontSize!) * metaStyle.height!).ceilToDouble();
-    final facts = TextPainter(text: TextSpan(style: numberStyle.copyWith(color: FlickTokens.textSecondary),
-      children: [const TextSpan(text: '2026'), TextSpan(text: ' · Series', style: metaStyle)]),
-      textDirection: Directionality.of(context), textScaler: scaler, maxLines: 2)..layout(maxWidth: width);
-    factsHeight = math.max(line, facts.height);
-    facts.dispose();
+    var lines = 1;
+    for (final fact in facts) {
+      final painter = TextPainter(text: _factsSpan(fact, numberStyle, metaStyle),
+        textDirection: Directionality.of(context), textScaler: scaler, maxLines: 2)..layout(maxWidth: width);
+      lines = math.max(lines, painter.computeLineMetrics().length);
+      painter.dispose();
+    }
+    factsHeight = line * math.min(2, lines);
     statusHeight = math.max(20.0, line);
   }
 
@@ -1046,10 +1162,12 @@ class _RailGeometry {
 }
 
 class _Cell extends StatefulWidget {
-  const _Cell({required this.label, this.sub, this.poster, this.number, this.current = false, this.watched = false,
-    this.next = false, this.series = false, this.semantics, this.onTap, this.focusNode, this.contentKey, super.key});
+  const _Cell({required this.geometry, required this.label, this.sub, this.poster, this.number,
+    this.current = false, this.watched = false, this.next = false, this.series = false, this.progress,
+    this.semantics, this.onTap, this.focusNode, this.contentKey, super.key});
+  final _RailGeometry geometry;
   final String label;
-  final String? sub, poster, semantics;
+  final String? sub, poster, semantics, progress;
   final int? number;
   final bool current, watched, next, series;
   final VoidCallback? onTap;
@@ -1070,14 +1188,12 @@ class _CellState extends State<_Cell> {
 
   @override
   Widget build(BuildContext context) {
-    final geometry = _RailGeometry(context);
+    final geometry = widget.geometry;
     final poster = _nonEmpty(widget.poster);
     final nameCard = poster == null || _artFailed;
-    final badgeHeight = math.max(24.0, _lineHeight(context, geometry.numberStyle) + 4);
-    final facts = TextSpan(style: geometry.numberStyle.copyWith(color: FlickTokens.textSecondary), children: [
-      if (widget.sub != null) TextSpan(text: widget.sub),
-      if (widget.series) TextSpan(text: widget.sub == null ? 'Series' : ' · Series', style: geometry.metaStyle),
-    ]);
+    final badgeHeight = math.max(24.0, _lineHeight(context, geometry.numberStyle).ceilToDouble() + 4);
+    final facts = _factsSpan((year: widget.sub, series: widget.series, progress: widget.progress),
+      geometry.numberStyle, geometry.metaStyle);
 
     final artwork = SizedBox(height: geometry.artwork, width: geometry.width,
       child: ClipRRect(borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
@@ -1089,7 +1205,7 @@ class _CellState extends State<_Cell> {
               child: Padding(padding: EdgeInsets.fromLTRB(8,
                 widget.number != null || widget.watched ? badgeHeight + 12 : 8, 8, 8),
                 child: LayoutBuilder(builder: (context, constraints) {
-                  final line = _lineHeight(context, geometry.metaStyle);
+                  final line = _lineHeight(context, geometry.metaStyle).ceilToDouble();
                   final lines = (constraints.maxHeight / line).floor().clamp(1, 5);
                   return Align(alignment: Alignment.topLeft, child: _WordText(widget.label,
                     maxLines: lines, style: geometry.metaStyle.copyWith(color: FlickTokens.textPrimary)));
@@ -1177,8 +1293,7 @@ class _CellSkeleton extends StatelessWidget {
     ])));
 }
 
-/// 0.97 press on poster cards, driven by the InkWell so a scroll that wins the gesture releases it.
-/// [onDown] runs on press-down (Home prefetches the title's metadata there).
+/// InkWell releases the press when scrolling wins; [onDown] can prefetch metadata.
 class PosterPress extends StatefulWidget {
   const PosterPress({required this.onTap, required this.child, this.onDown, super.key});
   final VoidCallback? onTap, onDown;
@@ -1243,9 +1358,11 @@ class _WordText extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
     final lines = _wordLines(context, text, style, constraints.maxWidth, maxLines);
+    final lineHeight = _lineHeight(context, style).ceilToDouble();
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final line in lines)
-        Text(line, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: style),
+        SizedBox(height: lineHeight, child: Text(
+          line, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: style)),
     ]);
   });
 }

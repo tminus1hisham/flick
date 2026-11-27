@@ -35,10 +35,15 @@ class _Addons extends Addons {
   @override
   List<Catalog> get catalogs => [(addon: Addon({'id': 'x', 'name': 'x', 'resources': [], 'catalogs': []}, 'https://ql.test'),
     type: 'movie', id: 'top', name: 'Top', searchable: false, genres: ['Action'])];
+  final pending = Completer<List<MetaPreview>>();
+  static const names = {'tt1270798': 'X-Men: First Class', 'tt1877832': 'X-Men: Days of Future Past', 'tt0468569': 'The Dark Knight'};
+  static const years = {'tt1270798': '2011', 'tt1877832': '2014', 'tt0468569': '2008'};
   @override
-  Future<List<MetaPreview>> catalog(Catalog c, {String? search, String? genre, int skip = 0}) async => [
-    for (final id in ['tt1270798', 'tt1877832', 'tt0468569'])
-      (id: id, type: 'movie', name: id, poster: 'https://ql.test/$id.jpg', releaseInfo: null, scope: null)];
+  Future<List<MetaPreview>> catalog(Catalog c, {String? search, String? genre, int skip = 0}) async {
+    if (mode == 'pending-more') return pending.future;
+    return [for (final id in names.keys)
+      (id: id, type: 'movie', name: names[id]!, poster: 'https://ql.test/$id.jpg', releaseInfo: years[id], scope: null)];
+  }
   @override
   Future<Meta> scopedMeta(String type, String id, ContentScope? scope) {
     if (mode == 'loading' && id == winterSoldier.id) return hold.future;
@@ -47,16 +52,15 @@ class _Addons extends Addons {
       final series = id == wanda.id;
       return Future.value((id: id, type: type, name: series ? wanda.name : standalone.name, scope: null, poster: null,
         background: null, logo: null, description: 'A preview description for this title.', releaseInfo: series ? '2021' : '2020',
-        runtime: series ? null : '98 min', imdbRating: '7.9', genres: const ['Drama'], trailers: const <Trailer>[],
+        runtime: series ? null : '98 min', imdbRating: '7.9', genres: const ['Action'], trailers: const <Trailer>[],
         videos: series ? <Video>[for (var e = 1; e <= 9; e++) (id: '${wanda.id}:1:$e', title: 'Episode $e', season: 1, episode: e,
           released: DateTime(2021, 1, e), thumbnail: null, imdb: null)] : const <Video>[]));
     }
     final main = id == winterSoldier.id;
-    final names = {'tt1270798': 'X-Men: First Class', 'tt1877832': 'X-Men: Days of Future Past', 'tt0468569': 'The Dark Knight'};
     return Future.value((id: id, type: type, name: main ? winterSoldier.name : names[id] ?? id, scope: null,
       poster: File('$art/$id.jpg').existsSync() ? 'https://ql.test/$id.jpg' : null,
       background: main ? 'https://ql.test/tt1843866-bg.jpg' : null, logo: null,
-      description: main ? info['description'] as String : null, releaseInfo: main ? '2014' : names[id] == null ? null : '2011',
+      description: main ? info['description'] as String : null, releaseInfo: main ? '2014' : years[id],
       runtime: main ? info['runtime'] as String : null, imdbRating: main ? info['imdbRating'] as String : null,
       genres: const ['Action', 'Adventure', 'Sci-Fi'], trailers: const <Trailer>[], videos: const <Video>[]));
   }
@@ -102,9 +106,10 @@ void main() {
       for (final scale in [1.0, 1.3]) {
         // The first 'release' pass only warms the image cache; the second overwrites it.
         for (final state in ['release', 'release', 'story', 'loading', 'offline', 'swapped', 'more', 'series', 'resume',
-            'standalone', if (mode.tv) 'focused', if (mode.tv) 'play-focused']) {
+            'standalone', 'standalone-more', 'pending-more', if (mode.tv) 'focused', if (mode.tv) 'play-focused',
+            if (mode.tv) 'retry-focused']) {
           debugClearSagaPosters();
-          final preview = state == 'series' ? wanda : state == 'standalone' ? standalone : winterSoldier;
+          final preview = state == 'series' ? wanda : state.startsWith('standalone') ? standalone : winterSoldier;
           await tester.runAsync(() async {
             await history.setWatched('series', '${wanda.id}:1:1', state == 'series');
             await history.setWatched('series', '${wanda.id}:1:2', state == 'series');
@@ -115,11 +120,11 @@ void main() {
               await history.remove('movie', winterSoldier.id);
             }
           });
-          if (state == 'play-focused') FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+          if (state == 'play-focused' || state == 'retry-focused') FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
           debugDefaultTargetPlatformOverride = mode.name == 'desktop' ? TargetPlatform.windows : TargetPlatform.android;
           device.tv = mode.tv;
           tester.view.physicalSize = mode.size; tester.view.devicePixelRatio = 1;
-          addons = _Addons(info)..mode = state;
+          addons = _Addons(info)..mode = state == 'retry-focused' ? 'offline' : state;
           sagaStoryOrder.value = state != 'release';
           await tester.pumpWidget(RepaintBoundary(key: boundary, child: MaterialApp(debugShowCheckedModeBanner: false,
             theme: flickTheme(tv: mode.tv), shortcuts: mode.tv ? tvShortcuts : null,
@@ -141,7 +146,8 @@ void main() {
               await tester.pump(const Duration(milliseconds: 300));
             }
           }
-          if (state == 'more') {
+          if (state == 'retry-focused') { await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pump(const Duration(milliseconds: 200)); }
+          if (state == 'more' || state.endsWith('-more')) {
             final more = find.text('More like this');
             await tester.scrollUntilVisible(more, 200, scrollable: find.descendant(of: find.byType(QuickLook),
               matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down)).first);
