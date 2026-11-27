@@ -10,6 +10,7 @@ import 'package:flick/screens/player.dart';
 import 'package:flick/screens/title.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -226,7 +227,7 @@ void main() {
       await movieQueue.add(_movie('tt1'));
       await movieQueue.add(_movie('tt2'));
       await pump(tester, const MovieQueueScreen(), tv: tv);
-      await tester.tap(find.byTooltip('Move up Movie tt2'));
+      await tester.tap(byFlick('Move up Movie tt2'));
       await tester.pumpAndSettle();
       expect(movieQueue.items.map((m) => m.id), ['tt2', 'tt1']);
       if (tv) expect(FocusManager.instance.primaryFocus?.debugLabel, 'Playback queue Back');
@@ -236,17 +237,17 @@ void main() {
       await tester.tap(find.text('Clear all'));
       await tester.pumpAndSettle();
       expect(movieQueue.items, isEmpty);
-      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(byFlick('Back'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('movie sources add to playback queue separately from download on ${tv ? 'TV' : 'phone'}', (tester) async {
       await pump(tester, const TitleScreen((id: 'tt1', type: 'movie', name: 'Movie tt1', poster: null, scope: null, releaseInfo: null)), tv: tv);
-      await tester.ensureVisible(find.byTooltip('Add to playback queue'));
-      await tester.tap(find.byTooltip('Add to playback queue'));
+      await tester.ensureVisible(byFlick('Add to playback queue'));
+      await tester.tap(byFlick('Add to playback queue'));
       await tester.pumpAndSettle();
       expect(movieQueue.items.single.id, 'tt1');
-      await tester.tap(find.byTooltip('Already in playback queue'));
+      await tester.tap(byFlick('Already in playback queue'));
       await tester.pumpAndSettle();
       expect(movieQueue.items, hasLength(1));
       expect(find.text('Already in playback queue.'), findsOneWidget);
@@ -254,3 +255,6 @@ void main() {
     });
   }
 }
+
+/// A FlickButton by its label; the kit adds a Tooltip only on desktop.
+Finder byFlick(String label) => find.byWidgetPredicate((w) => w is FlickButton && w.label == label);

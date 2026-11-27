@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'focus.dart';
-import 'tv_surface.dart';
 
 /// A decision stays reachable while its explanation scrolls.
 class FlickTaskPanel extends StatelessWidget {
@@ -22,7 +21,7 @@ class FlickTaskPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch, children: details))),
       const SizedBox(height: FlickTokens.railGap),
       Wrap(spacing: FlickTokens.railGap, runSpacing: 8, alignment: WrapAlignment.end,
-        children: [for (final action in actions) TvControl(child: action)]),
+        children: actions),
     ]),
   ));
 }

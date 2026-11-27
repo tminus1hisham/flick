@@ -8,6 +8,7 @@ import 'package:flick/screens/movie_queue.dart';
 import 'package:flick/queue.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -104,8 +105,8 @@ void main() {
         await tester.pumpWidget(const SizedBox()); await tester.pumpAndSettle();
         return;
       }
-      expect(find.byTooltip('Download'), findsNothing);
-      final queue = find.byTooltip('Add to playback queue');
+      expect(byFlick('Download'), findsNothing);
+      final queue = byFlick('Add to playback queue');
       expect(queue, findsOneWidget);
       await tester.ensureVisible(queue); await tester.tap(queue); await tester.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
@@ -119,3 +120,6 @@ void main() {
     }
   }
 }
+
+/// A FlickButton by its label; the kit adds a Tooltip only on desktop.
+Finder byFlick(String label) => find.byWidgetPredicate((w) => w is FlickButton && w.label == label);

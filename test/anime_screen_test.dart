@@ -4,6 +4,9 @@ import 'dart:convert';
 import 'package:flick/addons.dart';
 import 'package:flick/anime.dart';
 import 'package:flick/history.dart';
+import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/notice.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/kit/route.dart';
 import 'package:flick/screens/player.dart';
 import 'package:flick/screens/anime.dart';
@@ -264,13 +267,13 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Naruto');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ListTile, 'Naruto'), findsOneWidget);
+    expect(find.widgetWithText(FocusFrame, 'Naruto'), findsOneWidget);
     expect(find.text('Kitsu title'), findsNothing);
 
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
     expect(find.text('Kitsu title'), findsOneWidget);
-    expect(find.widgetWithText(ListTile, 'Naruto'), findsNothing);
+    expect(find.widgetWithText(FocusFrame, 'Naruto'), findsNothing);
     expect(tester.state(find.byType(CatalogFeed)), same(feed));
     expect(_catalogs.requests, hasLength(1));
   });
@@ -296,10 +299,10 @@ void main() {
     _catalogs.setCatalogsEnabled(false);
     await tester.pumpAndSettle();
     expect(find.text('No anime catalogs are switched on.'), findsOneWidget);
-    expect(find.byType(CatalogNotice), findsOneWidget);
+    expect(find.byType(FlickNotice), findsOneWidget);
     expect(find.byType(CatalogFeed), findsNothing);
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Sources'));
+    await tester.tap(find.widgetWithText(FlickButton, 'Sources'));
     await tester.pumpAndSettle();
     expect(find.text('Sources destination'), findsOneWidget);
     await tester.pageBack();
@@ -307,7 +310,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Naruto');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ListTile, 'Naruto'), findsOneWidget);
+    expect(find.widgetWithText(FocusFrame, 'Naruto'), findsOneWidget);
     expect(find.text('No anime catalogs are switched on.'), findsNothing);
   });
 
@@ -336,11 +339,11 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     second.complete([card]);
     await tester.pumpAndSettle();
-    expect(find.text('Naruto'), findsOneWidget);
+    expect(find.widgetWithText(FocusFrame, 'Naruto'), findsOneWidget);
     first.complete([(id: 1, title: 'Stale title', poster: null)]);
     await tester.pumpAndSettle();
     expect(find.text('Stale title'), findsNothing);
-    expect(find.text('Naruto'), findsOneWidget);
+    expect(find.widgetWithText(FocusFrame, 'Naruto'), findsOneWidget);
   });
 
   testWidgets(
@@ -354,7 +357,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Naruto');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'Naruto'));
+    await tester.tap(find.widgetWithText(FocusFrame, 'Naruto'));
       await tester.pumpAndSettle();
       expect(find.text('Finding episodes…'), findsOneWidget);
       await tester.pageBack();
@@ -377,7 +380,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Naruto');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'Naruto'));
+    await tester.tap(find.widgetWithText(FocusFrame, 'Naruto'));
     await tester.pumpAndSettle();
     expect(find.text('Watched'), findsNothing);
     await tester.tap(find.byType(WatchedToggle));

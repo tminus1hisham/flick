@@ -7,6 +7,7 @@ import 'package:flick/live.dart';
 import 'package:flick/screens/live_queue.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,12 +95,12 @@ void main() {
       expect(liveQueue.items, [third, another]);
       await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
       await tester.pumpAndSettle();
-      await tap(tester, find.byTooltip('Move up ${another.name}'));
+      await tap(tester, byFlick('Move up ${another.name}'));
       expect(liveQueue.items, [another, third]);
       if (tv) expect(FocusManager.instance.primaryFocus!.debugLabel, 'Live queue Close');
       await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
       await tester.pumpAndSettle();
-      await tap(tester, find.byTooltip('Remove ${another.name}'));
+      await tap(tester, byFlick('Remove ${another.name}'));
       expect(liveQueue.items, [third]);
       expect(tester.takeException(), isNull);
     });
@@ -128,7 +129,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.text('Server'));
     expect(find.byIcon(Icons.check), findsOneWidget);
-    final disabled = tester.widget<TextButton>(find.ancestor(of: find.text('Server 2 · Unavailable'), matching: find.byType(TextButton)));
+    final disabled = tester.widget<FlickButton>(find.ancestor(of: find.text('Server 2 · Unavailable'), matching: find.byType(FlickButton)));
     expect(disabled.onPressed, isNull);
     await tap(tester, find.text('Queue'));
     await tap(tester, find.text('Next game'));
@@ -162,7 +163,7 @@ void main() {
         if (dismissal == 'outside tap') {
           await tester.tapAt(const Offset(20, 300));
         } else if (dismissal == 'Close') {
-          await tester.tap(find.byTooltip('Close live queue'));
+          await tester.tap(byFlick('Close live queue'));
         } else {
           await tester.binding.handlePopRoute();
         }
@@ -204,7 +205,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Queue').hitTestable(), findsOneWidget);
       expect(find.text('Server').hitTestable(), findsOneWidget);
-      expect(find.byTooltip('Close live queue').hitTestable(), findsOneWidget);
+      expect(byFlick('Close live queue').hitTestable(), findsOneWidget);
       await tap(tester, find.text('Server'));
       expect(tester.testTextInput.isVisible, isFalse);
       tester.view.viewInsets = const FakeViewPadding();
@@ -237,7 +238,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Switching live source…'), findsOneWidget);
     expect(tester.widget<LiveLoading>(find.byType(LiveLoading)).sport, 7);
-    await tap(tester, find.byTooltip('Close live queue'));
+    await tap(tester, byFlick('Close live queue'));
     expect(client.cancellations, 1);
     pending.complete(true);
     await tester.pumpAndSettle();
@@ -245,3 +246,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
+
+/// A FlickButton by its label; the kit adds a Tooltip only on desktop.
+Finder byFlick(String label) => find.byWidgetPredicate((w) => w is FlickButton && w.label == label);
