@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../kit/focus.dart';
-import '../kit/tv_surface.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../state.dart';
 import '../theme.dart';
 
@@ -61,10 +62,6 @@ class _DownloadControlsState extends State<DownloadControls> with WidgetsBinding
     final text = context.tv ? FlickTv.meta : FlickText.metadata;
     final label = 'Wi-Fi only: ${downloads.wifiOnly ? 'On' : 'Off'}';
     final error = _error ?? downloads.startError ?? downloads.environmentError ?? downloads.priorityError;
-    final child = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      child: Text(label, style: context.tv ? FlickTv.body : FlickText.body),
-    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 12, FlickTokens.pageGutter, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -76,25 +73,27 @@ class _DownloadControlsState extends State<DownloadControls> with WidgetsBinding
         ],
         if (device.android) ...[
           const SizedBox(height: 8),
-          Semantics(toggled: downloads.wifiOnly, child: context.tv
-            ? FocusFrame.button(semanticLabel: label, onActivate: _busy ? null : _toggle, child: child)
-            : TextButton(onPressed: _busy ? null : _toggle, child: child)),
+          Semantics(toggled: downloads.wifiOnly, child: FlickButton(label, onPressed: _busy ? null : _toggle)),
           Text('Wi-Fi only uses unmetered networks, including Ethernet. Playback has its own network use.', style: text),
           if (!downloads.networkAllowed)
             Semantics(liveRegion: true, child: Text(downloads.wifiOnly ? 'Downloads waiting for Wi-Fi or an unmetered network.'
               : 'Downloads waiting for a connection.', style: text.copyWith(color: context.flick.warning))),
         ],
         Text('Unknown sizes may run out of space. Delete chosen files from their download menus to free space.', style: text),
-        if (error != null) ...[
-          Semantics(liveRegion: true, child: Text(error, style: text.copyWith(color: context.flick.danger))),
-          if (downloads.startError != null)
-            TvControl(child: TextButton(onPressed: downloads.launch, child: const Text('Retry downloads')))
-          else
-            TvControl(child: TextButton(onPressed: downloads.refreshEnvironment, child: const Text('Refresh download storage'))),
-          if (downloads.priorityError != null)
-            TvControl(child: TextButton(onPressed: () => downloads.refresh().catchError((Object _) {}),
-              child: const Text('Retry playback priority'))),
-        ],
+        if (error != null)
+          FlickNotice(
+            sentence: error,
+            glyph: LedgerGlyph.source,
+            layout: NoticeLayout.inline,
+            actions: [
+              if (downloads.startError != null)
+                FlickButton('Retry downloads', onPressed: downloads.launch)
+              else
+                FlickButton('Refresh download storage', onPressed: downloads.refreshEnvironment),
+              if (downloads.priorityError != null)
+                FlickButton('Retry playback priority', onPressed: () => downloads.refresh().catchError((Object _) {})),
+            ],
+          ),
       ]),
     );
   });
