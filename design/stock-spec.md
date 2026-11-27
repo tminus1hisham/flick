@@ -73,7 +73,7 @@ FlickButton.icon(IconData icon, {required VoidCallback? onPressed, required Stri
   - Semantics label becomes `busyLabel ?? "$label, busy"`; Retry callers pass `busyLabel: 'Retrying'`.
 - **Disabled** (`onPressed == null && !busy`): 38% opacity, `enabled: false`, not focusable on TV.
 - **Haptic:** `HapticFeedback.selectionClick()` for primary on phone only, fired by `_activate()` on pointer activation.
-- **Semantics:** button, label (or `semanticsLabel`), tooltip on desktop. Children are excluded so the label is read once.
+- **Semantics:** button, label (or `semanticsLabel`). Children are excluded so the label is read once. A given `tooltip` shows on every platform (long-press on touch, like Material's IconButton) and is in semantics on desktop.
 
 ### `SprocketMark` (C4)
 - Three hollow 6×4 dp holes, radius 1, 1.5 dp stroke, 3 dp apart.
