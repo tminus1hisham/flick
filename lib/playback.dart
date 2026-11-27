@@ -307,6 +307,8 @@ Future<NextUp?>? _nextUp(StreamStarter starter, Playback p) {
   final meta = p.meta;
   final video = meta == null ? null : nextReleasedVideo(meta.videos, p.videoId);
   if (meta == null || video == null) return null;
+  if (meta.scope?.provider == 'bundled:$dramaWaveId' &&
+      addons.dramaWave.access(video.id) != DramaWaveAccess.free) { return null; }
   final NextUp up = (
     episode: (label: episodeLabel(video.season, video.episode), title: video.title, thumbnail: video.thumbnail),
     resolve: () async {

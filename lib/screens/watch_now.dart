@@ -90,6 +90,8 @@ class _WatchNowScreenState extends State<WatchNowScreen> {
       });
       final series = p.type != 'movie';
       final video = series ? videoToWatch(meta, history.entries, watched: history.watchedLatestFirst) : null;
+      if (meta.scope?.provider == 'bundled:$dramaWaveId' && video != null &&
+          addons.dramaWave.access(video.id) != DramaWaveAccess.free) { return _openTitle(); }
       final Playback? playback = !series
           ? (title: meta.name, subtitle: null, logo: meta.logo, poster: meta.poster ?? p.poster, type: meta.type,
               videoId: meta.id, season: null, episode: null, scope: videoScope(meta.id, meta.scope), meta: meta)
@@ -148,6 +150,7 @@ class _WatchNowScreenState extends State<WatchNowScreen> {
             ]),
             const SizedBox(height: FlickTokens.grid * 2),
             Text(switch (error) {
+              DramaWaveException() => error.toString(),
               AddonException(kind: AddonError.timeout) => 'Its details took too long to load. Try again.',
               AddonException(kind: AddonError.server) => 'The server had a problem. Try again in a moment.',
               _ => "Its details didn't load. Check your connection and try again.",

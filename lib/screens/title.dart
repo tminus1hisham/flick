@@ -372,7 +372,7 @@ class _TitleScreenState extends State<TitleScreen> {
         SliverToBoxAdapter(
           child: _Notice(
             Icons.report_outlined,
-            s.error is AddonException ? friendlyError(s.error!) : "Couldn't load this title.",
+            s.error is AddonException || s.error is DramaWaveException ? friendlyError(s.error!) : "Couldn't load this title.",
             live: true,
             actions: [OutlinedButton(onPressed: _retry, child: const Text('Try again'))],
           ),
@@ -518,7 +518,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
     if (snapshot.hasError) { return _pane([
       SliverToBoxAdapter(child: InitialFocus(child: _Notice(
         Icons.report_outlined,
-        snapshot.error is AddonException ? friendlyError(snapshot.error!) : "Couldn't load this title.",
+        snapshot.error is AddonException || snapshot.error is DramaWaveException ? friendlyError(snapshot.error!) : "Couldn't load this title.",
         live: true, actions: [OutlinedButton(onPressed: _retry, child: const Text('Try again'))],
       ))),
     ]); }
@@ -963,10 +963,11 @@ class _StreamListState extends State<_StreamList> {
         else
           _Notice(
             Icons.warning_amber_rounded,
-            "${a.name} didn't answer",
+            r is DramaWaveException ? friendlyError(r) : "${a.name} didn't answer",
             detail: r is AddonException ? friendlyError(r) : r is MoviepireException ? r.message : null,
             live: true,
-            actions: [TextButton(onPressed: () => setState(() { _ask(a); }), child: const Text('Retry'))],
+            actions: r is DramaWaveException && r.kind == DramaWaveError.locked ? const []
+              : [TextButton(onPressed: () => setState(() { _ask(a); }), child: const Text('Retry'))],
           ),
       ];
     }
@@ -1069,7 +1070,7 @@ class _StreamRowState extends State<_StreamRow> {
       if (i.origin != null) [TextSpan(text: i.origin)],
     ];
     final source = (stream.url != null || stream.infoHash != null) && stream.externalUrl == null;
-    final downloadable = source && !addon.isMoviepire && (stream.infoHash == null || device.torrentDownloads);
+    final downloadable = source && !addon.isMoviepire && !addon.isDramaWave && (stream.infoHash == null || device.torrentDownloads);
     final queueAction = playback.type == 'movie' && source
       ? ListenableBuilder(listenable: movieQueue, builder: (context, _) => QueueIconButton(
           tooltip: movieQueue.contains(playback.videoId, provider: addon.base, scope: playback.scope) ? 'Already in playback queue' : 'Add to playback queue',

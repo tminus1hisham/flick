@@ -72,6 +72,9 @@ class FakeEngine implements PlayerEngine {
   Completer<void>? openHold;
   Map<String, String>? lastHeaders;
   bool? pauseInBackground;
+  BoxFit? lastFit;
+  MaterialVideoControlsThemeData? controlsTheme;
+  Future<void> Function()? enterFullscreen, exitFullscreen;
 
   /// What mpv would answer for `idle-active` and `eof-reached`.
   var idle = false;
@@ -147,7 +150,13 @@ class FakeEngine implements PlayerEngine {
     Future<void> Function()? onExitFullscreen,
   }) {
     pauseInBackground = pauseUponEnteringBackgroundMode;
-    return const SizedBox.expand();
+    lastFit = fit;
+    enterFullscreen = onEnterFullscreen;
+    exitFullscreen = onExitFullscreen;
+    return Builder(builder: (context) {
+      controlsTheme = MaterialVideoControlsTheme.maybeOf(context)?.normal;
+      return const SizedBox.expand();
+    });
   }
   @override
   Future<void> dispose() async {}
@@ -178,6 +187,76 @@ void main() {
   });
 
   final failed = find.text("Couldn't play this video");
+
+  testWidgets('DramaWave starts portrait and fit-to-frame, returns to portrait after fullscreen and restores on exit', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+    addTearDown(tester.view.reset);
+    await settings.saveVideoFit(BoxFit.cover);
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      calls.add(call); return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    const Playback drama = (scope: (provider: 'bundled:dev.local.flick.dramawave', titleId: 'dramawave:Show1'),
+      title: 'Drama', subtitle: 'Episode 1', logo: null, poster: null, type: 'series',
+      videoId: 'dramawave:Show1:Ep1', season: 1, episode: 1, meta: null);
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: const PlayerScreen(
+      title: 'Drama', source: 'https://example.test/episode.m3u8', playback: drama)));
+    await tester.pump(); await tester.pump();
+    List<Object?> orientation() => calls.lastWhere((c) => c.method == 'SystemChrome.setPreferredOrientations').arguments as List<Object?>;
+    expect(orientation(), ['DeviceOrientation.portraitUp']);
+    expect(engine.lastFit, BoxFit.contain);
+    expect(engine.controlsTheme!.buttonBarHeight, 128);
+    expect(engine.controlsTheme!.topButtonBarMargin.top, 24);
+    expect(engine.controlsTheme!.bottomButtonBarMargin.bottom, 16);
+    expect(engine.controlsTheme!.seekBarMargin.bottom, 144);
+    await engine.enterFullscreen!();
+    expect(orientation(), ['DeviceOrientation.landscapeLeft', 'DeviceOrientation.landscapeRight']);
+    await engine.exitFullscreen!();
+    expect(orientation(), ['DeviceOrientation.portraitUp']);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(orientation(), isEmpty);
+    expect(settings.videoFit, BoxFit.cover); // Opening a drama must not overwrite the viewer's movie setting.
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  for (final seconds in [60, 200]) {
+    testWidgets('DramaWave ${seconds}s episode hands off only after completion', (tester) async {
+      device.tv = true;
+      const Playback drama = (scope: (provider: 'bundled:dev.local.flick.dramawave', titleId: 'dramawave:Show1'),
+        title: 'Drama', subtitle: 'Episode 1', logo: null, poster: null, type: 'series',
+        videoId: 'dramawave:Show1:Ep1', season: 1, episode: 1, meta: null);
+      final navigator = GlobalKey<NavigatorState>();
+      Object? returned;
+      final result = Object();
+      await tester.pumpWidget(MaterialApp(navigatorKey: navigator, theme: flickTheme(tv: true), home: const SizedBox()));
+      unawaited(navigator.currentState!.push<Object>(MaterialPageRoute(builder: (_) => PlayerScreen(
+        title: 'Drama', source: 'https://example.test/episode.m3u8', playback: drama,
+        next: Future.value((episode: (label: 'E2', title: 'Next drama', thumbnail: null), resolve: () async => result)),
+      ))).then((value) => returned = value));
+      await tester.pump(); await tester.pump(const Duration(milliseconds: 400));
+      engine.duration(Duration(seconds: seconds));
+      engine.playing(true);
+      engine.position(const Duration(milliseconds: 40));
+      engine.position(const Duration(seconds: 2));
+      engine.position(Duration(seconds: seconds - 15));
+      await tester.pump(); await tester.pump(const Duration(seconds: 12));
+      expect(returned, isNull);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      engine.position(Duration(seconds: seconds));
+      engine.playing(false);
+      engine.completed(true);
+      await tester.pump(); await tester.pump(const Duration(seconds: 1)); await tester.pump();
+      expect(returned, same(result));
+      expect(find.byType(PlayerScreen), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      PlayerScreen.handingOff = false;
+    });
+  }
 
   for (final initiallyFullscreen in [false, true]) {
     testWidgets('desktop player restores initial fullscreen=$initiallyFullscreen on exit', (tester) async {

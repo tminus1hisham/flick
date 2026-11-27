@@ -14,7 +14,7 @@ import '../kit/hover_icon.dart';
 import '../kit/route.dart';
 import '../kit/focus.dart';
 import '../history.dart';
-import '../addons.dart' show Subtitle;
+import '../addons.dart' show Subtitle, dramaWaveId;
 import '../addons.dart' as catalog show Video, Meta;
 import '../suggestions.dart';
 import 'completion.dart';
@@ -71,7 +71,7 @@ import 'tv_player.dart';
 import 'episodes.dart';
 import 'volume.dart';
 
-/// Phone Live pages are portrait; fullscreen, movies and TV remain immersive.
+/// Phone Live and DramaWave pages are portrait; fullscreen, movies and TV remain immersive.
 Future<void> setPlayerPresentation({bool portrait = false}) async {
   // Dispatch both before yielding so a quick Back cannot leave a late rotation lock.
   await Future.wait([
@@ -1416,15 +1416,19 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   bool get _portraitLive => widget.live && !device.tv;
+  bool get _dramaWave =>
+      widget.playback?.scope?.provider == 'bundled:$dramaWaveId';
 
-  Future<void> _pagePresentation() =>
-      setPlayerPresentation(portrait: _portraitLive);
+  Future<void> _pagePresentation() => setPlayerPresentation(
+    portrait: _portraitLive || _dramaWave && !device.tv,
+  );
 
   UpNextView _upNextView(NextUp next, Duration position) => upNextView(
     position: position,
-    duration: _player.state.duration,
+    duration: _dramaWave ? Duration.zero : _player.state.duration,
     dismissed: _dismissed,
-    forced: _forced,
+    // Short dramas offer the next episode after the final frame, with no early countdown.
+    forced: _forced || _dramaWave && _completed && !_dismissed,
     autoplay: _autoplay,
     counted: _counted,
     resolving: _resolving,
@@ -1534,7 +1538,11 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<void> _showEpisodes(BuildContext routeContext) async {
     final meta = widget.playback?.meta;
     final resolve = widget.resolveEpisode;
-    if (meta == null || resolve == null || _episodesShowing || _committed || _retrying) {
+    if (meta == null ||
+        resolve == null ||
+        _episodesShowing ||
+        _committed ||
+        _retrying) {
       return;
     }
     _sheetShowing = _episodesShowing = true;
@@ -2223,7 +2231,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _autoPick() async {
-    if (!mounted || (!_started && !_openedPaused) || _retrying || _autoPicking) return;
+    if (!mounted || (!_started && !_openedPaused) || _retrying || _autoPicking) {
+      return;
+    }
     final generation = _trackGeneration;
     _autoPicking = true;
     try {
@@ -2254,7 +2264,11 @@ class _PlayerScreenState extends State<PlayerScreen>
   Set<String> _forcedIds = const {};
 
   void _autoPickSubtitle() {
-    if (!mounted || (!_started && !_openedPaused) || _manual || _autoPicked || _pending != null) {
+    if (!mounted ||
+        (!_started && !_openedPaused) ||
+        _manual ||
+        _autoPicked ||
+        _pending != null) {
       return;
     }
     final preference = settings.subtitleLanguage;
@@ -2539,14 +2553,26 @@ class _PlayerScreenState extends State<PlayerScreen>
     });
   }
 
-  bool get _canRefresh => !_loadingFile && (_started || _openedPaused || _error != null) &&
-      !_starting && !_switching && !_retrying &&
-      !_committed && !_movieAdvancing && !_sheetShowing && !_queueShowing &&
-      !_panel && !_episodesShowing && !_audioPending && _pending == null &&
+  bool get _canRefresh =>
+      !_loadingFile &&
+      (_started || _openedPaused || _error != null) &&
+      !_starting &&
+      !_switching &&
+      !_retrying &&
+      !_committed &&
+      !_movieAdvancing &&
+      !_sheetShowing &&
+      !_queueShowing &&
+      !_panel &&
+      !_episodesShowing &&
+      !_audioPending &&
+      _pending == null &&
       _controlNotice.value == null;
 
   Future<void> _refresh() async {
-    if (!mounted || !_canRefresh || ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted || !_canRefresh || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     final position = _pos;
     final playing = _player.state.playing;
     final rate = _player.state.rate, volume = _player.state.volume;
@@ -2554,8 +2580,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     final subtitle = _selected ?? _player.state.track.subtitle;
     if (audio.id != 'auto') _audioChoice = audio;
     _captionChoice = subtitle.id == 'no'
-        ? (track: SubtitleTrack.no(), url: null, lang: 'und', label: 'Off', detail: '')
-        : _captions.where((c) => c.track.id == subtitle.id).firstOrNull ?? _captionChoice;
+        ? (
+            track: SubtitleTrack.no(),
+            url: null,
+            lang: 'und',
+            label: 'Off',
+            detail: '',
+          )
+        : _captions.where((c) => c.track.id == subtitle.id).firstOrNull ??
+              _captionChoice;
     _saveProgress();
     _countdown?.cancel();
     _countdown = null;
@@ -3204,8 +3237,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// Held here, not read from settings on each build: Video re-applies a
   /// changed `fit`, so a failed save rolling the setting back would move the
   /// picture. The notifier is shared with media_kit's fullscreen route.
-  late final ValueNotifier<BoxFit> _fit = ValueNotifier(settings.videoFit)
-    ..addListener(() => _video.currentState?.update(fit: _fit.value));
+  late final ValueNotifier<BoxFit> _fit = ValueNotifier(
+    _dramaWave ? BoxFit.contain : settings.videoFit,
+  )..addListener(() => _video.currentState?.update(fit: _fit.value));
 
   Future<void> _chooseFit(BoxFit fit) async {
     if (await choosePictureFit(_fit, fit) || !mounted) return;
@@ -3508,8 +3542,11 @@ class _PlayerScreenState extends State<PlayerScreen>
             builder: (context, box) {
               final size = box.biggest;
               final pad = MediaQuery.paddingOf(context);
-              final top = _barHeight + pad.top;
-              final bottom = _barHeight + _seekBarHeight + pad.bottom;
+              final barHeight = _dramaWave && !state.isFullscreen()
+                  ? _barHeight * 2
+                  : _barHeight;
+              final top = barHeight + pad.top;
+              final bottom = barHeight + _seekBarHeight + pad.bottom;
               final skew = (pad.left - pad.right).abs() / 2;
               final side = size.width / 2 - seekMiddle(size.width, skew: skew);
               return Listener(
@@ -3615,7 +3652,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           subtitle: widget.playback?.subtitle,
           buffer: _BufferAhead(_player),
           screen: _companionSupported ? _companionButton() : null,
-          subtitles: _portraitLive
+          subtitles: _portraitLive || _dramaWave
               ? null
               : Semantics(
                   label: 'Subtitles, $_activeSubtitle',
@@ -3823,6 +3860,31 @@ class _PlayerScreenState extends State<PlayerScreen>
               ],
               bottomButtonBarMargin: EdgeInsets.zero,
             )
+          : _dramaWave
+          ? theme.copyWith(
+              topButtonBarMargin: MediaQuery.paddingOf(
+                context,
+              ).copyWith(bottom: 0),
+              bottomButtonBarMargin:
+                  theme.bottomButtonBarMargin +
+                  MediaQuery.paddingOf(context).copyWith(top: 0),
+              buttonBarHeight: _barHeight * 2,
+              seekBarMargin: EdgeInsets.only(
+                left: FlickTokens.railGap + MediaQuery.paddingOf(context).left,
+                right: FlickTokens.railGap + MediaQuery.paddingOf(context).right,
+                bottom: _barHeight * 2 + MediaQuery.paddingOf(context).bottom,
+              ),
+              bottomButtonBar: [
+                Expanded(
+                  child: PortraitPlayerToolbar(
+                    children: [
+                      for (final item in theme.bottomButtonBar)
+                        if (item is! Spacer) item,
+                    ],
+                  ),
+                ),
+              ],
+            )
           : theme,
       fullscreen: theme,
       child: Stack(
@@ -3871,11 +3933,12 @@ class _PlayerScreenState extends State<PlayerScreen>
             Positioned.fill(
               child: SafeArea(
                 child: Padding(
-                  // Clears the 64 dp bottom bar whether it shows or not:
+                  // Clears the bottom bar whether it shows or not:
                   // media_kit keeps the controls' visibility private.
-                  padding: const EdgeInsets.only(
+                  padding: EdgeInsets.only(
                     right: FlickTokens.railGap,
-                    bottom: _barHeight + FlickTokens.railGap,
+                    bottom: (_dramaWave ? _barHeight * 2 : _barHeight) +
+                        FlickTokens.railGap,
                   ),
                   child: Align(
                     alignment: Alignment.bottomRight,

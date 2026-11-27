@@ -13,6 +13,21 @@ const unlockHold = Duration(milliseconds: 800);
 
 enum GestureKind { brightness, volume }
 
+/// Keep every action reachable when the phone toolbar needs more than one row.
+class PortraitPlayerToolbar extends StatelessWidget {
+  const PortraitPlayerToolbar({required this.children, super.key});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    child: Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: children,
+    ),
+  );
+}
+
 /// The same saved playback choices are available without leaving the video.
 class PlaybackOptions extends StatefulWidget {
   const PlaybackOptions({required this.onChanged, super.key});
