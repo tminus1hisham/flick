@@ -152,7 +152,7 @@ void main() {
       // Top to bottom, the order they appear in.
       await _submit(tester, 'nope'); await tester.pumpAndSettle();
       expect(find.text("That isn't a Stremio addon link"), findsOneWidget);
-      final remove = tv ? find.descendant(of: find.ancestor(of: find.text('Northstar'), matching: find.byType(LedgerRow)), matching: find.widgetWithText(FlickButton, 'Remove')) : _tip('Remove Northstar');
+      final remove = tv ? find.text('Northstar') : _tip('Remove Northstar');
       await reveal(remove); await tester.tap(remove); await tester.pumpAndSettle();
       expect(find.text('Northstar removed'), findsOneWidget);
       await tester.tap(find.text('Undo')); await tester.pumpAndSettle();
@@ -177,12 +177,6 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
-    // The row's Remove button is its own stop now, to the right of the row; put the remote on it.
-    String? at() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FlickButton>()?.label;
-    final remove = find.descendant(of: find.ancestor(of: find.text('Northstar'), matching: find.byType(LedgerRow)), matching: find.widgetWithText(FlickButton, 'Remove'));
-    Focus.of(tester.element(find.descendant(of: remove, matching: find.byType(ExcludeSemantics)).first)).requestFocus();
-    await tester.pumpAndSettle();
-    expect(at(), 'Remove');
     final before = FocusManager.instance.primaryFocus;
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pumpAndSettle();

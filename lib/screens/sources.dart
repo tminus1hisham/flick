@@ -146,16 +146,25 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
               ),
             for (final (i, a) in user.indexed)
               if (context.tv)
-                RevealArea(key: ValueKey(a.scopeId), child: LedgerRow(
-                  title: _removed.containsKey(a) ? '${a.name} removed' : a.name,
-                  subtitle: a.capability,
-                  // One keyed button for both states, so focus stays on it through Remove and Undo.
-                  trailing: FlickButton(
-                    _removed.containsKey(a) ? 'Undo' : 'Remove',
-                    key: ValueKey('act ${a.scopeId}'),
-                    kind: _removed.containsKey(a) ? FlickButtonKind.quiet : FlickButtonKind.danger,
-                    onPressed: () => _removed.containsKey(a) ? _undo(a) : _remove(a, i),
+                // The whole row is one remote stop (Down reaches it, Select removes, Select again undoes), keyed so
+                // focus stays on it through Remove and Undo; the trailing word only names the action.
+                RevealArea(key: ValueKey(a.scopeId), child: FocusFrame(
+                  key: ValueKey('act ${a.scopeId}'),
+                  semanticLabel: _removed.containsKey(a) ? 'Undo removing ${a.name}' : 'Remove ${a.name}',
+                  onActivate: () => _removed.containsKey(a) ? _undo(a) : _remove(a, i),
+                  // Clicks too: Windows uses this TV layout with a mouse.
+                  child: Pressable(enabled: true, child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: () => _removed.containsKey(a) ? _undo(a) : _remove(a, i),
+                    child: LedgerRow(
+                    title: _removed.containsKey(a) ? '${a.name} removed' : a.name,
+                    subtitle: a.capability,
+                    trailing: ExcludeSemantics(child: Text(_removed.containsKey(a) ? 'Undo' : 'Remove',
+                        style: FlickTv.body.copyWith(fontWeight: FontWeight.w700,
+                            color: _removed.containsKey(a) ? FlickTokens.textPrimary : FlickTokens.danger))),
                   ),
+                  )),
                 ))
               else AnimatedSwitcher(
                 duration: fade,
