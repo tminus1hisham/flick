@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flick/kit/cached_image.dart';
 import 'package:flick/kit/notice.dart';
 import 'package:flick/kit/pressable.dart';
+import 'package:flick/screens/playback_failure.dart';
 import 'package:flick/screens/upnext.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -146,6 +147,21 @@ void main() {
       node.dispose();
       debugDefaultTargetPlatformOverride = null;
     }
+
+    // —— Playback failure (spec §4) ——
+    PlaybackFailure failure({bool retrying = false, String? episode = 'E04', String? escape = 'Choose another server'}) =>
+        PlaybackFailure(cause: "The source didn't respond or the file can't be played.", retrying: retrying,
+            onRetry: () {}, escapeLabel: escape, onEscape: () {}, episode: episode,
+            context: episode == null ? 'Doctor Strange' : 'Severance · S2 E4', poster: _thumb);
+    for (final scale in [1.0, 1.3]) {
+      await shot('failure-phone-$scale', const Size(640, 360), scale, failure());
+      await shot('failure-phone-portrait-$scale', const Size(360, 640), scale, failure());
+    }
+    await shot('failure-phone-film-retrying', const Size(640, 360), 1, failure(retrying: true, episode: null, escape: 'Back'));
+    await shot('failure-tv', const Size(1920, 1080), 1, failure(), tv: true);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    await shot('failure-desktop-focused', const Size(1280, 720), 1, failure(), focusIn: find.byType(PlaybackFailure));
+    debugDefaultTargetPlatformOverride = null;
 
     // —— Buttons: kinds × states ——
     Widget matrix() => Padding(
