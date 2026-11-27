@@ -319,18 +319,22 @@ class _SeasonRowState extends State<_SeasonRow> {
             : availableStatus;
         final width = fixedWidth + statusWidth;
 
+        // On TV the whole row is the remote stop (below), so the action is its label here; the phone gets a button.
         final actionButton = SizedBox(
           width: actionWidth,
           child: label == null
               ? null
               : Align(
+                  // TV: start-aligned in a fixed slot, so the word never shifts as the phase changes it.
                   alignment: tv ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
-                  child: FlickButton(
-                    label,
-                    kind: FlickButtonKind.quiet,
-                    semanticsLabel: seasonActionSemantics(view),
-                    onPressed: action,
-                  ),
+                  child: tv
+                      ? Text(label, style: _actionStyle(context).copyWith(fontWeight: FontWeight.w700))
+                      : FlickButton(
+                          label,
+                          kind: FlickButtonKind.quiet,
+                          semanticsLabel: seasonActionSemantics(view),
+                          onPressed: action,
+                        ),
                 ),
         );
 
@@ -347,10 +351,6 @@ class _SeasonRowState extends State<_SeasonRow> {
               ),
             ),
             child: Row(children: [
-              // On TV the action leads the row: Down from the season chips must land on it, and focus traversal
-              // follows horizontal overlap now that the button no longer spans the whole row. It sits outside the
-              // switcher so focus survives phase changes.
-              if (tv) ...[actionButton, const SizedBox(width: FlickTokens.grid * 4)],
               SizedBox(
                 width: iconWidth + iconGap + statusWidth,
                 child: AnimatedSwitcher(
@@ -380,7 +380,8 @@ class _SeasonRowState extends State<_SeasonRow> {
                 style: style,
               ),
             )),
-              if (!tv) ...[const SizedBox(width: FlickTokens.grid * 2), actionButton],
+              SizedBox(width: actionGap),
+              actionButton,
             ]),
           ),
         );
@@ -392,7 +393,26 @@ class _SeasonRowState extends State<_SeasonRow> {
             explicitChildNodes: true,
             label: seasonStatus(view),
             liveRegion: _announce,
-            child: content,
+            // TV: one remote stop spanning the row (Down from the season chips lands on it; it sits outside the
+            // phase switcher, so focus survives phase changes). Clicks work too: Windows uses this layout.
+            child: tv
+                ? ExcludeFocus(
+                    excluding: action == null,
+                    child: FocusFrame(
+                      semanticLabel: seasonActionSemantics(view),
+                      onActivate: action,
+                      child: Pressable(
+                        enabled: action != null,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          excludeFromSemantics: true,
+                          onTap: action,
+                          child: ExcludeSemantics(child: content),
+                        ),
+                      ),
+                    ),
+                  )
+                : content,
           ),
         );
       },
