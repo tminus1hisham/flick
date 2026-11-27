@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flick/kit/dial.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/settings.dart';
-import 'package:flick/screens/sources.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -87,7 +86,7 @@ void main() {
     final store = _Store(tester)..fail = true;
     await _pump(tester);
     await tester.tap(find.text('Autoplay previews')); await tester.pumpAndSettle();
-    final live = tester.getSemantics(find.byType(InlineFailure)).getSemanticsData();
+    final live = tester.getSemantics(find.bySemanticsLabel(RegExp('Could not save Autoplay previews'))).getSemanticsData();
     expect(live.label, contains('Retry available'));
     expect(live.label, contains('Could not save Autoplay previews. Still Off.'));
     // Hold the retry's write open: the old failure must already be gone, so the next one is a new node.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flick/addons.dart';
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/screens/sources.dart';
 import 'package:flick/screens/settings.dart';
 import 'package:flick/state.dart';
@@ -97,6 +98,9 @@ Future<void> _pump(WidgetTester tester, {double textScale = 1, bool tv = false, 
   ));
 }
 
+/// FlickButton shows its Tooltip only on desktop; elsewhere the tooltip text is a property.
+Finder _tip(String tip) => find.byWidgetPredicate((w) => w is FlickButton && w.tooltip == tip);
+
 Future<void> _open(WidgetTester tester) async {
   if (find.byType(TextField).evaluate().isNotEmpty) return;
   await tester.tap(find.byTooltip('Add a source'));
@@ -107,9 +111,9 @@ Future<void> _submit(WidgetTester tester, String link) async {
   await _open(tester);
   await tester.enterText(find.byType(TextField), link);
   await tester.pumpAndSettle(); // the field scrolls its caret into view first
-  await tester.ensureVisible(find.byType(FilledButton));
+  await tester.ensureVisible(find.widgetWithText(FlickButton, 'Add source'));
   await tester.pumpAndSettle();
-  await tester.tap(find.byType(FilledButton));
+  await tester.tap(find.widgetWithText(FlickButton, 'Add source'));
 }
 
 void main() {
@@ -148,7 +152,7 @@ void main() {
       // Top to bottom, the order they appear in.
       await _submit(tester, 'nope'); await tester.pumpAndSettle();
       expect(find.text("That isn't a Stremio addon link"), findsOneWidget);
-      final remove = tv ? find.text('Northstar') : find.byTooltip('Remove Northstar');
+      final remove = tv ? find.descendant(of: find.ancestor(of: find.text('Northstar'), matching: find.byType(LedgerRow)), matching: find.widgetWithText(FlickButton, 'Remove')) : _tip('Remove Northstar');
       await reveal(remove); await tester.tap(remove); await tester.pumpAndSettle();
       expect(find.text('Northstar removed'), findsOneWidget);
       await tester.tap(find.text('Undo')); await tester.pumpAndSettle();
@@ -173,6 +177,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
+    // The row's Remove button is its own stop now, to the right of the row; put the remote on it.
+    String? at() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FlickButton>()?.label;
+    final remove = find.descendant(of: find.ancestor(of: find.text('Northstar'), matching: find.byType(LedgerRow)), matching: find.widgetWithText(FlickButton, 'Remove'));
+    Focus.of(tester.element(find.descendant(of: remove, matching: find.byType(ExcludeSemantics)).first)).requestFocus();
+    await tester.pumpAndSettle();
+    expect(at(), 'Remove');
     final before = FocusManager.instance.primaryFocus;
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pumpAndSettle();
@@ -233,8 +243,8 @@ void main() {
     final cinemeta = tester.getSemantics(find.text('Cinemeta'));
     expect(cinemeta, isNot(isSemantics(hasToggledState: true)));
     expect(cinemeta.label, contains('Built-in, always enabled'));
-    expect(find.byTooltip('Remove Northstar'), findsOneWidget);
-    expect(find.byTooltip('Remove WatchHub'), findsNothing);
+    expect(_tip('Remove Northstar'), findsOneWidget);
+    expect(_tip('Remove WatchHub'), findsNothing);
     semantics.dispose();
   });
 
@@ -291,11 +301,11 @@ void main() {
 
   testWidgets('removing shows an inline Undo row; Undo restores at the same position', (tester) async {
     await _pump(tester);
-    await tester.tap(find.byTooltip('Remove Northstar'));
+    await tester.tap(_tip('Remove Northstar'));
     await tester.pumpAndSettle();
     expect(find.text('Northstar removed'), findsOneWidget);
     expect(tester.getTopLeft(find.text('Northstar removed')).dy, lessThan(tester.getTopLeft(find.text('Atlas')).dy));
-    expect(find.byTooltip('Remove Northstar'), findsNothing);
+    expect(_tip('Remove Northstar'), findsNothing);
 
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../kit/dial.dart';
 import '../kit/choice.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/sheet.dart';
 import '../kit/tv_surface.dart';
 import '../state.dart';
@@ -118,15 +120,13 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   Widget? _failureAt(String slot) {
     final failure = _failure;
     if (failure == null || failure.slot != slot) return null;
-    return InlineFailure(key: _failureKey, message: failure.message, semanticLabel: '${failure.message} Retry available.',
-      action: TvControl(child: TextButton(
-      // Cleared first, so a repeated failure builds a new live region and is announced again.
-      onPressed: () {
-        setState(() => _failure = null);
-        _save(slot, failure.write, failure.describe);
-      },
-      child: const Text('Retry'),
-    )));
+    return FlickNotice(key: _failureKey, layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: failure.message,
+      actions: [FlickButton('Retry',
+        // Cleared first, so a repeated failure builds a new live region and is announced again.
+        onPressed: () {
+          setState(() => _failure = null);
+          _save(slot, failure.write, failure.describe);
+        })]);
   }
 
   /// One list slot for a control and its failure, so the failure appearing or clearing never shifts the rows below
@@ -405,10 +405,11 @@ class _SubtitleOptionsState extends State<_SubtitleOptions> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       ToggleRow(title: title, subtitle: subtitle, on: on, onTap: () => _set(title, !on, save)),
       if (failure != null && failure.title == title)
-        InlineFailure(
-          message: 'Could not save $title. Still ${on ? 'On' : 'Off'}.',
-          semanticLabel: 'Could not save $title. Still ${on ? 'On' : 'Off'}. Retry available.',
-          action: TvControl(child: TextButton(onPressed: () => _set(title, failure.on, save), child: const Text('Retry'))),
+        FlickNotice(
+          layout: NoticeLayout.inline,
+          glyph: LedgerGlyph.source,
+          sentence: 'Could not save $title. Still ${on ? 'On' : 'Off'}.',
+          actions: [FlickButton('Retry', onPressed: () => _set(title, failure.on, save))],
         ),
     ]);
   }

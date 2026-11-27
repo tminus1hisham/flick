@@ -3,9 +3,10 @@ import 'dart:convert';
 import 'package:flick/addons.dart';
 import 'package:flick/backup.dart';
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/notice.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/screens/backup.dart';
 import 'package:flick/screens/backup_sheet.dart';
-import 'package:flick/screens/sources.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -63,7 +64,7 @@ Future<void> _press(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-Finder _button(String label) => find.widgetWithText(TextButton, label);
+Finder _button(String label) => find.widgetWithText(FlickButton, label);
 
 void main() {
   testWidgets('with no added sources, Back up goes straight to the picker and names the file', (tester) async {
@@ -81,7 +82,7 @@ void main() {
     await _pump(tester, {});
     await _press(tester, _button('Back up'));
     expect(find.textContaining('Saved'), findsNothing);
-    expect(find.byType(InlineFailure), findsNothing);
+    expect(find.byType(FlickNotice), findsNothing);
     expect(find.text('My List, sources, history and settings.'), findsOneWidget);
     expect(picker.calls, ['save']);
   });
@@ -129,7 +130,7 @@ void main() {
     expect(find.bySemanticsLabel('Made 6 Nov 2026'), findsOneWidget);
     expect(saved.myList.single.name, 'Here before');
 
-    await _press(tester, find.widgetWithText(FilledButton, 'Restore'));
+    await _press(tester, find.widgetWithText(FlickButton, 'Restore').last);
     expect(saved.myList.single.name, 'Restored film');
     expect(settings.autoplayNext, isFalse);
     expect(find.text('Restored the 6 Nov backup'), findsOneWidget);
@@ -146,7 +147,7 @@ void main() {
     _Picker(tester).open = _backup({'myList': '[]'});
     await _pump(tester, {'myList': jsonEncode([{'id': 'tt2', 'type': 'movie', 'name': 'Here before'}])});
     await _press(tester, _button('Restore'));
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Cancel'));
+    await tester.tap(find.widgetWithText(FlickButton, 'Cancel'));
     await tester.pumpAndSettle();
     expect(saved.myList.single.name, 'Here before');
     expect(find.textContaining('Restored'), findsNothing);
@@ -184,7 +185,7 @@ void main() {
     expect(find.bySemanticsLabel('Continue Watching, 100'), findsOneWidget);
     expect(tester.takeException(), isNull);
     // Pinned: both actions are on screen without scrolling, however long the facts run.
-    for (final action in [find.widgetWithText(FilledButton, 'Restore'), find.widgetWithText(OutlinedButton, 'Cancel')]) {
+    for (final action in [find.widgetWithText(FlickButton, 'Restore').last, find.widgetWithText(FlickButton, 'Cancel')]) {
       final box = tester.getRect(action);
       expect(box.bottom, lessThanOrEqualTo(640), reason: '$action');
       expect(box.height, greaterThanOrEqualTo(48));
@@ -199,7 +200,7 @@ void main() {
     Future<String?> focused(Widget sheet) async {
       await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: flickTheme(tv: true), shortcuts: tvShortcuts, home: Scaffold(body: sheet)));
       await tester.pumpAndSettle();
-      return FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TvActionButton>()?.label;
+      return FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FlickButton>()?.label;
     }
     expect(await focused(BackupSheet(onRestore: () {}, summary: const BackupSummary())), 'Restore');
     expect(await focused(const BackupSourcesSheet(sources: [('Mine', 'https://mine.example')])), 'Leave out');

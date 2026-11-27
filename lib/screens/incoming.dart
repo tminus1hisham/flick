@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 import '../addons.dart';
 import '../incoming.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/sheet.dart';
 import '../kit/task_panel.dart';
-import '../kit/tv_surface.dart';
 import '../playback.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -111,33 +112,23 @@ class _IncomingSheetState extends State<IncomingSheet> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Semantics(
-              liveRegion: true,
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Icons.error_outline, size: 16, color: FlickTokens.danger),
-                const SizedBox(width: 8),
-                Expanded(child: Text(_error!, style: FlickText.metadata.copyWith(color: FlickTokens.danger))),
-              ]),
-            ),
+            FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: _error!),
           ],
     ], actions: [
             // On TV focus starts on the safe choice, so a stray Select opens nothing.
-            TvControl(
-              child: TextButton(
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                autofocus: context.tv || closeOnly,
-                onPressed: () => Navigator.pop(context),
-                child: Text(closeOnly ? 'Close' : 'Cancel'),
-              ),
+            FlickButton(
+              closeOnly ? 'Close' : 'Cancel',
+              kind: FlickButtonKind.quiet,
+              autofocus: context.tv || closeOnly,
+              onPressed: () => Navigator.pop(context),
             ),
             if (!closeOnly)
-              TvControl(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: _busy ? null : _confirm,
-                  child: Text(action),
-                ),
-              ),    ]);
+              FlickButton(
+                action,
+                kind: FlickButtonKind.primary,
+                onPressed: _busy ? null : _confirm,
+              ),
+    ]);
   }
 }
 

@@ -8,6 +8,8 @@ import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/refresh.dart';
 import '../kit/tv_surface.dart';
 import 'home.dart' show HomeAction;
@@ -144,11 +146,17 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
               ),
             for (final (i, a) in user.indexed)
               if (context.tv)
-                RevealArea(child: TvControl(key: ValueKey(a.scopeId), child: TextButton(
-                  onPressed: () => _removed.containsKey(a) ? _undo(a) : _remove(a, i),
-                  child: LedgerRow(title: _removed.containsKey(a) ? '${a.name} removed' : a.name,
-                    subtitle: a.capability, trailing: Text(_removed.containsKey(a) ? 'Undo' : 'Remove')),
-                )))
+                RevealArea(key: ValueKey(a.scopeId), child: LedgerRow(
+                  title: _removed.containsKey(a) ? '${a.name} removed' : a.name,
+                  subtitle: a.capability,
+                  // One keyed button for both states, so focus stays on it through Remove and Undo.
+                  trailing: FlickButton(
+                    _removed.containsKey(a) ? 'Undo' : 'Remove',
+                    key: ValueKey('act ${a.scopeId}'),
+                    kind: _removed.containsKey(a) ? FlickButtonKind.quiet : FlickButtonKind.danger,
+                    onPressed: () => _removed.containsKey(a) ? _undo(a) : _remove(a, i),
+                  ),
+                ))
               else AnimatedSwitcher(
                 duration: fade,
                 child: _removed.containsKey(a)
@@ -159,11 +167,13 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
                         child: LedgerRow(
                           title: a.name,
                           subtitle: a.capability,
-                          trailing: TvControl(child: HoverIcon(child: IconButton(
+                          trailing: HoverIcon(child: FlickButton.icon(
+                            Icons.remove_circle_outline,
+                            label: 'Remove ${a.name}',
                             tooltip: 'Remove ${a.name}',
-                            icon: const Icon(Icons.remove_circle_outline),
+                            kind: FlickButtonKind.danger,
                             onPressed: () => _remove(a, i),
-                          ))),
+                          )),
                         ),
                       ),
               ),
@@ -175,9 +185,11 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
                 mainAxisSize: MainAxisSize.min, children: [
                 a.locked ? _LockedRow(a) : _switchRow(a),
                 if (_toggleError case (:final addon, :final on, :final error) when addon == a)
-                  InlineFailure(
-                    message: friendlyError(error),
-                    action: TvControl(child: TextButton(onPressed: () => _toggle(a, on), child: const Text('Retry'))),
+                  FlickNotice(
+                    layout: NoticeLayout.inline,
+                    glyph: LedgerGlyph.source,
+                    sentence: friendlyError(error),
+                    actions: [FlickButton('Retry', onPressed: () => _toggle(a, on))],
                   ),
               ]),
           ],
@@ -232,11 +244,11 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
           ),
         ),
         const SizedBox(height: 8),
-        TvControl(child: FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        FlickButton(
+          _busy ? 'Checking link…' : 'Add source',
+          kind: FlickButtonKind.primary,
           onPressed: _busy ? null : _add,
-          child: Text(_busy ? 'Checking link…' : 'Add source'),
-        )),
+        ),
       ],
     ),
   );
@@ -402,10 +414,12 @@ class _UndoRow extends StatelessWidget {
     liveRegion: true,
     child: LedgerRow(
       title: '${addon.name} removed',
-      trailing: TvControl(child: TextButton(
+      trailing: FlickButton(
+        'Undo',
+        kind: FlickButtonKind.quiet,
+        semanticsLabel: 'Undo removing ${addon.name}',
         onPressed: onUndo,
-        child: Text('Undo', semanticsLabel: 'Undo removing ${addon.name}'),
-      )),
+      ),
     ),
   );
 }
@@ -601,14 +615,15 @@ class _UpdateRowState extends State<UpdateRow> {
               label: r == null ? 'Checking for updates' : 'Starting the download',
               child: const Padding(padding: EdgeInsets.only(top: 6), child: Skeleton(width: 140, height: 12, radius: 4)),
             ) : null,
-            trailing: TvControl(child: TextButton(
-              onPressed: _busy ? null : action,
-              child: Text(r == null ? 'Check' : 'Install'),
-            )),
+            trailing: FlickButton(r == null ? 'Check' : 'Install', onPressed: _busy ? null : action),
           ),
           if (error != null && !_busy)
-            InlineFailure(message: error, semanticLabel: '$error Retry available.',
-              action: TvControl(child: TextButton(onPressed: action, child: const Text('Retry')))),
+            FlickNotice(
+              layout: NoticeLayout.inline,
+              glyph: LedgerGlyph.source,
+              sentence: error,
+              actions: [FlickButton('Retry', onPressed: action)],
+            ),
         ],
       ),
     );
