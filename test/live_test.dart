@@ -7,6 +7,7 @@ import 'package:flick/screens/live.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flick/kit/live_loading.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -358,7 +359,7 @@ void main() {
       expect(find.text('Barcelona vs Madrid'), findsOneWidget);
       await tester.enterText(search, 'Arsenal');
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Clear search'));
+      await tester.tap(byFlick('Clear search'));
       await tester.pumpAndSettle();
       expect(find.text('Barcelona vs Madrid'), findsOneWidget);
       expect(client.requests, [1]);
@@ -395,3 +396,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
+
+/// A FlickButton by its label; the kit adds a Tooltip only on desktop.
+Finder byFlick(String label) => find.byWidgetPredicate((w) => w is FlickButton && w.label == label);

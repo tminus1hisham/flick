@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../kit/focus.dart';
 import '../kit/choice.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/queue_controls.dart';
 import '../kit/live_loading.dart';
 import '../live.dart';
@@ -116,17 +118,15 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
             child: Text(_notice!, style: FlickText.metadata.copyWith(color: FlickTokens.success)))),
           if (!_server) ...[
             _heading('Queued games', count: liveQueue.items.length),
-            if (liveQueue.items.isEmpty) _empty(Icons.playlist_add, 'No games queued yet.'),
+            if (liveQueue.items.isEmpty) _empty('No games queued yet.', LedgerGlyph.empty),
             if (liveQueue.items.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: QueueTextButton(
               onPressed: _switching ? null : () => _loadChannels(liveQueue.items.first),
-              style: _pill(accent: true),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.skip_next_rounded, size: 20), SizedBox(width: 6), Flexible(child: Text('Next game'))]))),
+              kind: FlickButtonKind.primary, icon: Icons.skip_next_rounded, label: 'Next game')),
             for (final (i, event) in liveQueue.items.indexed) RevealArea(child: Padding(
               key: ValueKey((event.sport, event.id)), padding: const EdgeInsets.only(bottom: 8),
               child: DecoratedBox(decoration: _card(), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                QueueTextButton(onPressed: _switching ? null : () => _loadChannels(event), style: _tile(),
-                  child: Row(children: [
+                _row(_switching ? null : () => _loadChannels(event),
+                  Row(children: [
                     _badge('${i + 1}'), const SizedBox(width: 12),
                     Expanded(child: _titles(event.name, event.league)),
                     const Icon(Icons.chevron_right, color: FlickTokens.textSecondary),
@@ -140,15 +140,15 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
           ],
           if (_choosing != null) ...[
             _heading(_choosing!.name),
-            if (!_loading && _channels.isEmpty && _error == null) _empty(Icons.live_tv_outlined, 'No channels are available for this game yet.'),
+            if (!_loading && _channels.isEmpty && _error == null) _empty('No channels are available for this game yet.', LedgerGlyph.noStreams),
             for (final channel in _channels) RevealArea(child: Builder(builder: (context) {
               final current = _current.id == _choosing!.id && _current.sport == _choosing!.sport &&
                 _channel.id == channel.id && _channel.site == channel.site;
               return Padding(padding: const EdgeInsets.only(bottom: 8), child: Semantics(selected: current,
-                child: QueueTextButton(
-                  onPressed: !channel.available || _switching ? null : () => _switch(_choosing!, channel),
-                  style: _tile(current: current, card: true),
-                  child: Row(children: [
+                child: _row(
+                  !channel.available || _switching ? null : () => _switch(_choosing!, channel),
+                  current: current, card: true,
+                  Row(children: [
                     _badge(null, icon: current ? Icons.check : Icons.play_arrow, hot: current), const SizedBox(width: 12),
                     Expanded(child: Text('${channel.name}${channel.available ? '' : ' · Unavailable'}', style: FlickText.cardTitle)),
                     if (current) Text('Now playing', style: FlickText.metadata.copyWith(color: FlickTokens.accent)),
@@ -156,10 +156,10 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
             })),
           ],
           if (_error != null) ...[
-            Semantics(liveRegion: true, child: Text(_error!, style: FlickText.body.copyWith(color: FlickTokens.warning))),
-            Padding(padding: const EdgeInsets.only(top: 8), child: Align(alignment: Alignment.centerLeft, child: QueueTextButton(
-              onPressed: _switching ? null : () => _choosing == null ? _loadEvents() : _loadChannels(_choosing!),
-              style: _pill(accent: true), child: const Text('Retry')))),
+            FlickNotice(sentence: _error!, glyph: LedgerGlyph.source, layout: NoticeLayout.inline, actions: [
+              FlickButton('Retry', notice: true,
+                onPressed: _switching ? null : () => _choosing == null ? _loadEvents() : _loadChannels(_choosing!)),
+            ]),
           ],
           if (!_server) ...[
             const SizedBox(height: 20),
@@ -170,11 +170,11 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
                   onSelected: _switching ? null : (_) { _sport = sport.key; _loadEvents(); })),
             ])),
             const SizedBox(height: 12),
-            QueueFocus(child: TextField(controller: _search, onChanged: (_) => setState(() {}),
+            TextField(controller: _search, onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(labelText: 'Search games', hintText: 'Team, game or league',
-                prefixIcon: Icon(Icons.search)))),
+                prefixIcon: Icon(Icons.search))),
             const SizedBox(height: 12),
-            if (!_loading && events.isEmpty) _empty(Icons.search_off, 'No games match your search.'),
+            if (!_loading && events.isEmpty) FlickNotice(sentence: 'No games match your search.', resultCount: 0, layout: NoticeLayout.inline),
             for (final event in events) RevealArea(child: Padding(padding: const EdgeInsets.only(bottom: 8),
               child: DecoratedBox(decoration: _card(), child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -184,12 +184,9 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
                       final added = liveQueue.add(event);
                       setState(() => _notice = added ? 'Added ${event.name} to queue.' : '${event.name} is already queued.');
                     },
-                    style: _pill(done: liveQueue.contains(event), compact: true),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(liveQueue.contains(event) ? Icons.check : Icons.playlist_add, size: 16),
-                      const SizedBox(width: 4),
-                      Flexible(child: Text(liveQueue.contains(event) ? 'Already queued' : 'Add to queue')),
-                    ]))),
+                    kind: liveQueue.contains(event) ? FlickButtonKind.quiet : FlickButtonKind.secondary,
+                    icon: liveQueue.contains(event) ? Icons.check : Icons.playlist_add,
+                    label: liveQueue.contains(event) ? 'Already queued' : 'Add to queue')),
                 ]))))),
           ],
         ])),
@@ -201,22 +198,22 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
     borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
     border: Border.all(color: current ? FlickTokens.accent : FlickTokens.outline.withValues(alpha: 0.5), width: current ? 1.5 : 1));
 
-  /// A full-width row button; with [card] it draws its own card (server rows), otherwise it sits inside one.
-  ButtonStyle _tile({bool current = false, bool card = false}) => TextButton.styleFrom(
-    foregroundColor: FlickTokens.textPrimary, disabledForegroundColor: FlickTokens.textSecondary,
-    backgroundColor: card ? FlickTokens.surface2 : null, alignment: Alignment.centerLeft,
-    minimumSize: const Size.fromHeight(FlickTokens.minTouchTarget),
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-      side: card ? BorderSide(color: current ? FlickTokens.accent : FlickTokens.outline.withValues(alpha: 0.5), width: current ? 1.5 : 1) : BorderSide.none));
-
-  ButtonStyle _pill({bool accent = false, bool done = false, bool compact = false}) => TextButton.styleFrom(
-    foregroundColor: accent ? FlickTokens.onAccent : done ? FlickTokens.success : FlickTokens.textPrimary,
-    backgroundColor: accent ? FlickTokens.accent : done ? null : FlickTokens.surface2,
-    minimumSize: Size(FlickTokens.minTouchTarget, compact ? 32 : FlickTokens.minTouchTarget),
-    tapTargetSize: MaterialTapTargetSize.padded,
-    padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16), textStyle: compact ? FlickText.metadata : FlickText.button,
-    shape: StadiumBorder(side: accent ? BorderSide.none : BorderSide(color: done ? FlickTokens.success.withValues(alpha: 0.5) : FlickTokens.outline.withValues(alpha: 0.5))));
+  /// A full-width row; with [card] it draws its own card (server rows), otherwise it sits inside one.
+  Widget _row(VoidCallback? onTap, Widget child, {bool current = false, bool card = false}) => ExcludeFocus(
+    excluding: onTap == null,
+    child: FocusFrame(
+      radius: FlickTokens.controlRadius, onActivate: onTap,
+      child: Pressable(enabled: onTap != null, child: GestureDetector(
+        behavior: HitTestBehavior.opaque, onTap: onTap,
+        child: Opacity(opacity: onTap == null ? 0.38 : 1, child: Container(
+          constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: card ? _card(current: current) : null,
+          child: child,
+        )),
+      )),
+    ),
+  );
 
   Widget _badge(String? text, {IconData? icon, bool hot = false}) => Container(width: 32, height: 32, alignment: Alignment.center,
     decoration: BoxDecoration(shape: BoxShape.circle, color: hot ? FlickTokens.accent : FlickTokens.surface1),
@@ -235,12 +232,8 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
         child: Text('$count', style: FlickText.metadata.copyWith(color: FlickTokens.textSecondary))),
     ]));
 
-  Widget _empty(IconData icon, String text) => Container(margin: const EdgeInsets.only(bottom: 8),
-    padding: const EdgeInsets.all(16), decoration: _card(),
-    child: Row(children: [
-      Icon(icon, color: FlickTokens.textSecondary), const SizedBox(width: 12),
-      Expanded(child: Text(text, style: FlickText.body.copyWith(color: FlickTokens.textSecondary))),
-    ]));
+  Widget _empty(String text, LedgerGlyph glyph) =>
+    FlickNotice(sentence: text, glyph: glyph, layout: NoticeLayout.inline);
 
   /// Queue / Server switch: one rounded track, the selected segment filled with the accent.
   Widget _tabs() => Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -252,13 +245,6 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
       ])));
 
   Widget _segment(String label, IconData icon, bool selected, VoidCallback onPressed) => Semantics(selected: selected,
-    child: QueueTextButton(onPressed: _switching ? null : onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: selected ? FlickTokens.onAccent : FlickTokens.textSecondary,
-        backgroundColor: selected ? FlickTokens.accent : null, textStyle: FlickText.button,
-        minimumSize: const Size(48, 44),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FlickTokens.controlRadius))),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 18), const SizedBox(width: 8), Flexible(child: Text(label)),
-      ])));
+    child: QueueTextButton(onPressed: _switching ? null : onPressed, label: label, icon: icon,
+      kind: selected ? FlickButtonKind.primary : FlickButtonKind.quiet));
 }

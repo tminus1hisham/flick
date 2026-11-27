@@ -1,34 +1,31 @@
 import 'package:flutter/material.dart';
 
-import 'tv_surface.dart';
-import 'hover_icon.dart';
+import 'pressable.dart';
 
-/// Retain each Material control's focus owner and the shared quiet feedback.
-class QueueFocus extends StatelessWidget {
-  const QueueFocus({required this.child, super.key});
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => TvControl(child: child);
-}
-
+/// Quiet text action for the queue and Live screens; the label comes from [label] or a plain `Text` [child].
 class QueueTextButton extends StatelessWidget {
-  const QueueTextButton({required this.onPressed, required this.child, this.style, super.key});
+  const QueueTextButton({required this.onPressed, this.label, this.child, this.kind = FlickButtonKind.quiet, this.icon, super.key})
+    : assert(label != null || child is Text);
   final VoidCallback? onPressed;
-  final Widget child;
-  final ButtonStyle? style;
+  final String? label;
+  final Widget? child;
+  final FlickButtonKind kind;
+  final IconData? icon;
   @override
-  Widget build(BuildContext context) => QueueFocus(child: TextButton(onPressed: onPressed, style: style, child: child));
+  Widget build(BuildContext context) =>
+    FlickButton(label ?? (child! as Text).data!, onPressed: onPressed, kind: kind, icon: icon);
 }
 
+/// Quiet icon action; [tooltip] is its label and [icon] is an `Icon`.
 class QueueIconButton extends StatelessWidget {
   const QueueIconButton({required this.onPressed, required this.icon, required this.tooltip,
-    this.focusNode, this.autofocus = false, super.key});
+    this.focusNode, this.autofocus = false, super.key}) : assert(icon is Icon);
   final VoidCallback? onPressed;
   final Widget icon;
   final String tooltip;
   final FocusNode? focusNode;
   final bool autofocus;
   @override
-  Widget build(BuildContext context) => QueueFocus(child: HoverIcon(child: IconButton(onPressed: onPressed,
-    icon: icon, tooltip: tooltip, focusNode: focusNode, autofocus: autofocus)));
+  Widget build(BuildContext context) => FlickButton.icon((icon as Icon).icon!, label: tooltip, tooltip: tooltip,
+    onPressed: onPressed, focusNode: focusNode, autofocus: autofocus);
 }

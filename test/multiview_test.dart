@@ -8,6 +8,7 @@ import 'package:flick/player_keys.dart';
 import 'package:flick/screens/live_multiview.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -287,13 +288,13 @@ void main() {
     f.view.add(event(1), 4); f.view.add(event(2), 4);
     await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: LiveMultiviewScreen(controller: f.view, managePriority: false)));
     await tester.pumpAndSettle();
-    final back = find.byTooltip('Back 10 seconds in Game 2');
-    expect(tester.widget<IconButton>(find.ancestor(of: back, matching: find.byType(IconButton))).onPressed, isNull);
+    final back = byFlick('Back 10 seconds in Game 2');
+    expect(tester.widget<FlickButton>(back).onPressed, isNull);
     f.players.last..position = const Duration(seconds: 60)
       ..range.value = (start: Duration.zero, end: const Duration(seconds: 70));
     await tester.pump();
     await activate(tester, back); await tester.pump();
-    await activate(tester, find.byTooltip('Forward 10 seconds in Game 2')); await tester.pump();
+    await activate(tester, byFlick('Forward 10 seconds in Game 2')); await tester.pump();
     expect(f.players.last.seeks.map((d) => d.inSeconds), [50, 60]);
     expect(f.players.first.seeks, isEmpty);
     await tester.pumpWidget(const SizedBox());
@@ -315,8 +316,8 @@ void main() {
     await tester.tap(find.text('Watch 2')); await tester.pumpAndSettle();
     expect(f.view.tiles.length, 2);
     expect(f.players.map((p) => p.opens), [1, 1]);
-    await activate(tester, find.byTooltip('Remove Game 1')); await tester.pumpAndSettle();
-    await activate(tester, find.byTooltip('Remove Game 2')); await tester.pumpAndSettle();
+    await activate(tester, byFlick('Remove Game 1')); await tester.pumpAndSettle();
+    await activate(tester, byFlick('Remove Game 2')); await tester.pumpAndSettle();
     expect(find.text('Choose 2–2 games'), findsOneWidget);
     expect(f.view.tiles, isEmpty);
     await tester.pumpWidget(const SizedBox());
@@ -336,7 +337,7 @@ void main() {
     expect(f.view.selected!.event.id, 2);
     await tester.pump(const Duration(seconds: 4)); await tester.pumpAndSettle();
     final handle = tester.ensureSemantics();
-    final servers = find.byTooltip('Servers for Game 1');
+    final servers = byFlick('Servers for Game 1');
     final node = tester.getSemantics(servers);
     expect(node.getSemanticsData().hasAction(SemanticsAction.didGainAccessibilityFocus), isTrue);
     node.owner!.performAction(node.id, SemanticsAction.didGainAccessibilityFocus);
@@ -387,7 +388,7 @@ void main() {
       final otherVideo = tester.getRect(find.byKey(const ValueKey('video-1')));
       final cell = tester.getRect(find.byKey(ObjectKey(f.view.tiles.first)));
       final serverFocus = Focus.of(tester.element(find.byIcon(Icons.dns_outlined).first));
-      await activate(tester, find.byTooltip('Servers for Game 1')); await tester.pumpAndSettle();
+      await activate(tester, byFlick('Servers for Game 1')); await tester.pumpAndSettle();
       final panel = find.byKey(const ValueKey('servers-1-1'));
       final bounds = tester.getRect(panel);
       expect(cell.contains(bounds.topLeft), true);
@@ -395,23 +396,23 @@ void main() {
       expect(bounds.overlaps(otherVideo), false);
       expect(find.text('Multiview · ${sample.$3}/${sample.$3}'), findsOneWidget);
       expect(tester.element(find.byKey(const ValueKey('video-0'))), same(video));
-      await activate(tester, find.byTooltip('Listen to Game 2')); await tester.pumpAndSettle();
+      await activate(tester, byFlick('Listen to Game 2')); await tester.pumpAndSettle();
       expect(f.view.selected!.event.id, 2);
       expect(panel, findsOneWidget);
-      await tester.ensureVisible(find.text('Server 11'));
+      await tester.ensureVisible(find.text('Server 11')); await tester.pump();
       await tester.tap(find.text('Server 11')); await tester.pumpAndSettle();
       expect(panel, findsNothing);
       expect(f.view.tiles.first.channel!.id, 11);
       expect(f.players.first.opens, 2);
       expect(f.players.skip(1).map((p) => p.opens), everyElement(1));
       expect(serverFocus.hasFocus, true);
-      await activate(tester, find.byTooltip('Servers for Game 1')); await tester.pumpAndSettle();
+      await activate(tester, byFlick('Servers for Game 1')); await tester.pumpAndSettle();
       await tester.binding.handlePopRoute(); await tester.pumpAndSettle();
       expect(panel, findsNothing);
       expect(f.view.tiles.length, sample.$3);
       expect(serverFocus.hasFocus, true);
-      await activate(tester, find.byTooltip('Servers for Game 1')); await tester.pumpAndSettle();
-      await activate(tester, find.byTooltip('Close servers for Game 1')); await tester.pumpAndSettle();
+      await activate(tester, byFlick('Servers for Game 1')); await tester.pumpAndSettle();
+      await activate(tester, byFlick('Close servers for Game 1')); await tester.pumpAndSettle();
       expect(panel, findsNothing);
       expect(tester.takeException(), null);
       await tester.pumpWidget(const SizedBox()); await tester.pumpAndSettle();
@@ -427,7 +428,7 @@ void main() {
     for (var i = 1; i <= 4; i++) { f.view.add(event(i), 4); }
     await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: LiveMultiviewScreen(controller: f.view, managePriority: false)));
     await tester.pumpAndSettle();
-    await activate(tester, find.byTooltip('Servers for Game 4')); await tester.pumpAndSettle();
+    await activate(tester, byFlick('Servers for Game 4')); await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('servers-1-4')), findsOneWidget);
     tester.view.physicalSize = const Size(360, 640);
     await tester.pumpAndSettle();
@@ -470,3 +471,6 @@ void main() {
     });
   }
 }
+
+/// A FlickButton by its label; the kit adds a Tooltip only on desktop.
+Finder byFlick(String label) => find.byWidgetPredicate((w) => w is FlickButton && w.label == label);

@@ -4,11 +4,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../kit/hover_icon.dart';
 import '../addons.dart';
 import '../anime.dart';
 import '../kit/focus.dart';
 import '../kit/choice.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/refresh.dart';
 import '../miruro_browser.dart';
 import '../playback.dart';
@@ -130,11 +131,13 @@ class _AnimeTabState extends State<AnimeTab> {
         child: selected == null
             ? TvDiscoverScroll(header: header, slivers: [
                 SliverToBoxAdapter(
-                  child: TvNotice(
-                    animeIcon,
-                    'No anime catalogs are switched on.',
-                    action: 'Add sources',
-                    onAction: _addSources,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(FlickTv.gridPad, 16, FlickTv.gridPad, 24),
+                    child: FlickNotice(
+                      sentence: 'No anime catalogs are switched on.',
+                      glyph: LedgerGlyph.empty,
+                      actions: [FlickButton('Add sources', notice: true, onPressed: _addSources)],
+                    ),
                   ),
                 ),
               ])
@@ -191,15 +194,12 @@ class _AnimeTabState extends State<AnimeTab> {
                           labelText: 'Search anime',
                           constraints: const BoxConstraints(minHeight: 56),
                           prefixIcon: const Icon(Icons.search),
-                          suffixIcon: HoverIcon(child: IconButton(
+                          suffixIcon: FlickButton.icon(
+                            Icons.arrow_forward,
+                            label: 'Search anime',
                             tooltip: 'Search anime',
-                            constraints: const BoxConstraints(
-                              minWidth: FlickTokens.minTouchTarget,
-                              minHeight: FlickTokens.minTouchTarget,
-                            ),
                             onPressed: () => _find(_search.text),
-                            icon: const Icon(Icons.arrow_forward),
-                          )),
+                          ),
                         ),
                       ),
                     ),
@@ -241,11 +241,16 @@ class _AnimeTabState extends State<AnimeTab> {
                           ],
                           Expanded(
                             child: selected == null
-                                ? FlickRefresh(onRefresh: () async { setState(() {}); }, child: CatalogNotice(
-                                    Icons.video_library_outlined,
-                                    'No anime catalogs are switched on.',
-                                    action: 'Sources',
-                                    onAction: () => Navigator.pushNamed(context, '/sources'),
+                                ? FlickRefresh(onRefresh: () async { setState(() {}); }, child: SingleChildScrollView(
+                                    padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 16, FlickTokens.pageGutter, 24),
+                                    child: FlickNotice(
+                                      sentence: 'No anime catalogs are switched on.',
+                                      glyph: LedgerGlyph.empty,
+                                      actions: [
+                                        FlickButton('Sources', notice: true,
+                                          onPressed: () => Navigator.pushNamed(context, '/sources')),
+                                      ],
+                                    ),
                                   ))
                                 : CatalogFeed(
                                     selected,
@@ -257,13 +262,18 @@ class _AnimeTabState extends State<AnimeTab> {
                     ),
                     Column(
                       children: [
-                        if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
                         if (_error != null)
-                          TextButton(
-                            onPressed: () => _find(_search.text),
-                            child: const Text('Retry'),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
+                            child: FlickNotice(
+                              sentence: _error!,
+                              glyph: LedgerGlyph.source,
+                              layout: NoticeLayout.inline,
+                              actions: [FlickButton('Retry', notice: true, onPressed: () => _find(_search.text))],
+                            ),
                           ),
                         Expanded(
+                          key: const ValueKey('anime-results'),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
                             child: FlickRefresh(onRefresh: () => _find(_search.text, refresh: true),
@@ -278,8 +288,8 @@ class _AnimeTabState extends State<AnimeTab> {
                                     itemCount: _results.length,
                                     itemBuilder: (context, index) {
                                       final card = _results[index];
-                                      return ListTile(
-                                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                                      return _LedgerRow(
+                                        outline: true,
                                         leading: SizedBox(
                                           width: 48,
                                           height: 72,
@@ -287,7 +297,7 @@ class _AnimeTabState extends State<AnimeTab> {
                                               ? const Icon(Icons.movie_outlined)
                                               : NetImage(card.poster!),
                                         ),
-                                        title: Text(card.title),
+                                        title: Text(card.title, style: FlickText.cardTitle),
                                         trailing: const Icon(Icons.chevron_right),
                                         onTap: () => Navigator.push(
                                           context,
@@ -355,23 +365,22 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
       future: _episodes,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return SingleChildScrollView(child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(FlickTokens.pageGutter),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_message(snapshot.error!)),
-                  TextButton(
-                    onPressed: () => setState(
-                      () => _episodes = widget.anime.episodes(widget.card.id),
-                    ),
-                    child: const Text('Retry'),
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(FlickTokens.pageGutter),
+            child: FlickNotice(
+              sentence: _message(snapshot.error!),
+              glyph: LedgerGlyph.source,
+              actions: [
+                FlickButton(
+                  'Retry',
+                  notice: true,
+                  onPressed: () => setState(
+                    () => _episodes = widget.anime.episodes(widget.card.id),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ));
+          );
         }
         if (!snapshot.hasData) {
           return const Padding(
@@ -390,14 +399,15 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
             final id = 'anilist:${widget.card.id}:${episode.number}';
             final watched = history.isWatched('anime', id);
             final started = history.position('anime', id) > Duration.zero;
-            return ListTile(
+            return _LedgerRow(
               key: ValueKey(id),
+              outline: true,
               leading: Text('${episode.number}', style: FlickText.metadata),
-              title: Text(episode.title),
+              title: Text(episode.title, style: FlickText.cardTitle),
               subtitle: _failed == id
                   ? Semantics(liveRegion: true, child: Text("Couldn't save that. Try the eye again.",
                       style: FlickText.metadata.copyWith(color: FlickTokens.danger)))
-                  : started ? const Text('In progress') : watched ? const Text('Watched') : null,
+                  : started ? const Text('In progress', style: FlickText.metadata) : watched ? const Text('Watched', style: FlickText.metadata) : null,
               trailing: WatchedToggle(watched: watched,
                 label: 'Mark episode ${episode.number} ${watched ? 'unwatched' : 'watched'}',
                 onPressed: () => _toggle(id, watched)),
@@ -574,9 +584,10 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final link in links)
-        Card(
+        DecoratedBox(
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: FlickTokens.outline))),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(vertical: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -593,11 +604,13 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
                   spacing: 8,
                   children: [
                     if (!download && link.kind != AnimeLinkKind.page)
-                      TextButton(
+                      FlickButton(
+                        'Play',
                         onPressed: _busy ? null : () => _act(variant, link),
-                        child: const Text('Play'),
                       ),
-                    TextButton(
+                    FlickButton(
+                      'Copy URL',
+                      kind: FlickButtonKind.quiet,
                       onPressed: _busy
                           ? null
                           : () => _act(
@@ -606,9 +619,10 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
                               copy: 'url',
                               download: download,
                             ),
-                      child: const Text('Copy URL'),
                     ),
-                    TextButton(
+                    FlickButton(
+                      'Copy URL + headers',
+                      kind: FlickButtonKind.quiet,
                       onPressed: _busy
                           ? null
                           : () => _act(
@@ -617,7 +631,6 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
                               copy: 'headers',
                               download: download,
                             ),
-                      child: const Text('Copy URL + headers'),
                     ),
                   ],
                 ),
@@ -680,9 +693,10 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
           if (!_busy)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(
+              child: FlickButton(
+                'Refresh sources',
+                kind: FlickButtonKind.quiet,
                 onPressed: _load,
-                child: const Text('Refresh sources'),
               ),
             ),
           if (_result != null && variants.isEmpty)
@@ -701,4 +715,49 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
       )),
     );
   }
+}
+
+/// A ruled list row: poster or number, title, optional subtitle and trailing control.
+class _LedgerRow extends StatelessWidget {
+  const _LedgerRow({
+    required this.leading,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+    this.trailing,
+    this.outline = false,
+    super.key,
+  });
+  final Widget leading, title;
+  final Widget? subtitle, trailing;
+  final VoidCallback onTap;
+  final bool outline;
+
+  @override
+  Widget build(BuildContext context) => FocusFrame(
+    outline: outline,
+    radius: FlickTokens.controlRadius,
+    onActivate: onTap,
+    child: Pressable(
+      enabled: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: FlickTokens.outline))),
+          child: Row(children: [
+            leading,
+            const SizedBox(width: 16),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              title,
+              ?subtitle,
+            ])),
+            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+          ]),
+        ),
+      ),
+    ),
+  );
 }
