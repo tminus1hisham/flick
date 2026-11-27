@@ -5,6 +5,7 @@ import '../companion.dart';
 import '../companion_playback.dart' show companionTitle;
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart' show FlickButton, FlickButtonKind;
 import '../kit/route.dart';
 import '../playback.dart';
 import '../stall.dart';
@@ -124,11 +125,9 @@ class _WatchNowScreenState extends State<WatchNowScreen> {
     _run();
   }
 
-  Widget _action(String label, VoidCallback action, {bool primary = false}) => context.tv
-    ? TvActionButton(label, onActivate: action, primary: primary, autofocus: primary)
-    : primary
-        ? FilledButton(onPressed: action, child: Text(label))
-        : TextButton(onPressed: action, child: Text(label));
+  Widget _action(String label, VoidCallback action, {bool primary = false}) => FlickButton(label,
+    kind: primary ? FlickButtonKind.primary : FlickButtonKind.secondary,
+    autofocus: context.tv && primary, onPressed: action);
 
   Widget _failure(Object error) {
     final tv = context.tv;

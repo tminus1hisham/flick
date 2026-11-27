@@ -13,6 +13,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../kit/hover_icon.dart';
 import '../kit/route.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart' show FlickNotice, LedgerGlyph, NoticeLayout;
+import '../kit/pressable.dart' show FlickButton;
 import '../history.dart';
 import '../addons.dart' show Subtitle;
 import '../addons.dart' as catalog show Video, Meta;
@@ -60,6 +62,7 @@ import '../sleep_timer.dart';
 import 'sleep_row.dart';
 import '../widgets.dart';
 import 'buffering.dart';
+import 'playback_failure.dart';
 import '../kit/live_loading.dart';
 import 'seek.dart';
 import 'skip_button.dart';
@@ -4014,61 +4017,42 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
-  Widget _playbackFailure() => ColoredBox(
-    color: FlickTokens.background,
-    child: Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(FlickTokens.pageGutter),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.report_outlined, color: context.flick.danger),
-            if (widget.live && _retrying)
-              LiveLoading(
-                sport: _loadingSport!,
-                label: 'Opening live stream…',
-                compact: true,
-              ),
-            const SizedBox(height: 12),
-            const Text("Couldn't play this video"),
-            const SizedBox(height: 8),
-            const Text(
-              "The source didn't respond or the file can't be played.",
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              children: [
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: _retrying ? null : _retry,
-                  child: const Text('Retry'),
-                ),
-                TextButton(
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: widget.resumingExact
-                      ? () => Navigator.pop(context, const ChooseResumeServer())
-                      : widget.live && _hasQueue
-                      ? () => _showQueue(context)
-                      : () => Navigator.pop(context),
-                  child: Text(
-                    widget.resumingExact
-                        ? 'Choose another server'
-                        : widget.live && _hasQueue
-                        ? 'Choose another source'
-                        : 'Back',
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+  Widget _playbackFailure() {
+    final playback = widget.playback;
+    final episode = playback?.episode;
+    final season = playback?.season;
+    return PlaybackFailure(
+      cause: "The source didn't respond or the file can't be played.",
+      retrying: _retrying,
+      onRetry: _retry,
+      escapeLabel: widget.resumingExact
+          ? 'Choose another server'
+          : widget.live && _hasQueue
+          ? 'Choose another source'
+          : 'Back',
+      onEscape: widget.resumingExact
+          ? () => Navigator.pop(context, const ChooseResumeServer())
+          : widget.live && _hasQueue
+          ? () => _showQueue(context)
+          : () => Navigator.pop(context),
+      episode: episode == null
+          ? null
+          : 'E${episode.toString().padLeft(2, '0')}',
+      context: playback == null
+          ? null
+          : episode == null
+          ? playback.title
+          : '${playback.title} · S$season E$episode',
+      poster: playback?.poster,
+      live: widget.live && _retrying
+          ? LiveLoading(
+              sport: _loadingSport!,
+              label: 'Opening live stream…',
+              compact: true,
+            )
+          : null,
+    );
+  }
 
   Widget _buildTv() => Scaffold(
     backgroundColor: FlickTokens.background,
@@ -4206,6 +4190,18 @@ class _PlayerScreenState extends State<PlayerScreen>
     final audio = _player.state.tracks.audio.where(
       (track) => track.id != 'no' && track.id != 'auto',
     );
+    Widget retryNotice(
+      String sentence,
+      String label,
+      VoidCallback? onTap,
+      LedgerGlyph glyph,
+    ) => FlickNotice(
+      sentence: sentence,
+      glyph: glyph,
+      layout: NoticeLayout.inline,
+      actions: [FlickButton(label, notice: true, onPressed: onTap)],
+    );
+
     Widget row(
       String label,
       VoidCallback? onTap, {
@@ -4424,12 +4420,13 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ),
                 if (audio.isEmpty) row('No alternate audio tracks', null),
                 if (_audioFailure != null)
-                  row(
+                  retryNotice(
+                    _audioFailure!,
                     'Retry audio',
                     _failedAudio == null
                         ? null
                         : () => _chooseAudio(_failedAudio!),
-                    detail: _audioFailure,
+                    LedgerGlyph.playback,
                   ),
               ] else ...[
                 row(
@@ -4465,26 +4462,33 @@ class _PlayerScreenState extends State<PlayerScreen>
                     child: Skeleton(height: 48),
                   ),
                 if (_catalogueError != null)
-                  row(
+                  retryNotice(
+                    _catalogueError!,
                     'Retry subtitles',
                     _fetchSubtitles,
-                    detail: _catalogueError,
+                    LedgerGlyph.source,
                   ),
                 if (_subtitleError != null)
-                  row('Retry subtitle file', () {
+                  retryNotice(_subtitleError!, 'Retry subtitle file', () {
                     if (_failed case final caption?) _choose(caption);
-                  }, detail: _subtitleError),
+                  }, LedgerGlyph.playback),
                 if (_notice != null)
-                  row(
+                  retryNotice(
+                    _notice!,
                     'Choose language',
                     languages.isEmpty ? null : () => _tvLanguages(true),
-                    detail: _notice,
+                    LedgerGlyph.empty,
                   ),
                 if (!_loading && _catalogueError == null && captions.isEmpty)
-                  row('Retry subtitles', () {
-                    _fetched = false;
-                    _fetchSubtitles();
-                  }, detail: 'No subtitles found for this episode'),
+                  retryNotice(
+                    'No subtitles found for this episode',
+                    'Retry subtitles',
+                    () {
+                      _fetched = false;
+                      _fetchSubtitles();
+                    },
+                    LedgerGlyph.empty,
+                  ),
                 for (final caption in captions.where((c) => c.lang == language))
                   row(
                     caption.label,
