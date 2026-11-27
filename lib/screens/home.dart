@@ -3,11 +3,11 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../kit/hover_icon.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/cached_image.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../kit/refresh.dart';
 import '../kit/route.dart';
 import '../kit/sidebar.dart';
@@ -228,7 +228,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
         style: context.tv ? FlickTv.body : FlickText.body,
         onChanged: _typed, onSubmitted: (text) { _searchTimer?.cancel(); setState(() => _query = text.trim()); },
         decoration: InputDecoration(hintText: 'Search titles', prefixIcon: const Icon(Icons.search),
-          suffixIcon: HoverIcon(child: IconButton(tooltip: 'Close search', onPressed: _closeSearch, icon: const Icon(Icons.close)))),
+          suffixIcon: FlickButton.icon(Icons.close, label: 'Close search', tooltip: 'Close search', onPressed: _closeSearch)),
       )),
       if (!context.tv) const CompanionButton(),
       MouseRegion(onEnter: device.desktop ? (_) => _openSearch(focus: false) : null,

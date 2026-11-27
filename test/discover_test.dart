@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/addons.dart';
 import 'package:flick/screens/discover.dart';
 import 'package:flick/state.dart';
@@ -361,7 +362,7 @@ void main() {
     expect(find.text('Nothing found for “zzz”'), findsOneWidget);
     expect(find.text('movie top 9'), findsNothing);
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Clear search'));
+    await tester.tap(find.widgetWithText(FlickButton, 'Clear search'));
     await tester.pumpAndSettle();
 
     expect(find.text('Nothing found for “zzz”'), findsNothing);

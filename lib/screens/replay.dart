@@ -3,22 +3,20 @@ import 'package:flutter/material.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../kit/sheet.dart';
 import '../kit/task_panel.dart';
 import '../playback.dart';
 import '../state.dart';
-import '../theme.dart';
 import '../upnext.dart';
 import 'episodes.dart';
 
 Playback titlePlayback(Meta meta) => (title: meta.name, subtitle: null, logo: meta.logo, poster: meta.poster,
   type: meta.type, videoId: meta.id, season: null, episode: null, scope: videoScope(meta.id, meta.scope), meta: meta);
 
-Widget replayAction(BuildContext context, String label, VoidCallback? action, {bool autofocus = false}) =>
-  FocusFrame.button(semanticLabel: label, autofocus: autofocus, onActivate: action,
-    child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-      child: Padding(padding: const EdgeInsets.all(12), child: Text(label,
-        style: context.tv ? FlickTv.body : FlickText.button))));
+Widget replayAction(BuildContext context, String label, VoidCallback? action,
+  {bool autofocus = false, FlickButtonKind kind = FlickButtonKind.secondary}) =>
+  FlickButton(label, onPressed: action, autofocus: autofocus, kind: kind);
 
 Future<Video?> chooseRestartVideo(BuildContext context, Meta meta, {bool downloadedOnly = false}) async {
   final first = downloadedOnly ? meta.videos.where((v) => v.season == 1 && v.episode == 1).firstOrNull : firstReleasedVideo(meta.videos);
@@ -27,7 +25,7 @@ Future<Video?> chooseRestartVideo(BuildContext context, Meta meta, {bool downloa
       if (meta.videos.isEmpty) const Text('No episodes are listed yet.'),
       if (downloadedOnly) const Text('Only saved episodes are listed while title details are unavailable.'),
     ], actions: [
-      replayAction(context, 'Start from the beginning', first == null ? null : () => Navigator.pop(context, true), autofocus: true),
+      replayAction(context, 'Start from the beginning', first == null ? null : () => Navigator.pop(context, true), autofocus: true, kind: FlickButtonKind.primary),
       replayAction(context, 'Choose season / episode', meta.videos.isEmpty ? null : () => Navigator.pop(context, false)),
     ],
   )));
