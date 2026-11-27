@@ -54,6 +54,7 @@ void main() {
 
   Future<void> tap(WidgetTester tester, Finder target) async {
     await tester.ensureVisible(target);
+    await tester.pump();
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
@@ -129,8 +130,9 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.text('Server'));
     expect(find.byIcon(Icons.check), findsOneWidget);
-    final disabled = tester.widget<FlickButton>(find.ancestor(of: find.text('Server 2 · Unavailable'), matching: find.byType(FlickButton)));
-    expect(disabled.onPressed, isNull);
+    final disabled = tester.widget<FocusFrame>(find.ancestor(of: find.text('Server 2 · Unavailable'), matching: find.byType(FocusFrame)));
+    expect(disabled.onActivate, isNull);
+    expect(find.ancestor(of: find.text('Server 2 · Unavailable'), matching: find.byType(ExcludeFocus)), findsWidgets);
     await tap(tester, find.text('Queue'));
     await tap(tester, find.text('Next game'));
     await tap(tester, find.text('Server 1'));

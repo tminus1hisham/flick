@@ -399,7 +399,7 @@ void main() {
       await activate(tester, byFlick('Listen to Game 2')); await tester.pumpAndSettle();
       expect(f.view.selected!.event.id, 2);
       expect(panel, findsOneWidget);
-      await tester.ensureVisible(find.text('Server 11'));
+      await tester.ensureVisible(find.text('Server 11')); await tester.pump();
       await tester.tap(find.text('Server 11')); await tester.pumpAndSettle();
       expect(panel, findsNothing);
       expect(f.view.tiles.first.channel!.id, 11);

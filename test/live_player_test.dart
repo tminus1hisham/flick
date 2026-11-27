@@ -51,7 +51,7 @@ void main() {
     expect(video.height, closeTo(202.5, .01));
     expect(tester.getTopLeft(find.text(title)).dy, greaterThanOrEqualTo(video.bottom));
     expect(byFlick('Close live queue'), findsNothing);
-    await tester.tap(byFlick('Go live'));
+    await tester.tap(find.byTooltip('Go live'));
     expect(returnedLive, 1);
     final outer = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(find.text('Retry'), 100, scrollable: outer);
@@ -61,6 +61,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Server'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Backup server'), 100, scrollable: find.descendant(of: find.byKey(const ValueKey('live-queue-list')), matching: find.byType(Scrollable)));
     expect(find.text('Backup server'), findsOneWidget);
     expect(tester.getSize(find.byType(FlickButton).first).height, greaterThanOrEqualTo(48));
     expect(tester.getRect(find.byKey(videoKey)), video);
