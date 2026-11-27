@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/desktop_fullscreen.dart';
 import 'package:flick/kit/sheet.dart';
 import 'package:flick/player_keys.dart';
@@ -167,7 +168,8 @@ void main() {
     return harness;
   }
   String? focused() => FocusManager.instance.primaryFocus?.context
-      ?.findAncestorWidgetOfExactType<FocusFrame>()?.semanticLabel;
+      ?.findAncestorWidgetOfExactType<FocusFrame>()?.semanticLabel ??
+      FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FlickButton>()?.label;
   Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyEvent(key); await tester.pumpAndSettle();
   }

@@ -259,3 +259,6 @@ Report: `design/directions/stock/critic-pilot-r2.md` (FAIL: distinct 8, hierarch
 7. **Inline rules.** Inline rows draw a bottom rule only.
 8. **Disabled Autoplay.** Autoplay dims to 0.38 while it is disabled.
 9. **Disabled semantics and tooltip.** A disabled FlickButton has no tap action (`onActivate: null`). The tooltip is in semantics on desktop.
+
+## Playback failure: Back (2026-11-27, rollout)
+The failure layer covers the whole player on phone and TV, so the player chrome's Back is not visible behind it. Where neither "Choose another server" nor "Choose another source" applies, the block's quiet escape is **Back** (the existing behaviour), so the viewer is never trapped. This amends §4's "the block never shows Back". The widget is `PlaybackFailure` in lib/screens/playback_failure.dart; Codex built it and the critic gates it with the batch.

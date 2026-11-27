@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../kit/focus.dart';
+import '../kit/pressable.dart' show FlickButton;
 import '../theme.dart';
 
 class OfflineSubtitleControls extends StatefulWidget {
@@ -46,13 +47,7 @@ class _OfflineSubtitleControlsState extends State<OfflineSubtitleControls> {
 
   Widget _button(String label, Future<void> Function()? action, {FocusNode? node, Key? key}) {
     final onTap = action == null || _busy ? null : () => _run(action);
-    final text = Text(label, style: context.tv ? FlickTv.meta : FlickText.button);
-    final child = context.tv ? ExcludeFocus(excluding: onTap == null, child: RevealArea(child: FocusFrame.button(
-      semanticLabel: label, onActivate: onTap, focusNode: node,
-      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-        child: Padding(padding: const EdgeInsets.all(12), child: text))))) : TextButton(
-      onPressed: onTap, focusNode: node, style: TextButton.styleFrom(minimumSize: const Size(48, 48)), child: text);
-    return Semantics(key: key, button: true, enabled: onTap != null, child: child);
+    return FlickButton(label, key: key, onPressed: onTap, focusNode: node);
   }
 
   @override

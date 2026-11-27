@@ -14,6 +14,7 @@ import '../stall.dart';
 import '../state.dart' show device;
 import '../theme.dart';
 import 'buffering.dart';
+import 'playback_failure.dart';
 
 /// Whether Up would take the Skip button. Anything open over the video takes Up for itself, and the button must not
 /// offer what the remote won't do.
@@ -513,20 +514,14 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                 bottom: FlickTv.insetV + (device.desktop && !_bar ? FlickTv.gridPad : 108), child: widget.skip!),
             ]))),
           if (widget.error != null) Positioned.fill(child: ExcludeFocus(excluding: widget.panel,
-            child: ColoredBox(color: FlickTokens.background, child: Center(child: Padding(
-              padding: const EdgeInsets.all(FlickTv.insetH),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.report_outlined, color: context.flick.danger),
-                if (widget.live && widget.retrying)
-                  LiveLoading(sport: widget.liveSport ?? 90, label: 'Opening live stream…', compact: true),
-                const SizedBox(height: 16), Text("Couldn't play this video", style: FlickTv.railHeading),
-                const SizedBox(height: 8), Text("The source didn't respond or the file can't be played.", style: FlickTv.body),
-                const SizedBox(height: 24), Wrap(spacing: 16, runSpacing: 16, children: [
-                  _button(Icons.refresh, widget.retrying ? 'Retrying…' : 'Retry', widget.retrying ? null : widget.onRetry, node: _retry),
-                  _button(Icons.arrow_back, widget.onChooseSource == null ? 'Back' : widget.live ? 'Choose another source' : 'Choose another server', widget.onChooseSource ?? widget.onExit),
-                ]),
-              ]),
-            ))))),
+            child: PlaybackFailure(
+              cause: "The source didn't respond or the file can't be played.",
+              retrying: widget.retrying, onRetry: widget.onRetry, retryFocus: _retry,
+              escapeLabel: widget.onChooseSource == null ? 'Back' : widget.live ? 'Choose another source' : 'Choose another server',
+              onEscape: widget.onChooseSource ?? widget.onExit, poster: widget.poster,
+              live: widget.live && widget.retrying
+                  ? LiveLoading(sport: widget.liveSport ?? 90, label: 'Opening live stream…', compact: true) : null,
+            ))),
           if (widget.panel) Positioned(top: 0, right: 0, bottom: 0, width: FlickTv.tracksPanel,
             child: Material(color: FlickTokens.surface1.withValues(alpha: 0.85), child: Padding(
               padding: EdgeInsets.fromLTRB(12, FlickTv.insetV,

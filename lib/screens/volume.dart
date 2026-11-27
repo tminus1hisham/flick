@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../kit/calibration.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart' show FlickButton;
 import '../kit/tv_surface.dart';
 import '../theme.dart';
 
@@ -16,9 +17,8 @@ class VolumePanel extends StatelessWidget {
   Widget build(BuildContext context) => StreamBuilder<double>(stream: stream, builder: (context, _) {
     final volume = readVolume().clamp(0.0, 100.0);
     void step(double delta) => onChanged((readVolume() + delta).clamp(0.0, 100.0));
-    Widget action(IconData icon, String label, VoidCallback callback) => Tooltip(message: label,
-      child: FocusFrame.button(iconOnly: true, semanticLabel: label, onActivate: callback,
-        child: SizedBox.square(dimension: 48, child: Icon(icon, size: 20))));
+    Widget action(IconData icon, String label, VoidCallback callback) =>
+      FlickButton.icon(icon, label: label, tooltip: label, onPressed: callback);
     return Padding(padding: const EdgeInsets.all(FlickTokens.railGap),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Row(children: [

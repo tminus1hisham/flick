@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/screens/subtitle_adjustments.dart';
 import 'package:flick/state.dart';
 import 'package:flick/subtitles.dart';
@@ -144,7 +145,7 @@ void main() {
       }
       await activate('Timing & appearance');
       await activate('Later +0.25 s');
-      expect(tester.getSize(find.widgetWithText(tv ? FocusFrame : TextButton, 'Later +0.25 s')).height,
+      expect(tester.getSize(find.widgetWithText(FlickButton, 'Later +0.25 s')).height,
         greaterThanOrEqualTo(48));
       expect(delay, 250);
       expect(find.text('Timing · +0.25 s · later'), findsOneWidget);
@@ -176,7 +177,7 @@ void main() {
     ]))));
     await tester.tap(find.text('Timing & appearance'));
     await tester.pumpAndSettle();
-    final later = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Later +0.25 s'));
+    final later = tester.widget<FlickButton>(find.widgetWithText(FlickButton, 'Later +0.25 s'));
     expect(later.onPressed, isNull);
     await tester.ensureVisible(find.text('Larger'));
     await tester.tap(find.text('Larger'));
