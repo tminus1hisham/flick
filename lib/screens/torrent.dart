@@ -45,8 +45,8 @@ class MagnetButton extends StatelessWidget {
   const MagnetButton({super.key});
 
   @override
-  Widget build(BuildContext context) => Tooltip(message: 'Stream a link',
-      child: FlickButton.icon(Icons.add_link, label: 'Stream a link', onPressed: () => openMagnet(context)));
+  Widget build(BuildContext context) =>
+      FlickButton.icon(Icons.add_link, label: 'Stream a link', tooltip: 'Stream a link', onPressed: () => openMagnet(context));
 }
 
 class _MagnetDialog extends StatefulWidget {

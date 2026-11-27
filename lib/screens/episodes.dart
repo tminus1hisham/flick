@@ -59,8 +59,8 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.all(12), child: Row(children: [
         Expanded(child: Text('Episodes', style: context.tv ? FlickTv.railHeading : FlickText.railHeading)),
-        Tooltip(message: 'Close episodes', child: FlickButton.icon(Icons.close, label: 'Close episodes',
-          onPressed: () => Navigator.pop(context))),
+        FlickButton.icon(Icons.close, label: 'Close episodes', tooltip: 'Close episodes',
+          onPressed: () => Navigator.pop(context)),
       ])),
       if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Semantics(liveRegion: true, child: Text(_error!, style: text.copyWith(color: context.flick.danger)))),

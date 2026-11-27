@@ -4,6 +4,7 @@ import 'package:flick/addons.dart';
 import 'package:flick/companion.dart';
 import 'package:flick/history.dart';
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/kit/route.dart';
 import 'package:flick/moviepire.dart' show moviepireId;
 import 'package:flick/playback.dart' show Playback;
@@ -266,10 +267,10 @@ void main() {
       expect(find.textContaining('addon'), findsNothing);
       expect(find.byType(Icon), findsNothing);
       final left = tester.getTopLeft(find.byType(SlashMarker)).dx;
-      expect(tester.getTopLeft(find.ancestor(of: find.text('Retry'), matching: find.byType(tv ? TvActionButton : FilledButton))).dx, left);
+      expect(tester.getTopLeft(find.ancestor(of: find.text('Retry'), matching: find.byType(FlickButton))).dx, left);
       if (tv) {
         for (final label in ['Retry', 'More Info', 'Back']) {
-          expect(tester.getSize(find.ancestor(of: find.text(label), matching: find.byType(TvActionButton))).height, greaterThanOrEqualTo(48));
+          expect(tester.getSize(find.ancestor(of: find.text(label), matching: find.byType(FlickButton))).height, greaterThanOrEqualTo(48));
         }
       }
       expect(tester.takeException(), isNull);

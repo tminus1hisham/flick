@@ -87,8 +87,8 @@ class _PlayerToolsPanelState extends State<PlayerToolsPanel> {
             if (_detail != null) FlickButton.icon(Icons.arrow_back, label: 'Back to player tools',
               tooltip: 'Back to player tools', onPressed: _back),
             Expanded(child: Text(_detail ?? widget.title, style: context.tv ? FlickTv.railHeading : FlickText.cardTitle)),
-            Tooltip(message: 'Close ${widget.title}', child: FlickButton.icon(Icons.close, label: 'Close ${widget.title}',
-              onPressed: () { setState(() => _detail = null); Navigator.pop(context); })),
+            FlickButton.icon(Icons.close, label: 'Close ${widget.title}', tooltip: 'Close ${widget.title}',
+              onPressed: () { setState(() => _detail = null); Navigator.pop(context); }),
           ]),
           Flexible(child: SingleChildScrollView(child: FocusTraversalGroup(
             policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),

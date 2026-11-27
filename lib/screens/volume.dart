@@ -18,7 +18,7 @@ class VolumePanel extends StatelessWidget {
     final volume = readVolume().clamp(0.0, 100.0);
     void step(double delta) => onChanged((readVolume() + delta).clamp(0.0, 100.0));
     Widget action(IconData icon, String label, VoidCallback callback) =>
-      Tooltip(message: label, child: FlickButton.icon(icon, label: label, onPressed: callback));
+      FlickButton.icon(icon, label: label, tooltip: label, onPressed: callback);
     return Padding(padding: const EdgeInsets.all(FlickTokens.railGap),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Row(children: [

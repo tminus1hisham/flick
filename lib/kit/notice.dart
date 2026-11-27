@@ -299,9 +299,23 @@ class _FlickNoticeState extends State<FlickNotice> with SingleTickerProviderStat
     );
   }
 
-  Widget _ledger(BuildContext context, bool tv) {
+  Widget _ledger(BuildContext context, bool tv, double width) {
     final inline = widget.layout == NoticeLayout.inline;
-    final trailing = inline && widget.actions.length == 1;
+    final gutter = _gutterWidth(context, tv);
+    // A lone action trails the sentence only while it takes at most 40% of the room beside the gutter; a long label
+    // (or large text) drops under the sentence like a block's actions instead of overflowing the row.
+    final trailing = inline &&
+        widget.actions.length == 1 &&
+        math.max(
+              tv ? 120.0 : 88.0,
+              _textWidth(
+                    context,
+                    widget.actions[0].label,
+                    (tv ? FlickTv.body.copyWith(fontWeight: FontWeight.w700) : FlickText.button),
+                  ) +
+                  FlickTokens.grid * 8,
+            ) <=
+            (width - gutter - 21) * 0.4;
     final column = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -315,7 +329,6 @@ class _FlickNoticeState extends State<FlickNotice> with SingleTickerProviderStat
     );
 
     // The rule is painted across the row's full height: IntrinsicHeight under-measured wrapped text at 1.3×.
-    final gutter = _gutterWidth(context, tv);
     return CustomPaint(
       painter: _GutterRule(gutter),
       child: Row(
@@ -353,7 +366,7 @@ class _FlickNoticeState extends State<FlickNotice> with SingleTickerProviderStat
         borderRadius: inline ? null : BorderRadius.circular(FlickTokens.ledgerRadius),
       ),
       padding: inline ? const EdgeInsets.all(12) : const EdgeInsets.all(16),
-      child: _ledger(context, tv),
+      child: LayoutBuilder(builder: (context, box) => _ledger(context, tv, box.maxWidth)),
     );
     if (!inline) {
       // A block is one sentence and its actions: capped at 600 (the failure block's width), left-aligned. The Align
