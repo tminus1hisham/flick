@@ -131,6 +131,8 @@ Ideas from a review of the stream and download code on 2026-11-13. "No match" me
 - **Safe mode:** hide adult catalogs and titles above a chosen certificate behind a switch. A PIN to turn it off would conflict with the no-accounts decision, so that is the user's call.
 - **Audio-only playback** with the screen off and a media notification. Check what media_kit exposes first.
 
+- **Quick Look follow-ups (deferred 2026-11-27):** a Sagas shelf on Discover; swiping between Quick Looks of neighbouring posters; desktop hover peeks (first delay, instant follow-ups); a "Next: The Winter Soldier" caption on Continue Watching/Watch Again from `sagaFor`; completion's "Next in this story" could use the saga registry's release order (today only `viewingOrders`). Refresh `lib/sagas.dart` when a mainline entry is released (Avengers: Doomsday, Dec 2026), following `design/sagas.md`.
+
 ### Reviewed and excluded
 
 - **Debrid services and scraper addons:** the user chose free options only. Free HTTP scrapers also break often: WebStreamr is deprecated, and the Stremify and Nuvio URLs tried on 2026-11-04 returned HTML rather than manifests.
@@ -142,6 +144,10 @@ Ideas from a review of the stream and download code on 2026-11-13. "No match" me
 Do not rebuild these features when asked for the next implementation item. Automated validation results and their scope are recorded in `CLAUDE.md`. That evidence is not physical-device acceptance. Reuse existing tests and acceptance scenarios. Record device/app versions and results, and retain only failing or unverified scenarios below.
 
 For every relevant scenario, check phone/TV accessibility: TalkBack, larger text, physical remote navigation, visible focus/reveal and focus restoration. Ask before controlling the user's physical phone or using paid mobile data, as required by `CLAUDE.md`.
+
+### 34. Quick Look and saga orders: device acceptance
+
+Branch `quick-look` (not merged or installed). On phone, TV and Windows: tap/Select a poster on Home, Browse, Anime and Watch Again; Play, Resume and Play S1 E3 labels against real history; Details; the My List toggle; drag-down/scrim/Back/Esc with in-card history; Release/Story switch and its haptic; strip and More like this swaps; the TV focus path (Back → actions → Retry → switch → strip → row) and poster focus restored on close; Play focus visibility; offline name cards; real-provider metadata and suggestion latency (suggestions issue up to six catalog requests and 32 metadata lookups per opened title, through the existing caches). TalkBack/Narrator labels, larger text, and the swap crossfade/blur and fade-up motion on hardware. The QA critic has not passed this surface (two FAILs, then a user-reviewed fix round): `design/critic/quick-look.md`.
 
 ### 1. Continue Watching and explicit resume actions: device acceptance
 
