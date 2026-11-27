@@ -321,40 +321,6 @@ class SlashMarker extends StatelessWidget {
   }
 }
 
-/// The TV action button: filled when [primary], outlined otherwise, never under 48 dp. Sizes to its label unless the
-/// parent stretches it.
-class TvActionButton extends StatelessWidget {
-  const TvActionButton(this.label, {required this.onActivate, this.primary = false, this.autofocus = false, super.key});
-
-  final String label;
-  final VoidCallback onActivate;
-  final bool primary, autofocus;
-
-  @override
-  Widget build(BuildContext context) => FocusFrame.button(
-        semanticLabel: label,
-        autofocus: autofocus,
-        onActivate: onActivate,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: primary ? FlickTokens.accent : FlickTokens.surface2,
-            borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-            border: primary ? null : Border.all(color: FlickTokens.outline),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FlickTokens.railGap, vertical: FlickTokens.grid * 2),
-              child: Center(widthFactor: 1, heightFactor: 1, child: ExcludeSemantics(child: Text(
-                label,
-                style: FlickTv.body.copyWith(color: primary ? FlickTokens.onAccent : FlickTokens.textPrimary),
-              ))),
-            ),
-          ),
-        ),
-      );
-}
-
 class _SlashPainter extends CustomPainter {
   const _SlashPainter();
 

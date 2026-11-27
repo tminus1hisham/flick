@@ -433,36 +433,6 @@ class _UndoRow extends StatelessWidget {
   );
 }
 
-/// An inline error under a row, announced without moving focus.
-class InlineFailure extends StatelessWidget {
-  const InlineFailure({required this.message, required this.action, this.semanticLabel, super.key});
-  final String message;
-
-  /// Spoken instead of [message] when given, so it can also say that Retry is available.
-  final String? semanticLabel;
-  final Widget action;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    label: semanticLabel,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 4, FlickTokens.pageGutter, 4),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline, size: 16, color: FlickTokens.danger),
-          const SizedBox(width: 8),
-          Expanded(child: ExcludeSemantics(
-            excluding: semanticLabel != null,
-            child: Text(message, style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.danger)),
-          )),
-          action,
-        ],
-      ),
-    ),
-  );
-}
-
 /// 40×24 stadium switch in a 48dp box. Visual only: the row owns the tap.
 class LedgerSwitch extends StatelessWidget {
   const LedgerSwitch(this.on, {super.key});

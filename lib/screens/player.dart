@@ -3623,9 +3623,9 @@ class _PlayerScreenState extends State<PlayerScreen>
               : Semantics(
                   label: 'Subtitles, $_activeSubtitle',
                   button: true,
-                  child: TextButton.icon(
+                  child: TextButton.icon(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                     focusNode: _entryFocus,
-                    style: TextButton.styleFrom(
+                    style: TextButton.styleFrom(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                       fixedSize: const Size(96, 48),
                       padding: EdgeInsets.zero,
                       foregroundColor: FlickTokens.textPrimary,
@@ -3641,7 +3641,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     ];
     final tools = Builder(
       builder: (routeContext) => HoverIcon(
-        child: IconButton(
+        child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
           tooltip: 'Player tools',
           onPressed: () => _showTools(routeContext),
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -3691,7 +3691,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (_hasQueue)
           Builder(
             builder: (routeContext) => HoverIcon(
-              child: IconButton(
+              child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                 tooltip: widget.live
                     ? 'Live queue and servers'
                     : 'Playback queue',
@@ -3708,9 +3708,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (!widget.live)
           StreamBuilder<double>(
             stream: _player.stream.rate,
-            builder: (context, _) => TextButton(
+            builder: (context, _) => TextButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
               focusNode: _speedEntryFocus,
-              style: TextButton.styleFrom(
+              style: TextButton.styleFrom(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                 foregroundColor: FlickTokens.textPrimary,
                 minimumSize: const Size(48, 48),
               ),
@@ -3727,7 +3727,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             // The controls reuse this widget after hiding, so read live state.
             final muted = _player.state.volume == 0;
             return HoverIcon(
-              child: IconButton(
+              child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                 tooltip: muted ? 'Volume (muted)' : 'Volume',
                 onPressed: () => _showVolume(context),
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -3737,7 +3737,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           },
         ),
         HoverIcon(
-          child: IconButton(
+          child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
             tooltip: 'Subtitles',
             focusNode: _portraitLive ? _entryFocus : null,
             onPressed: _openTracks,
@@ -3749,7 +3749,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (widget.resolveEpisode != null)
           Builder(
             builder: (routeContext) => HoverIcon(
-              child: IconButton(
+              child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                 tooltip: 'Episodes',
                 onPressed: () => _showEpisodes(routeContext),
                 icon: const Icon(Icons.video_library_outlined),
@@ -3774,7 +3774,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   stream: _player.stream.playing,
                   initialData: _player.state.playing,
                   builder: (_, playing) => HoverIcon(
-                    child: IconButton(
+                    child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                       tooltip: 'Picture-in-picture',
                       onPressed: playing.data == true ? _enterPip : null,
                       icon: const Icon(Icons.picture_in_picture_alt),
@@ -4574,7 +4574,7 @@ class _SeekButton extends StatelessWidget {
       return ExcludeSemantics(
         excluding: buffering.data ?? false,
         child: HoverIcon(
-          child: IconButton(
+          child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
             tooltip: back ? 'Back 10 seconds' : 'Forward 10 seconds',
             onPressed: onPressed,
             iconSize: 28,
@@ -4662,7 +4662,7 @@ class _TopBar extends StatelessWidget {
               dimension: 48,
               child: BackButton(
                 color: FlickTokens.textPrimary,
-                style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+                style: IconButton.styleFrom(minimumSize: const Size.square(48)),  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
               ),
             ),
             Expanded(
