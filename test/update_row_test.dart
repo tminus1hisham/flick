@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flick/kit/notice.dart';
 import 'package:flick/screens/sources.dart';
 import 'package:flick/theme.dart';
 import 'package:flick/widgets.dart' show Skeleton;
@@ -63,7 +64,7 @@ void main() {
     await tester.pump();
     ota.check.completeError(OtaException('HTTP_ERROR', 'down'));
     await tester.pumpAndSettle();
-    expect(find.byType(InlineFailure), findsOneWidget);
+    expect(find.byType(FlickNotice), findsOneWidget);
     expect(find.text("Couldn't reach GitHub, or there is no release yet."), findsOneWidget);
     expect(find.text('You have 1.4.0'), findsOneWidget, reason: 'the row keeps its own line');
 
@@ -71,7 +72,7 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(ota.checks, 2);
-    expect(find.byType(InlineFailure), findsNothing);
+    expect(find.byType(FlickNotice), findsNothing);
     expect(find.text("You're on the latest version."), findsOneWidget);
   });
 }

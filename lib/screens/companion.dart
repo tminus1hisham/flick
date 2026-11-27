@@ -7,6 +7,8 @@ import '../companion_playback.dart';
 import '../kit/calibration.dart';
 import '../kit/choice.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/sheet.dart';
 import '../kit/task_panel.dart';
 import '../kit/tv_surface.dart';
@@ -15,13 +17,13 @@ import '../player_keys.dart' show playerTime;
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'sources.dart' show InlineFailure, ToggleRow;
+import 'sources.dart' show ToggleRow;
 
 Future<bool> _decision(BuildContext context, String title, String detail, String action) async =>
     await showFlickSheet<bool>(context, (sheet) => InitialFocus(child: FlickTaskPanel(title: title,
       details: [Text(detail, style: context.tv ? FlickTv.body : FlickText.body)], actions: [
-        TextButton(onPressed: () => Navigator.pop(sheet, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(sheet, true), child: Text(action)),
+        FlickButton('Cancel', kind: FlickButtonKind.quiet, onPressed: () => Navigator.pop(sheet, false)),
+        FlickButton(action, kind: FlickButtonKind.primary, onPressed: () => Navigator.pop(sheet, true)),
       ]))) == true;
 
 /// A handoff only pauses the phone after the receiving player reports advancing playback for this request.
@@ -64,10 +66,10 @@ class CompanionButton extends StatelessWidget {
   final Duration Function()? position;
   final Future<void> Function()? pause;
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: companion, builder: (_, _) => HoverIcon(child: IconButton(
+  Widget build(BuildContext context) => ListenableBuilder(listenable: companion, builder: (_, _) => HoverIcon(child: FlickButton.icon(
+    companion.connected ? Icons.cast_connected : Icons.cast,
+    label: companion.connected ? 'Screens · ${companion.deviceName}' : 'Play on a screen',
     tooltip: companion.connected ? 'Screens · ${companion.deviceName}' : 'Play on a screen',
-    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-    icon: Icon(companion.connected ? Icons.cast_connected : Icons.cast),
     onPressed: () => showCompanion(context, playback: playback, position: position, pause: pause),
   )));
 }
@@ -129,7 +131,7 @@ class _CompanionSheetState extends State<_CompanionSheet> {
         for (final caption in companion.current['captions'] as List? ?? const [])
           FlickChoice(label: Text(caption['label'] as String), selected: caption['selected'] == true,
             autofocus: caption['selected'] == true, onSelected: (_) => Navigator.pop(sheet, caption['id'] as String)),
-      ], actions: [TextButton(onPressed: () => Navigator.pop(sheet), child: const Text('Close'))]))));
+      ], actions: [FlickButton('Close', kind: FlickButtonKind.quiet, onPressed: () => Navigator.pop(sheet))]))));
     if (id != null && mounted) await _run(() async { await companion.send('subtitle', args: {'id': id}, session: session); });
   }
 
@@ -140,22 +142,23 @@ class _CompanionSheetState extends State<_CompanionSheet> {
     final playback = widget.playback;
     final canSend = playback != null && companionTitle({'type': playback.type, 'videoId': playback.videoId, 'position': 0});
     return InitialFocus(child: FlickTaskPanel(title: companion.connected ? companion.deviceName : 'Play on a screen', details: [
-      if (_error ?? companion.error case final failure?) InlineFailure(message: failure, action: const SizedBox.shrink()),
+      if (_error ?? companion.error case final failure?) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: failure),
       if (companion.connecting && pair == null || companion.discovering) const Padding(
         padding: EdgeInsets.symmetric(vertical: 12), child: Skeleton(height: 48)),
       if (pair != null) ...[
         Text('Compare this code with ${pair.name}.', style: FlickText.body),
         Semantics(label: 'Pairing code ${pair.code}', child: Text(pair.code, style: monoStyle.copyWith(fontSize: 24))),
         Text(pair.approved ? 'Waiting for approval on the screen…' : 'Approve only if both codes match.', style: FlickText.metadata),
-        FilledButton(onPressed: pair.approved ? null : () => _run(() => companion.confirmPairing(true)), child: const Text('Codes match')),
-        TextButton(onPressed: () => _run(() => companion.confirmPairing(false)), child: const Text('Cancel pairing')),
+        FlickButton('Codes match', kind: FlickButtonKind.primary,
+          onPressed: pair.approved ? null : () => _run(() => companion.confirmPairing(true))),
+        FlickButton('Cancel pairing', kind: FlickButtonKind.quiet, onPressed: () => _run(() => companion.confirmPairing(false))),
       ] else if (companion.connected) ...[
         if (s['session'] == null && playback == null) Text('Choose a title on your phone, then press Play.', style: FlickText.body)
         else if (s['session'] != null) ...[
           Text(s['title'] as String? ?? 'Playing on screen', style: FlickText.cardTitle),
           if (s['subtitle'] is String) Text(s['subtitle'], style: FlickText.metadata),
           if (s['buffering'] == true) const Text('Buffering…'),
-          if (s['error'] is String) InlineFailure(message: s['error'], action: const SizedBox.shrink()),
+          if (s['error'] is String) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: s['error'] as String),
           if (s['poster'] is String) Align(alignment: Alignment.centerLeft,
             child: SizedBox(width: 72, height: 104, child: NetImage(s['poster']))),
           _RemoteTimeline(state: s),
@@ -170,46 +173,48 @@ class _CompanionSheetState extends State<_CompanionSheet> {
             _RemoteButton(action: 'volume', args: {'volume': ((s['volume'] as num? ?? 100) - 5).clamp(0, 100)}, icon: Icons.remove, label: 'Decrease player volume'),
             _RemoteButton(action: 'volume', args: {'volume': ((s['volume'] as num? ?? 100) + 5).clamp(0, 100)}, icon: Icons.add, label: 'Increase player volume')]),
           if (s['captions'] case final List captions when captions.isNotEmpty)
-            TextButton(onPressed: _busy ? null : _subtitles,
-              child: Text('Subtitles · ${captions.where((c) => c['selected'] == true).firstOrNull?['label'] ?? 'Choose'}')),
+            FlickButton('Subtitles · ${captions.where((c) => c['selected'] == true).firstOrNull?['label'] ?? 'Choose'}',
+              onPressed: _busy ? null : _subtitles),
         ],
         if (playback != null) Text([playback.title, ?playback.subtitle].join(' · '), style: FlickText.cardTitle),
         if (playback != null && !canSend) const Text('This title cannot be sent. Use a Stremio movie or episode.'),
-        if (canSend) FilledButton(onPressed: _busy ? null : () => _run(() => sendCompanionPlayback(context, playback,
-          widget.position?.call() ?? Duration.zero, pause: widget.pause)),
-          child: Text(widget.pause == null ? 'Play on ${companion.deviceName}' : 'Move this video here')),
+        if (canSend) FlickButton(widget.pause == null ? 'Play on ${companion.deviceName}' : 'Move this video here',
+          kind: FlickButtonKind.primary,
+          onPressed: _busy ? null : () => _run(() => sendCompanionPlayback(context, playback,
+            widget.position?.call() ?? Duration.zero, pause: widget.pause))),
       ] else if (pair == null) ...[
         Text('Open Flick on your TV or desktop and enable Phone control in Settings.', style: FlickText.body),
         if (companion.devices.isEmpty && !companion.discovering) const Padding(
           padding: EdgeInsets.symmetric(vertical: 12), child: Text('No screens found. Keep both devices on the same home network.')),
         for (final d in companion.devices) Row(children: [
-          Expanded(child: TextButton.icon(icon: const Icon(Icons.tv), label: Text('${d.name}${d.remembered ? ' · Paired' : ''}'),
+          Expanded(child: FlickButton('${d.name}${d.remembered ? ' · Paired' : ''}', icon: Icons.tv,
             onPressed: _busy ? null : () => _run(() => companion.connect(d)))),
           if (d.remembered) ...[
-            HoverIcon(child: IconButton(tooltip: 'Request takeover of ${d.name}', icon: const Icon(Icons.swap_horiz),
+            HoverIcon(child: FlickButton.icon(Icons.swap_horiz, label: 'Request takeover of ${d.name}',
+              tooltip: 'Request takeover of ${d.name}',
               onPressed: _busy ? null : () => _run(() => companion.connect(d, takeover: true)))),
-            HoverIcon(child: IconButton(tooltip: 'Forget ${d.name}', icon: const Icon(Icons.link_off),
-              onPressed: _busy ? null : () => _run(() => companion.forget(d.id)))),
+            HoverIcon(child: FlickButton.icon(Icons.link_off, label: 'Forget ${d.name}', tooltip: 'Forget ${d.name}',
+              kind: FlickButtonKind.danger, onPressed: _busy ? null : () => _run(() => companion.forget(d.id)))),
           ],
         ]),
-        TextButton(onPressed: () => setState(() => _manual = !_manual), child: const Text('Enter local address')),
+        FlickButton('Enter local address', kind: FlickButtonKind.quiet, onPressed: () => setState(() => _manual = !_manual)),
         if (_manual) ...[
           TextField(controller: _address, decoration: const InputDecoration(labelText: 'Screen address', hintText: '192.168.1.10:12345'),
             keyboardType: TextInputType.url, maxLength: 100),
-          TextButton(onPressed: _busy ? null : () => _run(() async {
+          FlickButton('Connect', onPressed: _busy ? null : () => _run(() async {
             final uri = Uri.tryParse('https://${_address.text.trim()}');
             if (uri == null || uri.host.isEmpty || !uri.hasPort || uri.path.isNotEmpty || uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
               throw const CompanionException('Enter the local address and port shown on the screen.');
             }
             await companion.manual(uri.host, uri.port);
-          }), child: const Text('Connect')),
+          })),
         ],
       ],
     ], actions: [
       if (companion.connected && s['session'] != null)
-        TextButton(onPressed: _busy ? null : () => _run(() async { await companion.send('stop'); }), child: const Text('Stop playback')),
-      if (companion.connected) TextButton(onPressed: () => _run(companion.disconnect), child: const Text('Disconnect')),
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        FlickButton('Stop playback', onPressed: _busy ? null : () => _run(() async { await companion.send('stop'); })),
+      if (companion.connected) FlickButton('Disconnect', onPressed: () => _run(companion.disconnect)),
+      FlickButton('Close', kind: FlickButtonKind.quiet, onPressed: () => Navigator.pop(context)),
     ]));
   });
 }
@@ -227,8 +232,8 @@ class _RemoteButtonState extends State<_RemoteButton> {
   String? _error;
   @override
   Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
-    HoverIcon(child: IconButton(tooltip: widget.label, constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      icon: Icon(widget.icon), onPressed: _busy ? null : () async {
+    HoverIcon(child: FlickButton.icon(widget.icon, label: widget.label, tooltip: widget.label,
+      onPressed: _busy ? null : () async {
         setState(() { _busy = true; _error = null; });
         try { await companion.send(widget.action, args: widget.args); }
         catch (_) { if (mounted) setState(() => _error = 'Could not ${widget.label.toLowerCase()}.'); }
@@ -284,18 +289,18 @@ class _CompanionSettingsScreenState extends State<CompanionSettingsScreen> {
       SingleChildScrollView(padding: const EdgeInsets.all(FlickTokens.pageGutter), child: InitialFocus(child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Use your phone to choose a film and control playback on this screen.', style: context.tv ? FlickTv.body : FlickText.body),
-          if (_error ?? companion.error case final failure?) InlineFailure(message: failure, action: const SizedBox.shrink()),
+          if (_error ?? companion.error case final failure?) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: failure),
           ToggleRow(title: 'Allow phone control', subtitle: 'Same home network · Flick must stay open', on: companion.enabled,
             onTap: () => _run(() => companion.enable(!companion.enabled))),
           if (companion.enabled) ...[
             TextField(controller: _name, maxLength: 40, decoration: const InputDecoration(labelText: 'Screen name')),
-            TvControl(child: TextButton(onPressed: _busy ? null : () => _run(() => companion.rename(_name.text)), child: const Text('Save name'))),
+            FlickButton('Save name', onPressed: _busy ? null : () => _run(() => companion.rename(_name.text))),
             if (companion.address.isNotEmpty) SelectableText(companion.address, style: monoStyle),
-            TvControl(child: FilledButton(onPressed: companion.pairingOpen ? companion.closePairing : companion.openPairing,
-              child: Text(companion.pairingOpen ? 'Cancel pairing window' : 'Pair a phone'))),
+            FlickButton(companion.pairingOpen ? 'Cancel pairing window' : 'Pair a phone', kind: FlickButtonKind.primary,
+              onPressed: companion.pairingOpen ? companion.closePairing : companion.openPairing),
             if (companion.pairingOpen) const Text('Ready for pairing for two minutes. Choose this screen on your phone.'),
-            for (final phone in companion.phones) TvControl(child: TextButton.icon(icon: const Icon(Icons.link_off),
-              onPressed: _busy ? null : () => _run(() => companion.forgetPhone(phone.id)), label: Text('Forget ${phone.name}'))),
+            for (final phone in companion.phones) FlickButton('Forget ${phone.name}', icon: Icons.link_off,
+              kind: FlickButtonKind.danger, onPressed: _busy ? null : () => _run(() => companion.forgetPhone(phone.id))),
           ],
         ]))))));
 }
