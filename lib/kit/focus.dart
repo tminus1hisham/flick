@@ -103,14 +103,31 @@ class FocusRing extends CustomPainter {
 
 /// Quiet feedback painted over controls so opaque button surfaces cannot hide it.
 class FocusTint extends CustomPainter {
-  const FocusTint({this.radius = FlickTokens.controlRadius});
+  const FocusTint({this.radius = FlickTokens.controlRadius, this.tint});
+
   final double radius;
+
+  /// Override for light surfaces; otherwise uses the standard focus fill.
+  final Color? tint;
+
   @override
   void paint(Canvas canvas, Size size) => canvas.drawRRect(
     RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
-    Paint()..color = FlickTokens.textPrimary.withValues(alpha: 0.08));
+    Paint()..color = tint ?? FlickTokens.focusFill);
   @override
-  bool shouldRepaint(FocusTint oldDelegate) => oldDelegate.radius != radius;
+  bool shouldRepaint(FocusTint oldDelegate) => oldDelegate.radius != radius || oldDelegate.tint != tint;
+}
+
+class _FocusPlate extends CustomPainter {
+  const _FocusPlate(this.radius);
+  static const _outset = 6.0;
+  final double radius;
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius((Offset.zero & size).inflate(_outset), Radius.circular(radius + _outset)),
+    Paint()..color = FlickTokens.surface2);
+  @override
+  bool shouldRepaint(_FocusPlate oldDelegate) => oldDelegate.radius != radius;
 }
 
 /// The single focus owner for a TV control: one focus node, Select / Enter → [onActivate], and the
@@ -123,6 +140,8 @@ class FocusFrame extends StatefulWidget {
     required this.child,
     this.onActivate,
     this.radius = FlickTokens.artworkRadius,
+    this.tint,
+    this.plate = false,
     this.lift = false,
     this.outline = false,
     this.focusNode,
@@ -136,10 +155,12 @@ class FocusFrame extends StatefulWidget {
     required Widget child,
     required this.onActivate,
     this.radius = FlickTokens.controlRadius,
+    this.tint,
     this.focusNode,
     this.autofocus = false,
     this.semanticLabel,
     this.compact = true,
+    this.plate = false,
     this.outline = false,
     this.iconOnly = false,
     super.key,
@@ -161,6 +182,13 @@ class FocusFrame extends StatefulWidget {
   final Widget child;
   final VoidCallback? onActivate;
   final double radius;
+
+  /// Optional focus/hover fill for light controls.
+  final Color? tint;
+
+  /// Filled buttons: a surface2 plate 6 dp around the control while focused or hovered, because an 8% tint over
+  /// accent or lilac is nearly invisible and Windows has no lift.
+  final bool plate;
 
   /// Posters and cards only: scale 1.03 with a soft shadow while focused. Never with reduced motion.
   final bool lift;
@@ -255,8 +283,9 @@ class _FocusFrameState extends State<FocusFrame> {
             duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTv.liftDuration,
             curve: FlickTokens.curveIn,
             child: CustomPaint(
+              painter: ring && widget.plate ? _FocusPlate(widget.radius) : null,
               foregroundPainter: ring ? widget.outline
-                ? FocusRing(radius: widget.radius) : FocusTint(radius: widget.radius) : null,
+                ? FocusRing(radius: widget.radius) : FocusTint(radius: widget.radius, tint: widget.tint) : null,
               child: AnimatedContainer(
                 duration: FlickTv.liftDuration,
                 curve: FlickTokens.curveIn,
