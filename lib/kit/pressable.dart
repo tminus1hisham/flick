@@ -254,7 +254,8 @@ class _FlickButtonState extends State<FlickButton> {
     );
 
     button = Opacity(opacity: _enabled ? 1 : 0.38, child: button);
-    if (device.desktop && widget.tooltip != null) {
+    // Every platform, like Material's IconButton (long-press on touch); semantics carry it on desktop only.
+    if (widget.tooltip != null) {
       button = Tooltip(message: widget.tooltip!, excludeFromSemantics: true, child: button);
     }
 
