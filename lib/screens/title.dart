@@ -13,6 +13,8 @@ import '../downloads.dart' show DownloadState, Downloads;
 import '../kit/download_button.dart';
 import '../kit/toggle.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/choice.dart';
 import '../kit/refresh.dart';
 import '../kit/queue_controls.dart';
@@ -287,16 +289,13 @@ class _TitleScreenState extends State<TitleScreen> {
                 (scope: videoScope(m.id, m.scope), title: m.name, subtitle: null, logo: m.logo, poster: m.poster,
                   type: m.type, videoId: m.id, season: null, episode: null, meta: m);
               if (p == null) {
-                return HoverIcon(child: IconButton(tooltip: m == null ? 'Loading title details' : 'No episode available to cast',
-                  onPressed: null, icon: const Icon(Icons.cast), constraints: const BoxConstraints(minWidth: 48, minHeight: 48)));
+                final reason = m == null ? 'Loading title details' : 'No episode available to cast';
+                return FlickButton.icon(Icons.cast, label: reason, tooltip: reason, onPressed: null);
               }
               return CompanionButton(playback: p, position: () => history.position(p.type, p.videoId, scope: p.scope));
             })),
-            HoverIcon(child: IconButton(
-              tooltip: 'Sources',
-              onPressed: () => _openSources(context),
-              icon: const Icon(Icons.settings_outlined),
-            )),
+            FlickButton.icon(Icons.settings_outlined, label: 'Sources', tooltip: 'Sources',
+              onPressed: () => _openSources(context)),
           ]),
         ),
       ]),
@@ -367,11 +366,10 @@ class _TitleScreenState extends State<TitleScreen> {
     if (s.hasError) {
       return [
         SliverToBoxAdapter(
-          child: _Notice(
-            Icons.report_outlined,
-            s.error is AddonException ? friendlyError(s.error!) : "Couldn't load this title.",
-            live: true,
-            actions: [OutlinedButton(onPressed: _retry, child: const Text('Try again'))],
+          child: FlickNotice(
+            glyph: LedgerGlyph.source,
+            sentence: s.error is AddonException ? friendlyError(s.error!) : "Couldn't load this title.",
+            actions: [FlickButton('Try again', onPressed: _retry)],
           ),
         ),
       ];
@@ -401,8 +399,8 @@ class _TitleScreenState extends State<TitleScreen> {
     if (m.videos.isEmpty) {
       return [
         SliverToBoxAdapter(
-          child: _Notice(Icons.video_library_outlined, 'No episodes listed yet',
-              actions: [OutlinedButton(onPressed: _retry, child: const Text('Refresh'))]),
+          child: FlickNotice(glyph: LedgerGlyph.empty, sentence: 'No episodes listed yet', live: false,
+              actions: [FlickButton('Refresh', onPressed: _retry)]),
         ),
       ];
     }
@@ -513,10 +511,10 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
 
   Widget _right(AsyncSnapshot<Meta> snapshot) {
     if (snapshot.hasError) { return _pane([
-      SliverToBoxAdapter(child: InitialFocus(child: _Notice(
-        Icons.report_outlined,
-        snapshot.error is AddonException ? friendlyError(snapshot.error!) : "Couldn't load this title.",
-        live: true, actions: [OutlinedButton(onPressed: _retry, child: const Text('Try again'))],
+      SliverToBoxAdapter(child: InitialFocus(child: FlickNotice(
+        glyph: LedgerGlyph.source,
+        sentence: snapshot.error is AddonException ? friendlyError(snapshot.error!) : "Couldn't load this title.",
+        actions: [FlickButton('Try again', onPressed: _retry)],
       ))),
     ]); }
     final meta = snapshot.data;
@@ -543,9 +541,9 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
             (n) => setState(() => _season = n)),
         ))),
         SliverToBoxAdapter(key: _seasonKey, child: _SeasonHost(meta: meta, episodes: episodes)),
-        if (episodes.isEmpty) SliverToBoxAdapter(child: InitialFocus(child: _Notice(
-          Icons.video_library_outlined, 'No episodes listed yet',
-          actions: [OutlinedButton(onPressed: _retry, child: const Text('Refresh'))],
+        if (episodes.isEmpty) SliverToBoxAdapter(child: InitialFocus(child: FlickNotice(
+          glyph: LedgerGlyph.empty, sentence: 'No episodes listed yet', live: false,
+          actions: [FlickButton('Refresh', onPressed: _retry)],
         ))),
         ListenableBuilder(listenable: history, builder: (context, _) {
           final next = _nextEpisode(meta);
@@ -711,7 +709,7 @@ class _StreamsScreenState extends State<StreamsScreen> {
       appBar: AppBar(title: const Text('Streams'), actions: [
         CompanionButton(playback: episodePlayback(meta, video), position: () =>
           history.position(meta.type, video.id, scope: videoScope(video.id, meta.scope))),
-        HoverIcon(child: IconButton(tooltip: 'Sources', onPressed: () => _openSources(context), icon: const Icon(Icons.settings_outlined))),
+        FlickButton.icon(Icons.settings_outlined, label: 'Sources', tooltip: 'Sources', onPressed: () => _openSources(context)),
         const SizedBox(width: 8),
       ]),
       body: FlickRefresh(onRefresh: () async { await _streams.currentState?.refresh(); }, child: CustomScrollView(slivers: [
@@ -855,8 +853,9 @@ class _StreamListState extends State<_StreamList> {
   List<Widget> _children() {
     if (_sources.isEmpty) {
       return [
-        _Notice(Icons.extension_outlined, 'Install a stream source to find playable links',
-            actions: [FilledButton(onPressed: () => _openSources(context), child: const Text('Add a source'))]),
+        FlickNotice(glyph: LedgerGlyph.empty, sentence: 'Install a stream source to find playable links',
+            layout: NoticeLayout.inline, live: false,
+            actions: [FlickButton('Add a source', kind: FlickButtonKind.primary, onPressed: () => _openSources(context))]),
       ];
     }
     final shown = [for (final a in _sources) if (_filter == null || _filter == a.id) a];
@@ -890,16 +889,15 @@ class _StreamListState extends State<_StreamList> {
         _Chips([(null, 'Any quality'), for (final q in qualities) (q, q)], quality,
             (q) => setState(() => _quality = q)),
       if (noStreams)
-        _Notice(
-          Icons.videocam_off_outlined,
-          'No streams for this $noun',
-          detail: 'Asked ${_sources.map((a) => a.name).join(', ')}',
+        FlickNotice(
+          glyph: LedgerGlyph.noStreams,
+          sentence: 'No streams for this $noun',
+          cause: 'Asked ${_sources.map((a) => a.name).join(', ')}',
+          layout: NoticeLayout.inline,
+          live: false,
           actions: [
-            OutlinedButton(
-              onPressed: () { refresh(); },
-              child: const Text('Refresh streams'),
-            ),
-            FilledButton(onPressed: () => _openSources(context), child: const Text('Add a source')),
+            FlickButton('Refresh streams', onPressed: () { refresh(); }),
+            FlickButton('Add a source', kind: FlickButtonKind.primary, onPressed: () => _openSources(context)),
           ],
         ),
       for (final a in shown)
@@ -921,10 +919,11 @@ class _StreamListState extends State<_StreamList> {
     final List<Widget> children;
     final empty = r is List<AddonStream> && r.isEmpty;
     if (a.isMoviepire && !_asking.containsKey(a.id) && (r == null || empty || r is MoviepireException && r.cancelled)) {
-      children = [_Heading(a.name), _Notice(Icons.play_circle_outline,
-        empty ? 'No Moviepire source found for this title' : 'Find a source with Moviepire',
-        detail: 'Provider verification may be required. Downloads are unavailable.',
-        actions: [TextButton(onPressed: () => setState(() { _ask(a); }), child: const Text('Find Moviepire sources'))])];
+      children = [_Heading(a.name), FlickNotice(glyph: LedgerGlyph.playback,
+        sentence: empty ? 'No Moviepire source found for this title' : 'Find a source with Moviepire',
+        cause: 'Provider verification may be required. Downloads are unavailable.',
+        live: false,
+        actions: [FlickButton('Find Moviepire sources', onPressed: () => setState(() { _ask(a); }))])];
     } else if (r is List<AddonStream>) {
       final rows = [
         for (final s in r)
@@ -958,12 +957,12 @@ class _StreamListState extends State<_StreamList> {
             if (context.tv) const FocusFrame(semanticLabel: 'Loading streams', child: _RowSkeleton())
             else const _RowSkeleton()
         else
-          _Notice(
-            Icons.warning_amber_rounded,
-            "${a.name} didn't answer",
-            detail: r is AddonException ? friendlyError(r) : r is MoviepireException ? r.message : null,
-            live: true,
-            actions: [TextButton(onPressed: () => setState(() { _ask(a); }), child: const Text('Retry'))],
+          FlickNotice(
+            glyph: LedgerGlyph.source,
+            sentence: "${a.name} didn't answer",
+            cause: r is AddonException ? friendlyError(r) : r is MoviepireException ? r.message : null,
+            layout: NoticeLayout.inline,
+            actions: [FlickButton('Retry', onPressed: () => setState(() { _ask(a); }))],
           ),
       ];
     }
@@ -1185,12 +1184,12 @@ class _StreamRowState extends State<_StreamRow> {
             enabled: !_queuing && !_queued,
             onTap: _queuing || _queued ? null : _download,
             excludeSemantics: true,
-            child: HoverIcon(child: IconButton(
+            child: FlickButton.icon(
+              _queued ? Icons.check : Icons.download_outlined,
+              label: downloadLabel,
               tooltip: downloadLabel,
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: Icon(_queued ? Icons.check : Icons.download_outlined),
               onPressed: _queuing || _queued ? null : _download,
-            )),
+            ),
           ),
         if (downloadable && stream.infoHash != null)
           ListenableBuilder(listenable: downloads, builder: (context, _) {
@@ -1285,8 +1284,8 @@ class _ServiceRowState extends State<_ServiceRow> {
           ]),
         ),
       if (_failed)
-        _Notice(Icons.report_outlined, "Couldn't open $name",
-            live: true, actions: [TextButton(onPressed: _open, child: const Text('Try again'))]),
+        FlickNotice(glyph: LedgerGlyph.playback, sentence: "Couldn't open $name", layout: NoticeLayout.inline,
+            actions: [FlickButton('Try again', onPressed: _open)]),
     ]);
   }
 }
@@ -1488,46 +1487,6 @@ class _Heading extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(context.tv ? 10 : 20, 20, context.tv ? 10 : 20, 8),
         child: Semantics(header: true, child: Text(text, style: context.tv ? FlickTv.railHeading : style)),
-      );
-}
-
-/// Icon + sentence, an optional supporting line and actions; inline, never a popup.
-class _Notice extends StatelessWidget {
-  const _Notice(this.icon, this.text, {this.detail, this.actions = const [], this.live = false});
-  final IconData icon;
-  final String text;
-  final String? detail;
-  final List<Widget> actions;
-  final bool live;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        liveRegion: live,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: 20, color: FlickTokens.textSecondary),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(text, style: context.tv ? FlickTv.body : FlickText.body),
-                if (detail != null) Text(detail!, style: (context.tv ? FlickTv.meta : FlickText.metadata).merge(_muted)),
-                if (actions.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Wrap(spacing: context.tv ? 12 : 8, runSpacing: context.tv ? 12 : 8, children: [for (final action in actions)
-                    if (context.tv && action is ButtonStyleButton)
-                      FocusFrame.button(
-                        onActivate: action.onPressed,
-                        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                          child: DefaultTextStyle(style: FlickTv.body, child: action.child ?? const SizedBox())),
-                      )
-                    else action,
-                  ]),
-                ],
-              ]),
-            ),
-          ]),
-        ),
       );
 }
 

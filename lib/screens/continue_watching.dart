@@ -7,6 +7,7 @@ import '../anime.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../kit/progress.dart';
 import '../kit/refresh.dart';
 import '../miruro_browser.dart';
@@ -225,10 +226,8 @@ class _WatchSourcesScreenState extends State<WatchSourcesScreen> {
     super.dispose();
   }
 
-  Widget _action(String label, VoidCallback action) => context.tv
-    ? FocusFrame.button(semanticLabel: label, onActivate: action,
-        child: Padding(padding: const EdgeInsets.all(12), child: Text(label, style: FlickTv.body)))
-    : TextButton(onPressed: action, child: Text(label));
+  Widget _action(String label, VoidCallback action, {FlickButtonKind kind = FlickButtonKind.secondary}) =>
+    FlickButton(label, onPressed: action, kind: kind);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Widget>(future: _screen, builder: (context, snapshot) {
@@ -238,7 +237,7 @@ class _WatchSourcesScreenState extends State<WatchSourcesScreen> {
     return Scaffold(body: SafeArea(child: FocusTraversalGroup(
       policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
       child: FlickRefresh(onRefresh: _refresh, child: ListView(padding: EdgeInsets.all(context.tv ? FlickTv.insetH : FlickTokens.pageGutter), children: [
-        Align(alignment: Alignment.centerLeft, child: _action('Back', () => Navigator.pop(context))),
+        Align(alignment: Alignment.centerLeft, child: _action('Back', () => Navigator.pop(context), kind: FlickButtonKind.quiet)),
         Text(widget.progress.title, style: context.tv ? FlickTv.page : FlickText.pageTitle),
         const SizedBox(height: FlickTokens.railGap),
         if (snapshot.hasError || _resumeError != null) ...[

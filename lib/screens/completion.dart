@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../addons.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../playback.dart';
 import '../state.dart';
 import '../suggestions.dart';
@@ -158,7 +159,7 @@ class _CompletionPanelState extends State<CompletionPanel> {
           const SizedBox(height: FlickTokens.railGap),
           Wrap(spacing: FlickTokens.railGap, children: [
             replayAction(context, series ? 'Restart' : 'Rewatch', _busy || series && widget.meta == null ? null : _restart),
-            replayAction(context, 'Back', () => Navigator.pop(context), autofocus: true),
+            replayAction(context, 'Back', () => Navigator.pop(context), autofocus: true, kind: FlickButtonKind.quiet),
           ]),
         ]))),
       ]));

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../kit/queue_controls.dart';
 import '../kit/progress.dart';
 import '../kit/refresh.dart';
@@ -43,18 +44,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  Widget _action(String label, VoidCallback onTap, {FocusNode? node, bool autofocus = false}) {
-    if (!context.tv) return TextButton(onPressed: _busy ? null : onTap, child: Text(label));
-    return FocusFrame.button(
-      focusNode: node, autofocus: autofocus, semanticLabel: label,
-      onActivate: _busy ? null : onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Text(label, style: FlickTv.body)),
-      ),
-    );
-  }
+  Widget _action(String label, VoidCallback onTap,
+    {FocusNode? node, bool autofocus = false, FlickButtonKind kind = FlickButtonKind.secondary}) =>
+    FlickButton(label, onPressed: _busy ? null : onTap, focusNode: node, autofocus: autofocus, kind: kind);
 
   String _time(Duration value) {
     final minutes = value.inMinutes;
@@ -108,7 +100,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           padding: EdgeInsets.fromLTRB(context.tv ? FlickTv.insetH : FlickTokens.pageGutter,
             context.tv ? FlickTv.insetV : 0, context.tv ? FlickTv.insetH : FlickTokens.pageGutter, 0),
           child: Row(children: [
-            _action('Back', () => Navigator.pop(context), node: _back, autofocus: context.tv),
+            _action('Back', () => Navigator.pop(context), node: _back, autofocus: context.tv, kind: FlickButtonKind.quiet),
             const SizedBox(width: FlickTokens.railGap),
             Expanded(child: Text('Viewing history', style: context.tv ? FlickTv.railHeading : FlickText.pageTitle)),
           ]),
@@ -135,11 +127,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 Text('Clear all viewing history? Saved resume positions, next episodes and watched marks will be removed.',
                   style: context.tv ? FlickTv.body : FlickText.body),
                 Wrap(spacing: FlickTokens.railGap, children: [
-                  _action('Cancel', () => setState(() => _confirm = false)),
-                  _action('Clear history', () => _change(widget.history.clear)),
+                  _action('Cancel', () => setState(() => _confirm = false), kind: FlickButtonKind.quiet),
+                  _action('Clear history', () => _change(widget.history.clear), kind: FlickButtonKind.danger),
                 ]),
               ] else Align(alignment: Alignment.centerLeft,
-                child: _action('Clear all', () => setState(() => _confirm = true))),
+                child: _action('Clear all', () => setState(() => _confirm = true), kind: FlickButtonKind.danger)),
               for (final entry in entries) ...[
                 _entry(entry),
                 const Divider(height: 1, color: FlickTokens.surface2),
