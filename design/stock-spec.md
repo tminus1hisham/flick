@@ -262,3 +262,6 @@ Report: `design/directions/stock/critic-pilot-r2.md` (FAIL: distinct 8, hierarch
 
 ## Playback failure: Back (2026-11-27, rollout)
 The failure layer covers the whole player on phone and TV, so the player chrome's Back is not visible behind it. Where neither "Choose another server" nor "Choose another source" applies, the block's quiet escape is **Back** (the existing behaviour), so the viewer is never trapped. This amends §4's "the block never shows Back". The widget is `PlaybackFailure` in lib/screens/playback_failure.dart; Codex built it and the critic gates it with the batch.
+
+## Inline notice: trail or stack (2026-11-27, rollout)
+A lone action in an inline notice trails the sentence only while it takes at most 40% of the room beside the gutter. Otherwise it stacks under the sentence like a block's actions, so long labels and large text never overflow. Only that case uses a LayoutBuilder; every other notice reports intrinsic sizes, so a block can sit in `SliverFillRemaining`.

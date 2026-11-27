@@ -366,7 +366,11 @@ class _FlickNoticeState extends State<FlickNotice> with SingleTickerProviderStat
         borderRadius: inline ? null : BorderRadius.circular(FlickTokens.ledgerRadius),
       ),
       padding: inline ? const EdgeInsets.all(12) : const EdgeInsets.all(16),
-      child: LayoutBuilder(builder: (context, box) => _ledger(context, tv, box.maxWidth)),
+      // Only an inline notice with one action needs its width (trail or stack). Everything else skips LayoutBuilder,
+      // which can't report intrinsic sizes (a block inside SliverFillRemaining asks for them).
+      child: inline && widget.actions.length == 1
+          ? LayoutBuilder(builder: (context, box) => _ledger(context, tv, box.maxWidth))
+          : _ledger(context, tv, double.infinity),
     );
     if (!inline) {
       // A block is one sentence and its actions: capped at 600 (the failure block's width), left-aligned. The Align

@@ -63,21 +63,42 @@ void main() {
     expect(find.bySemanticsLabel('Couldn’t load these titles'), findsNothing);
   });
 
-  testWidgets('inline: a single Retry trails the sentence at ≥ 88×48 and hugs its label, at 360 dp and 1.3×',
+  // A lone action trails the sentence while it takes at most 40% of the room beside the gutter; otherwise it stacks
+  // under the sentence (design/stock-spec.md, rollout). Either way: ≥ 88×48, hugs its label, never overflows.
+  Widget retryRow() => FlickNotice(sentence: 'Torrentio didn’t answer', cause: 'Timed out', glyph: LedgerGlyph.source,
+      layout: NoticeLayout.inline, actions: [FlickButton('Retry', notice: true, onPressed: () {})]);
+
+  testWidgets('inline: a single Retry trails the sentence when there is room', (tester) async {
+    await pump(tester, retryRow(), width: 900);
+    final retry = tester.getRect(find.byType(FlickButton));
+    expect(retry.left, greaterThan(tester.getTopRight(find.text('Torrentio didn’t answer')).dx - 1));
+    expect(retry.top, lessThan(tester.getBottomLeft(find.text('Torrentio didn’t answer')).dy));
+    expect(retry.width, greaterThanOrEqualTo(88));
+    expect(retry.height, greaterThanOrEqualTo(48));
+    expect(retry.width, lessThan(200), reason: 'hugs its label');
+  });
+
+  testWidgets('inline: at 360 dp and 1.3x a Retry that would crowd the sentence stacks under it, still >= 88x48',
       (tester) async {
-    for (final scale in [1.0, 1.3]) {
-      await pump(tester, Column(children: [
-        const SizedBox(key: ValueKey('above'), height: 40),
-        FlickNotice(sentence: 'Torrentio didn’t answer', cause: 'Timed out', glyph: LedgerGlyph.source,
-            layout: NoticeLayout.inline, actions: [FlickButton('Retry', notice: true, onPressed: () {})]),
-      ]), textScale: scale);
-      final retry = tester.getRect(find.byType(FlickButton));
-      expect(retry.width, greaterThanOrEqualTo(88));
-      expect(retry.height, greaterThanOrEqualTo(48));
-      expect(retry.width, lessThan(200), reason: 'hugs its label');
-      expect(retry.left, greaterThan(tester.getTopRight(find.text('Torrentio didn’t answer')).dx - 1));
-      expect(tester.takeException(), isNull);
-    }
+    await pump(tester, retryRow(), textScale: 1.3);
+    final retry = tester.getRect(find.byType(FlickButton));
+    expect(retry.width, greaterThanOrEqualTo(88));
+    expect(retry.height, greaterThanOrEqualTo(48));
+    expect(retry.width, lessThan(200), reason: 'hugs its label');
+    final text = tester.getRect(find.text('Torrentio didn’t answer'));
+    final beside = retry.left >= text.right - 1;
+    final below = retry.top >= text.bottom - 1;
+    expect(beside || below, isTrue, reason: 'never overlaps the sentence');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a block notice reports intrinsic sizes (it can sit in SliverFillRemaining)', (tester) async {
+    await pump(tester, CustomScrollView(slivers: [
+      SliverFillRemaining(hasScrollBody: false, child: FlickNotice(sentence: 'Nothing downloaded yet.',
+          glyph: LedgerGlyph.empty)),
+    ]));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Nothing downloaded yet.'), findsOneWidget);
   });
 
   testWidgets('inline with two actions wraps them under the cause, left-aligned in the column', (tester) async {
