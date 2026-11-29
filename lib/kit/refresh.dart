@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import '../theme.dart';
 import '../widgets.dart' show Skeleton;
 import 'focus.dart';
+import 'notice.dart';
 
 /// Visible pull feedback shares page loading scenes and supports reduced motion.
 class FlickRefresh extends StatefulWidget {
@@ -44,7 +45,7 @@ class _FlickRefreshState extends State<FlickRefresh> {
     return Semantics(container: true, explicitChildNodes: true,
       customSemanticsActions: {const CustomSemanticsAction(label: 'Refresh'): () { _indicator.currentState?.show(); }},
       child: Column(children: [
-      if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: FlickText.body)),
+      if (_error != null) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.offline, sentence: _error!),
       Expanded(key: const ValueKey('refresh-content'), child: Stack(children: [
         Positioned.fill(child: NotificationListener<ScrollNotification>(
           onNotification: (notification) {

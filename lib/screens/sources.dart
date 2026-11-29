@@ -140,9 +140,10 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
             // Directly under the action, so a source just added is seen arriving.
             const _Label('Added by you'),
             if (user.isEmpty)
-              const LedgerRow(
-                leading: Icon(Icons.link, color: FlickTokens.textSecondary),
-                title: 'No user-added sources',
+              const FlickNotice(
+                layout: NoticeLayout.inline,
+                glyph: LedgerGlyph.empty,
+                sentence: 'No user-added sources.',
               ),
             for (final (i, a) in user.indexed)
               if (context.tv)
@@ -238,7 +239,7 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (_error != null) ...[
-                const Icon(Icons.error_outline, size: 16, color: FlickTokens.danger),
+                const LedgerGlyphIcon(LedgerGlyph.source, size: 16),
                 const SizedBox(width: 8),
               ],
               Expanded(
@@ -254,9 +255,11 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
         ),
         const SizedBox(height: 8),
         FlickButton(
-          _busy ? 'Checking link…' : 'Add source',
+          'Add source',
           kind: FlickButtonKind.primary,
-          onPressed: _busy ? null : _add,
+          busy: _busy,
+          busyLabel: 'Checking link',
+          onPressed: _add,
         ),
       ],
     ),

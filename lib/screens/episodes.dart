@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../addons.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
 import '../kit/pressable.dart' show FlickButton;
 import '../state.dart' show device;
 import '../theme.dart';
@@ -63,7 +64,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
           onPressed: () => Navigator.pop(context)),
       ])),
       if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Semantics(liveRegion: true, child: Text(_error!, style: text.copyWith(color: context.flick.danger)))),
+        child: FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: _error!)),
       Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(12), child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (seasons.length > 1) ...[

@@ -239,7 +239,7 @@ class _RemoteButtonState extends State<_RemoteButton> {
         catch (_) { if (mounted) setState(() => _error = 'Could not ${widget.label.toLowerCase()}.'); }
         finally { if (mounted) setState(() => _busy = false); }
       })),
-    if (_error != null) Semantics(liveRegion: true, child: Tooltip(message: _error!, child: const Icon(Icons.error_outline, size: 16))),
+    if (_error != null) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.offline, sentence: _error!),
   ]);
 }
 
