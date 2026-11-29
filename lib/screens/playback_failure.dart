@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../kit/notice.dart' show LedgerGlyph, LedgerGlyphIcon, NoticeSwitcher;
 import '../kit/pressable.dart' show FlickButton, FlickButtonKind, tvTarget;
+import '../playback.dart' show Playback;
 import '../theme.dart';
 import '../widgets.dart' show NetImage;
 
@@ -195,6 +196,45 @@ class PlaybackFailure extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The episode code ("E04") the failure layer shows, or null for a film.
+String? failureEpisode(Playback? playback) {
+  final episode = playback?.episode;
+  return episode == null ? null : 'E${episode.toString().padLeft(2, '0')}';
+}
+
+/// The context line ("Severance · S2 E4"), or just the title for a film.
+String? failureContext(Playback? playback) {
+  if (playback == null) return null;
+  final episode = playback.episode;
+  return episode == null ? playback.title : '${playback.title} · S${playback.season} E$episode';
+}
+
+/// Holds the failure layer's slot: it enters through [PlaybackFailure]'s own entrance, then fades out over
+/// [FlickTokens.noticeExit] (instantly with reduced motion), inert while it leaves.
+class FailureSlot extends StatelessWidget {
+  const FailureSlot({required this.show, required this.failure, super.key});
+
+  final bool show;
+  final Widget Function() failure;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: Duration.zero,
+      reverseDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.noticeExit,
+      switchOutCurve: FlickTokens.curveEmphasis,
+      layoutBuilder: (current, previous) => Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final p in previous) IgnorePointer(child: ExcludeFocus(child: p)),
+          ?current,
+        ],
+      ),
+      child: show ? KeyedSubtree(key: const ValueKey('failure'), child: failure()) : const SizedBox.shrink(key: ValueKey('none')),
     );
   }
 }

@@ -148,7 +148,7 @@ class _FlickButtonState extends State<FlickButton> {
     }
     final text = Text(
       widget.label,
-      textAlign: TextAlign.center,
+      textAlign: widget.kind == FlickButtonKind.quiet ? TextAlign.start : TextAlign.center,
       style: (tv ? FlickTv.body.copyWith(fontWeight: FontWeight.w700) : FlickText.button).copyWith(color: _foreground),
     );
     if (widget.icon == null) return text;
