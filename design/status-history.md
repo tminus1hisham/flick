@@ -1,5 +1,11 @@
 # Flick: work history
 
+## Merge of pending work, Windows installation and push (2026-11-30)
+
+- **Merged into `main`:** the uncommitted quality switch / connection-aware picking / title-only buffering work (815c746), `gpu-recovery` (one `lib/main.dart` conflict: both the link test and the GPU-reset resume kept), and `feature/dramawave` including its committed portrait feed (8b536f5). `stock-redesign` was left out: another session was mid-round on it after a critic FAIL. Stale uncommitted edits in older worktrees (item 25) were not merged.
+- **Checks:** `flutter analyze lib test` no issues; `flutter test --concurrency=1` 1,602 passes and one failure (`build/merge-all-full.log`): the known Settings rim 5.5 px regression (481.5 vs 476) already reproduced on unchanged HEAD and tracked in `improvements.md` item 22. Kotlin tests and the APK build were not rerun.
+- **Windows:** release built (`build/merge-all-windows-build.log`), previous installation backed up to `build/desktop-before-merge-all-20261130-000850/Flick/`, app closed gracefully, all 35 bundle files match by SHA-256 at `%LOCALAPPDATA%/Flick`, app and supervisor relaunched and respond. No phone installation.
+
 ## DramaWave portrait feed and standby buffering (2026-11-29, feature branch)
 
 - **Behavior:** phone portrait playback now uses a persistent episode feed with swipe up/down, tap pause/play, right-side actions and bottom scrubbing/seek controls. Existing tools, companion action, landscape and TV/Windows controls remain. Metadata order/native IDs determine adjacent episodes; explicit changes start at zero and initial entry resumes. Auto Next advances only on completion, with sleep, access, panel, background and PiP guards. No dependencies or saved settings added.
