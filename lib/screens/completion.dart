@@ -152,7 +152,7 @@ class _CompletionPanelState extends State<CompletionPanel> {
                         child: SizedBox(width: context.tv && !device.desktop ? 160 : 128, child: _suggestion(title)))]))),
               ],
               if (snapshot.connectionState == ConnectionState.done && featured == null)
-                Text('No recommendations available right now. You can watch again or head back.', style: FlickText.body),
+                const FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.empty, sentence: 'No recommendations right now. You can watch again or head back.'),
               const SizedBox(height: FlickTokens.railGap),
             ]))))),
           if (_error != null) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: _error!),

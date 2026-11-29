@@ -82,22 +82,30 @@ Future<void> showCompanion(BuildContext context, {Playback? playback, Duration F
   } finally { await companion.stopDiscovery(); }
 }
 
-class CompanionStrip extends StatelessWidget {
+class CompanionStrip extends StatefulWidget {
   const CompanionStrip({super.key});
+  @override
+  State<CompanionStrip> createState() => _CompanionStripState();
+}
+
+class _CompanionStripState extends State<CompanionStrip> {
+  final _failure = ValueNotifier<String?>(null);
+  @override
+  void dispose() { _failure.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: companion, builder: (_, _) {
     if (!companion.connected) return const SizedBox.shrink();
     final s = companion.current;
     return Material(color: FlickTokens.surface1, child: SafeArea(top: false, bottom: false,
-      child: Row(children: [
+      child: Column(mainAxisSize: MainAxisSize.min, children: [Row(children: [
         Expanded(child: InkWell( // stock:allow poster/row ripple, follow-up
             onTap: () => showCompanion(context), child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter, vertical: 12),
           child: Text('${companion.deviceName} · ${s['title'] ?? 'Ready to play'}', maxLines: 2,
             overflow: TextOverflow.ellipsis, style: FlickText.metadata)))),
         if (s['session'] != null && s['canControl'] == true) _RemoteButton(action: s['playing'] == true ? 'pause' : 'resume',
-          icon: s['playing'] == true ? Icons.pause : Icons.play_arrow, label: s['playing'] == true ? 'Pause on screen' : 'Resume on screen'),
-      ])));
+          icon: s['playing'] == true ? Icons.pause : Icons.play_arrow, label: s['playing'] == true ? 'Pause on screen' : 'Resume on screen', failure: _failure),
+      ]), _RemoteNotice(_failure)])));
   });
 }
 
@@ -114,8 +122,9 @@ class _CompanionSheetState extends State<_CompanionSheet> {
   final _address = TextEditingController();
   bool _busy = false, _manual = false;
   String? _error;
+  final _remoteFailure = ValueNotifier<String?>(null);
   @override
-  void dispose() { _address.dispose(); super.dispose(); }
+  void dispose() { _address.dispose(); _remoteFailure.dispose(); super.dispose(); }
 
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
@@ -164,15 +173,16 @@ class _CompanionSheetState extends State<_CompanionSheet> {
             child: SizedBox(width: 72, height: 104, child: NetImage(s['poster']))),
           _RemoteTimeline(state: s),
           if (s['canControl'] == true) Wrap(alignment: WrapAlignment.center, children: [
-            if (s['canSeek'] == true) const _RemoteButton(action: 'nudge', args: {'seconds': -10}, icon: Icons.replay_10, label: 'Back 10 seconds'),
+            if (s['canSeek'] == true) _RemoteButton(action: 'nudge', args: const {'seconds': -10}, icon: Icons.replay_10, label: 'Back 10 seconds', failure: _remoteFailure),
             _RemoteButton(action: s['playing'] == true ? 'pause' : 'resume', icon: s['playing'] == true ? Icons.pause : Icons.play_arrow,
-              label: s['playing'] == true ? 'Pause on screen' : 'Resume on screen'),
-            if (s['canSeek'] == true) const _RemoteButton(action: 'nudge', args: {'seconds': 10}, icon: Icons.forward_10, label: 'Forward 10 seconds'),
-            if (s['canNext'] == true) const _RemoteButton(action: 'next', icon: Icons.skip_next, label: 'Next episode'),
+              label: s['playing'] == true ? 'Pause on screen' : 'Resume on screen', failure: _remoteFailure),
+            if (s['canSeek'] == true) _RemoteButton(action: 'nudge', args: const {'seconds': 10}, icon: Icons.forward_10, label: 'Forward 10 seconds', failure: _remoteFailure),
+            if (s['canNext'] == true) _RemoteButton(action: 'next', icon: Icons.skip_next, label: 'Next episode', failure: _remoteFailure),
           ]),
+          if (s['canControl'] == true) _RemoteNotice(_remoteFailure),
           if (s['canControl'] == true) Row(children: [const Expanded(child: Text('Player volume')), Text('${(s['volume'] as num? ?? 100).round()}%', style: monoStyle),
-            _RemoteButton(action: 'volume', args: {'volume': ((s['volume'] as num? ?? 100) - 5).clamp(0, 100)}, icon: Icons.remove, label: 'Decrease player volume'),
-            _RemoteButton(action: 'volume', args: {'volume': ((s['volume'] as num? ?? 100) + 5).clamp(0, 100)}, icon: Icons.add, label: 'Increase player volume')]),
+            _RemoteButton(action: 'volume', args: {'volume': ((s['volume'] as num? ?? 100) - 5).clamp(0, 100)}, icon: Icons.remove, label: 'Decrease player volume', failure: _remoteFailure),
+            _RemoteButton(action: 'volume', args: {'volume': ((s['volume'] as num? ?? 100) + 5).clamp(0, 100)}, icon: Icons.add, label: 'Increase player volume', failure: _remoteFailure)]),
           if (s['captions'] case final List captions when captions.isNotEmpty)
             FlickButton('Subtitles · ${captions.where((c) => c['selected'] == true).firstOrNull?['label'] ?? 'Choose'}',
               onPressed: _busy ? null : _subtitles),
@@ -221,8 +231,9 @@ class _CompanionSheetState extends State<_CompanionSheet> {
 }
 
 class _RemoteButton extends StatefulWidget {
-  const _RemoteButton({required this.action, required this.icon, required this.label, this.args = const {}});
+  const _RemoteButton({required this.action, required this.icon, required this.label, required this.failure, this.args = const {}});
   final String action, label;
+  final ValueNotifier<String?> failure;
   final IconData icon;
   final Map<String, dynamic> args;
   @override
@@ -230,18 +241,23 @@ class _RemoteButton extends StatefulWidget {
 }
 class _RemoteButtonState extends State<_RemoteButton> {
   bool _busy = false;
-  String? _error;
   @override
-  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
-    HoverIcon(child: FlickButton.icon(widget.icon, label: widget.label, tooltip: widget.label,
+  Widget build(BuildContext context) => HoverIcon(child: FlickButton.icon(widget.icon, label: widget.label, tooltip: widget.label,
       onPressed: _busy ? null : () async {
-        setState(() { _busy = true; _error = null; });
-        try { await companion.send(widget.action, args: widget.args); }
-        catch (_) { if (mounted) setState(() => _error = 'Could not ${widget.label.toLowerCase()}.'); }
+        setState(() => _busy = true);
+        try { await companion.send(widget.action, args: widget.args); widget.failure.value = null; }
+        catch (_) { widget.failure.value = 'Could not ${widget.label.toLowerCase()}.'; }
         finally { if (mounted) setState(() => _busy = false); }
-      })),
-    if (_error != null) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.offline, sentence: _error!),
-  ]);
+      }));
+}
+
+/// The one full-width error line for a group of [_RemoteButton]s.
+class _RemoteNotice extends StatelessWidget {
+  const _RemoteNotice(this.failure);
+  final ValueNotifier<String?> failure;
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(valueListenable: failure, builder: (_, message, _) =>
+    message == null ? const SizedBox.shrink() : FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.offline, sentence: message));
 }
 
 class _RemoteTimeline extends StatelessWidget {

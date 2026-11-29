@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flick/kit/notice.dart';
 import 'package:flick/kit/pressable.dart';
 import 'package:flick/companion.dart';
 import 'package:flick/addons.dart';
@@ -155,6 +156,24 @@ void main() {
     expect(fake.commands.where((c) => c == 'stop').length, 1);
     expect(tester.takeException(), isNull);
   });
+
+  for (final inSheet in [false, true]) {
+    testWidgets('a failed remote command shows one notice without overflow at 360 dp (${inSheet ? 'sheet' : 'strip'})', (tester) async {
+      fake.connected = true;
+      fake.state({'session': 's1', 'title': 'The Kid', 'canControl': true, 'playing': true,
+        'canSeek': true, 'canNext': true, 'position': 20000, 'duration': 3600000, 'volume': 50});
+      await app(tester);
+      if (inSheet) { await tester.tap(find.textContaining('Living Room TV ·')); await tester.pumpAndSettle(); }
+      fake.fail = true;
+      await tester.tap(_tip('Pause on screen').last); await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(FlickNotice), findsOneWidget);
+      expect(find.text('Could not pause on screen.'), findsOneWidget);
+      fake.fail = false;
+      await tester.tap(_tip('Pause on screen').last); await tester.pumpAndSettle();
+      expect(find.byType(FlickNotice), findsNothing);
+    });
+  }
 
   testWidgets('handoff pauses only after matching receiver progress; failure leaves phone playing', (tester) async {
     fake.connected = true;
