@@ -256,7 +256,7 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
           liveQueue.move(event, 1);
           _focusAfterBuild(i + 1 == liveQueue.items.length - 1 ? [_up, _down] : [_down, _up]);
         }),
-      FlickButton('Remove from queue', focusNode: _remove, kind: FlickButtonKind.danger, onPressed: _switching ? null : () {
+      FlickButton('Remove from queue', focusNode: _remove, kind: FlickButtonKind.dangerQuiet, onPressed: _switching ? null : () {
         liveQueue.remove(event);
         setState(() { _choosing = null; _channels = []; _error = null; });
         final left = liveQueue.items.length;

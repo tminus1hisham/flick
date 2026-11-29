@@ -171,7 +171,7 @@ void main() {
 
   testWidgets('TV: Remove from queue focuses the next queued game', (tester) async {
     await openFirstQueued(tester);
-    expect(tester.widget<FlickButton>(byFlick('Remove from queue')).kind, FlickButtonKind.danger);
+    expect(tester.widget<FlickButton>(byFlick('Remove from queue')).kind, FlickButtonKind.dangerQuiet);
     await tester.tap(byFlick('Remove from queue'));
     await tester.pumpAndSettle();
     expect(liveQueue.items, [third]);
