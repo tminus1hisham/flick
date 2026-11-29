@@ -713,7 +713,7 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
             const FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.noStreams, sentence: 'No sources for this language.'),
           if (selected != null) ...[
             if (selected.streams.isEmpty)
-              const Text('No playable media URLs for this provider.'),
+              const FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.noStreams, sentence: 'No playable links from this provider.'),
             _links(selected, selected.streams),
             const SizedBox(height: 16),
             const Text('Download links', style: FlickText.railHeading),

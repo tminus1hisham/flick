@@ -968,7 +968,7 @@ class _CatalogFeedState extends State<CatalogFeed> {
         slivers.add(SliverToBoxAdapter(
           child: FlickNotice(
             glyph: LedgerGlyph.source,
-            sentence: widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('Try again.')}" :
+            sentence: widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('')}".trim() :
                 _errorMessage("Couldn't load more titles."),
             actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _more)],
           ),
@@ -1052,7 +1052,7 @@ class _CatalogFeedState extends State<CatalogFeed> {
               SliverToBoxAdapter(
                 child: FlickNotice(
                   glyph: LedgerGlyph.source,
-                  sentence: widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('Try again.')}" :
+                  sentence: widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('')}".trim() :
                       _errorMessage("Couldn't load more titles"),
                   layout: NoticeLayout.inline,
                   actions: [FlickButton('Retry', onPressed: _more)],

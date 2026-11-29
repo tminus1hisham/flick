@@ -411,7 +411,7 @@ void main() {
       expect(find.text('anikoto'), findsOneWidget);
       expect(find.text('animepahe'), findsNothing);
       expect(
-        find.text('No playable media URLs for this provider.'),
+        find.text('No playable links from this provider.'),
         findsOneWidget,
       );
     },
