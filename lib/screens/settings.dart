@@ -177,7 +177,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   String _subtitleName() => _language(settings.subtitleLanguage, 'Device language');
 
   Widget _link(String title, {String? value, IconData? icon, FocusNode? focusNode, required VoidCallback onTap}) => MergeSemantics(
-    child: TvControl(child: InkWell(focusNode: focusNode, onTap: onTap, child: LedgerRow(
+    child: TvControl(child: InkWell( // stock:allow poster/row ripple, follow-up
+        focusNode: focusNode, onTap: onTap, child: LedgerRow(
       title: title, subtitle: value,
       leading: icon == null ? null : Icon(icon, color: FlickTokens.textSecondary),
       // The chevron's glyph sits 8 dp inside its 24 dp box; moved out by that, its point meets the column's one right
@@ -226,7 +227,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     }
     final radius = BorderRadius.circular(FlickTokens.controlRadius);
     return Material(color: FlickTokens.surface2, borderRadius: radius,
-      child: InkWell(borderRadius: radius, onTap: onTap, child: glyph));
+      child: InkWell( // stock:allow poster/row ripple, follow-up
+          borderRadius: radius, onTap: onTap, child: glyph));
   }
 
   Widget _languagePanel() {

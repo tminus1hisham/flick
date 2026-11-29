@@ -52,7 +52,7 @@ class DownloadsScreen extends StatelessWidget {
                   sentence: "Couldn't update torrent downloads. Check your connection and try again.",
                   glyph: LedgerGlyph.offline,
                   layout: NoticeLayout.inline,
-                  actions: [FlickButton('Try again', onPressed: downloads.restoreTorrents)],
+                  actions: [FlickButton('Retry', onPressed: downloads.restoreTorrents)],
                 ),
               ),
             for (final d in downloads.items)
@@ -184,7 +184,7 @@ class _DownloadRowState extends State<DownloadRow> {
 
     return RevealArea(child: Padding(
       padding: EdgeInsets.symmetric(vertical: context.tv ? FlickTv.gridPad : 0),
-      child: TvControl(outline: true, child: InkWell(
+      child: TvControl(outline: true, child: InkWell( // stock:allow poster/row ripple, follow-up
       onTap: done && !_deleting ? _playStream : null,
       child: Container(
         padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 16, 4, 16),

@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 final _banned = RegExp(r'\b(TextButton|FilledButton|OutlinedButton|ElevatedButton|IconButton)(\.\w+)?\s*\(|'
-    r'\bListTile\s*\(|\bCard\s*\(|\bTvActionButton\s*\(|\bCatalogNotice\s*\(|\bTvNotice\s*\(|\bInlineFailure\s*\(');
+    r'\bListTile\s*\(|\bInkWell\s*\(|\bCard\s*\(|\bTvActionButton\s*\(|\bCatalogNotice\s*\(|\bTvNotice\s*\(|\bInlineFailure\s*\(');
 final _allow = RegExp(r'//\s*stock:allow\s+\S');
 
 void main() {

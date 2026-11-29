@@ -167,7 +167,7 @@ class FocusFrame extends StatefulWidget {
   })  : lift = false, _button = true,
         child = Material(
           type: MaterialType.transparency,
-          child: InkWell(
+          child: InkWell( // stock:allow poster/row ripple, follow-up
             canRequestFocus: false,
             excludeFromSemantics: true,
             borderRadius: BorderRadius.circular(radius),

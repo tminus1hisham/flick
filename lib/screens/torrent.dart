@@ -494,7 +494,7 @@ class _FileRow extends StatelessWidget {
       button: true,
       enabled: onTap != null,
       label: '${download ? 'Download' : 'Play'} ${label ?? file.name}, ${_size(file.size)}${suggested ? ', suggested' : ''}',
-      child: RevealArea(child: TvControl(child: InkWell(
+      child: RevealArea(child: TvControl(child: InkWell( // stock:allow poster/row ripple, follow-up
         onTap: onTap,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: context.tv ? 88 : 56),

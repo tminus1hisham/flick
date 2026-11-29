@@ -200,7 +200,7 @@ void main() {
     client.pending[1]!.completeError(PlatformException(code: 'unreachable', message: 'Check your connection.'));
     await tester.pumpAndSettle();
     expect(find.text('Check your connection.'), findsOneWidget);
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('Retry'));
     await tester.pump();
     client.pending[1]!.complete([]);
     await tester.pumpAndSettle();
@@ -264,7 +264,7 @@ void main() {
     expect(find.text('Could not load servers.'), findsOneWidget);
     expect(client.resolved, isEmpty);
     client.channelsError = null;
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(client.resolved.map((channel) => channel.id), [1]);
   });
@@ -278,7 +278,7 @@ void main() {
         : 'No servers are available for this event yet.'), findsOneWidget);
       expect(client.resolved, isEmpty);
       client.channelRows = [server(2)];
-      await tester.tap(find.text('Try again'));
+      await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(client.resolved.map((channel) => channel.id), [2]);
     });

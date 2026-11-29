@@ -55,7 +55,7 @@ void main() {
 
   testWidgets('one live-region label, read once, saying Retry is available', (tester) async {
     await pump(tester, FlickNotice(sentence: 'Couldn’t load these titles', cause: 'Timed out.', glyph: LedgerGlyph.source,
-        actions: [FlickButton('Retry', notice: true, onPressed: () {})]));
+        actions: [FlickButton('Retry', kind: FlickButtonKind.primary, notice: true, onPressed: () {})]));
     final label = find.bySemanticsLabel('Couldn’t load these titles. Timed out. Retry available.');
     expect(label, findsOneWidget);
     expect(tester.getSemantics(label), matchesSemantics(

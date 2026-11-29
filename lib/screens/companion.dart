@@ -90,7 +90,8 @@ class CompanionStrip extends StatelessWidget {
     final s = companion.current;
     return Material(color: FlickTokens.surface1, child: SafeArea(top: false, bottom: false,
       child: Row(children: [
-        Expanded(child: InkWell(onTap: () => showCompanion(context), child: Padding(
+        Expanded(child: InkWell( // stock:allow poster/row ripple, follow-up
+            onTap: () => showCompanion(context), child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter, vertical: 12),
           child: Text('${companion.deviceName} · ${s['title'] ?? 'Ready to play'}', maxLines: 2,
             overflow: TextOverflow.ellipsis, style: FlickText.metadata)))),

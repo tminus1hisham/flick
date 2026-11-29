@@ -358,7 +358,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
             child: FlickNotice(
               glyph: LedgerGlyph.source,
               sentence: "Your sources can't search these titles.",
-              actions: [FlickButton('Clear search', onPressed: _clear)],
+              actions: [FlickButton('Clear search', kind: FlickButtonKind.primary, onPressed: _clear)],
             ),
           ),
         ],
@@ -537,7 +537,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                         : searchable.isEmpty
                             ? FlickRefresh(onRefresh: () async { setState(() {}); }, scrollable: false,
                                 child: FlickNotice(glyph: LedgerGlyph.source, sentence: "Your sources can't search these titles.",
-                                  actions: [FlickButton('Clear search', onPressed: _clear)]))
+                                  actions: [FlickButton('Clear search', kind: FlickButtonKind.primary, onPressed: _clear)]))
                             : CatalogFeed.search(searchable,
                                 query: _query, onClear: _clear,
                                 key: ValueKey((Object.hashAll(searchable.map(_key)), _query))),
@@ -565,7 +565,7 @@ class _Segment extends StatelessWidget {
           color: selected ? FlickTokens.surface2 : FlickTokens.background,
           borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
+          child: InkWell( // stock:allow poster/row ripple, follow-up
             onTap: selected ? null : onTap,
             child: Container(
               constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
@@ -929,7 +929,7 @@ class _CatalogFeedState extends State<CatalogFeed> {
         child: FlickNotice(
           glyph: LedgerGlyph.source,
           sentence: _errorMessage("Couldn't load these titles."),
-          actions: [FlickButton('Retry', onPressed: _more)],
+          actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _more)],
         ),
       ));
     } else if (_items.isEmpty && _done) {
@@ -940,7 +940,7 @@ class _CatalogFeedState extends State<CatalogFeed> {
           sentence: widget.query == null ? 'No titles in this catalog yet.' : 'Nothing found for “${widget.query}”',
           actions: [
             if (widget.query == null ? widget.onAddSources : widget.onClear case final onAction?)
-              FlickButton(widget.query == null ? 'Add sources' : 'Clear search', onPressed: onAction),
+              FlickButton(widget.query == null ? 'Add sources' : 'Clear search', kind: FlickButtonKind.primary, onPressed: onAction),
           ],
         ),
       ));
@@ -970,7 +970,7 @@ class _CatalogFeedState extends State<CatalogFeed> {
             glyph: LedgerGlyph.source,
             sentence: widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('Try again.')}" :
                 _errorMessage("Couldn't load more titles."),
-            actions: [FlickButton('Retry', onPressed: _more)],
+            actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _more)],
           ),
         ));
       }
@@ -1019,13 +1019,13 @@ class _CatalogFeedState extends State<CatalogFeed> {
           if (_error != null) {
             return SingleChildScrollView(child: FlickNotice(glyph: LedgerGlyph.source,
                 sentence: _errorMessage("Couldn't load these titles"),
-                actions: [FlickButton('Try again', onPressed: _more)]));
+                actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _more)]));
           }
           if (!_done) return GridSkeleton(padding: gutters, delegate: grid);
           return SingleChildScrollView(child: widget.query == null
               ? const FlickNotice(glyph: LedgerGlyph.empty, sentence: 'No titles in this catalog yet.')
               : FlickNotice(resultCount: 0, sentence: 'Nothing found for “${widget.query}”',
-                  actions: [FlickButton('Clear search', onPressed: widget.onClear)]));
+                  actions: [FlickButton('Clear search', kind: FlickButtonKind.primary, onPressed: widget.onClear)]));
         }
         return NotificationListener<ScrollNotification>(
           onNotification: (n) {
@@ -1107,7 +1107,7 @@ class _TvPoster extends StatelessWidget {
         onActivate: open,
         child: Material(
           type: MaterialType.transparency,
-          child: InkWell(
+          child: InkWell( // stock:allow poster/row ripple, follow-up
             canRequestFocus: false,
             excludeFromSemantics: true,
             borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
@@ -1218,7 +1218,7 @@ class _PosterState extends State<_Poster> {
           scale: !still && _pressed ? 0.97 : 1,
           duration: still ? Duration.zero : FlickTokens.stateDuration,
           curve: FlickTokens.curveIn,
-          child: InkWell(
+          child: InkWell( // stock:allow poster/row ripple, follow-up
             borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
             onTap: _open,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
