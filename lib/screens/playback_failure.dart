@@ -226,13 +226,23 @@ class FailureSlot extends StatelessWidget {
     return AnimatedSwitcher(
       duration: Duration.zero,
       reverseDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.noticeExit,
-      switchOutCurve: FlickTokens.curveEmphasis,
-      layoutBuilder: (current, previous) => Stack(
-        fit: StackFit.expand,
-        children: [
-          for (final p in previous) IgnorePointer(child: ExcludeFocus(child: p)),
-          ?current,
-        ],
+      switchOutCurve: FlickTokens.curveEmphasis.flipped,
+      // No wrapper on outgoing children: re-parenting would remount the keyed block (entrance replays,
+      // live region re-announces). They go inert in the transition builder instead, with a fixed tree shape.
+      layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      transitionBuilder: (child, animation) => AnimatedBuilder(
+        animation: animation,
+        child: child,
+        builder: (context, child) {
+          final leaving = animation.status == AnimationStatus.reverse || animation.status == AnimationStatus.dismissed;
+          return IgnorePointer(
+            ignoring: leaving,
+            child: ExcludeFocus(
+              excluding: leaving,
+              child: ExcludeSemantics(excluding: leaving, child: FadeTransition(opacity: animation, child: child)),
+            ),
+          );
+        },
       ),
       child: show ? KeyedSubtree(key: const ValueKey('failure'), child: failure()) : const SizedBox.shrink(key: ValueKey('none')),
     );

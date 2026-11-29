@@ -190,7 +190,7 @@ class _NextActionState extends State<_NextAction> {
                     child: AnimatedSwitcher(
                       duration: reduced ? Duration.zero : FlickTokens.artworkFadeDuration,
                       switchInCurve: FlickTokens.curveEmphasis,
-                      switchOutCurve: FlickTokens.curveEmphasis,
+                      switchOutCurve: FlickTokens.curveEmphasis.flipped,
                       layoutBuilder: (current, previous) => Stack(
                         alignment: Alignment.centerLeft,
                         children: [...previous, ?current],
@@ -224,7 +224,7 @@ class _NextActionState extends State<_NextAction> {
                 AnimatedSwitcher(
                   duration: fade,
                   switchInCurve: FlickTokens.curveEmphasis,
-                  switchOutCurve: FlickTokens.curveEmphasis,
+                  switchOutCurve: FlickTokens.curveEmphasis.flipped,
                   transitionBuilder: (child, animation) => SizeTransition(
                     axis: Axis.horizontal,
                     axisAlignment: 1,

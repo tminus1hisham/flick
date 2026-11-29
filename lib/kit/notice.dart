@@ -447,7 +447,7 @@ class NoticeSwitcher extends StatelessWidget {
       duration: FlickTokens.artworkFadeDuration,
       reverseDuration: FlickTokens.noticeExit,
       switchInCurve: FlickTokens.curveEmphasis,
-      switchOutCurve: FlickTokens.curveEmphasis,
+      switchOutCurve: FlickTokens.curveEmphasis.flipped,
       transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: child),
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.topLeft,

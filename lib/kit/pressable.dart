@@ -179,7 +179,7 @@ class _FlickButtonState extends State<FlickButton> {
           child: AnimatedSwitcher(
             duration: FlickTokens.artworkFadeDuration,
             switchInCurve: FlickTokens.curveEmphasis,
-            switchOutCurve: FlickTokens.curveEmphasis,
+            switchOutCurve: FlickTokens.curveEmphasis.flipped,
             child: widget.busy
                 ? Center(key: const ValueKey('busy'), child: SprocketMark(color: _foreground))
                 : const SizedBox.shrink(),
