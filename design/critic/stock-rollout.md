@@ -26,3 +26,20 @@ The kit still meets its pilot bar; the rollout fails on how screens use it. Miss
 
 ## Passes
 Back amendment implemented on both players (quiet Back when no server/source escape; TV chrome hidden, one Back). Busy Retry holds width (`failure-phone-film-retrying.png`). Focus plate and tint visible on every kind on TV and desktop (`focus-*.png`). Season TV row is one stop with trailing word and visible tint (`08-tv-row-focused.png`).
+
+---
+
+# Round 2 (2026-11-29)
+
+**VERDICT: FAIL.** Scores: distinct 8, hierarchy 8, motion 6, craft 7, states 7, theme 8, a11y 7, space 8. Gates: stock PASS 0, colours PASS 0; suite `+1559: All tests passed!`.
+
+Round-1 status: 1, 2, 4, 5, 6, 9, 10, 11 (600 dp cap holds; trailing-24 option not needed), 13, 14 resolved; 7 mostly; 8 resolved for the list; 12 added; 3 defective.
+
+1. **[motion/a11y] FailureSlot exit restarts the block's entrance and fades ease-in** (playback_failure.dart:218-240; untested). `layoutBuilder` wraps only outgoing children in `IgnorePointer(ExcludeFocus(...))`, so the subtree remounts: `_FailureEntrance` restarts at opacity 0 (blink), the `liveRegion` remounts (re-announce), outgoing Retry stays in semantics. `switchOutCurve: curveEmphasis` runs as reverse curve = ease-in exit (spec: never ease-in); same at kit/notice.dart:450, kit/pressable.dart:182, upnext.dart:193. Fix: `layoutBuilder: (c, p) => Stack(fit: StackFit.expand, children: [...p, ?c])`; inert outgoing via transitionBuilder on `animation.status == reverse` (IgnorePointer/ExcludeFocus/ExcludeSemantics, same tree shape); `switchOutCurve: curveEmphasis.flipped` at all four sites; test: same State instance after clear, opacity ≥ 0.9 after 1 frame, ≤ 0.35 at 60 ms, no new live-region node.
+2. **[craft/a11y] Companion remote error notice overflows** (companion.dart:234-242 inside strip Row :92-99 and volume Row :172-174; controls Wrap :167-171). Fix: lift the error to a `ValueNotifier<String?>` owned by the strip and the sheet; one full-width inline `FlickNotice(glyph: offline)` under the strip Row and under the controls Wrap; 360 dp renders with an error.
+3. **[a11y/TV] Live queue channel view hard to reach, loses focus** (live_queue.dart:121-152, 225-237; live-queue-tv-channels.png). Select on "Servers" leaves focus on the row; actions render below all games; Move up/down/Remove send focus to Close. Fix: after `_loadChannels` on TV focus the first "Play" server row (or Move down when none) and `tvReveal`; after Move keep focus on the pressed button (or its sibling if disabled); after Remove focus the next queued row or "Next game"; "Remove from queue" kind danger.
+4. **[states] Text-only states remain:** anime.dart:716 `No playable media URLs for this provider.` → inline notice noStreams "No playable links from this provider."; completion.dart:155 empty → inline notice empty; completion.dart:159 `Opening title…` → `busy: true` on the activated button.
+5. **[hierarchy] Phone Sources remove is a filled lilac 48 dp danger tile per row** (sources-phone.png), louder than "Add a source". Fix: quiet icon with danger-coloured glyph (foreground override or `dangerQuiet` kind), or trailing "Remove" word in danger as on TV.
+6. **[evidence] Live queue TV renders are 960 dp wide; real host is the 400 dp sidebar** (stock_export_test.dart:280-285; `FlickTv.tracksPanel`). Fix: render in `SizedBox(width: FlickTv.tracksPanel)` on 1920×1080; channels shot via `LogicalKeyboardKey.select`, not tap.
+7. **[space, low] Empty "Added by you" notice as heavy as a source row** (phone-sources-1.0.png). Fix: a `quiet` inline variant for empty list sections: body/textSecondary sentence, minHeight 56.
+Copy nit: discover.dart:970 sentence ends "Try again." beside a Retry button.
