@@ -278,6 +278,15 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Remaining:** the real picker on phone (local storage, Downloads, Drive), cancelling it, a backup surviving uninstall and reinstall, restoring on a second device, Leave out versus Include with a real configured source, a cloud provider failing offline, and a 16 MiB+ file. On TV: whether the picker exists at all (`noHandler` message if not), remote focus on Restore and Leave out, Back. TalkBack, 1.3x text and reduced motion on both. Kotlin compile/unit test: see `CLAUDE.md`.
 - **Evidence:** `lib/backup.dart`, `lib/screens/backup.dart`, `lib/screens/backup_sheet.dart`, native `BackupFiles.kt`, `test/backup_test.dart`, `test/backup_failure_test.dart`, `test/backup_ui_test.dart`, renders from `test/backup_export_test.dart` in `build/backup/`.
 
+### 35. Stock-widget redesign (Reel Ledger kit): device acceptance
+
+- **Implemented:** `FlickButton`/`Pressable` (press scale 0.97, no ripple, sprocket busy mark, focus plate) and `FlickNotice` (ledger glyph gutter, block/inline) replace every Material button, `ListTile`, `Card` and the old notices in `lib/screens` and `lib/kit`; Up Next redesign; `PlaybackFailure` layer in the phone and TV players. Guard: `test/stock_guard_test.dart`. Spec: `design/stock-spec.md`.
+- **Remaining on a phone:** press feel and haptics on every kind, TalkBack labels/hints on icon-only buttons and busy buttons, 1.3x text on notices (trail vs stack), the failure screen on a real failing source (Retry busy → recovered, server/source escape, Back), portrait and landscape.
+- **Remaining on TV:** remote focus and the focus plate on every migrated screen at viewing distance; the single-stop Sources user row, season-action row and live queue rows; Back from the failure layer.
+- **Remaining on Windows:** mouse hover and keyboard focus plate, tooltips on icon buttons, the desktop failure layer.
+- **Up Next:** a screen recording of counting → finding → idle (the critic asked for one), on phone and TV.
+- **Evidence:** `lib/kit/pressable.dart`, `lib/kit/notice.dart`, `lib/screens/upnext.dart`, `lib/screens/playback_failure.dart`, renders from `test/stock_export_test.dart` in `build/stock-visual/`.
+
 ## Scope notes
 
 Live multiview, movie playback queues and the live Queue/Server sidebar, favourites/watchlist, movie/series filtering, basic subtitle/audio selection, Up Next/autoplay, buffering feedback/source-switch guidance, download pause/resume/retry and picture-in-picture already exist and are intentionally absent as new-feature suggestions. The items above describe specific remaining gaps. Do not reintroduce removed accounts or Jellyfin based on obsolete handoff entries.
