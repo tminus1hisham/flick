@@ -193,7 +193,7 @@ class _BufferingPanelState extends State<BufferingPanel> {
         duration: shown ? enter : exit,
         curve: shown ? FlickTokens.curveIn : FlickTokens.curveOut,
         child: StatusCard(
-          surface: live,
+          surface: false,
           child: TickerMode(
             enabled: !widget.held,
             child: reducedMotion ? content : AnimatedSize(
@@ -257,6 +257,9 @@ String _phaseTitle(BufferPhase phase) => switch (phase) {
 
 const _offlineNote = 'Playback will resume automatically.';
 
+/// Holds words with no card behind them on a bright video frame.
+const _onVideo = [Shadow(color: FlickTokens.background, blurRadius: 4)];
+
 /// Offline words with no card behind them: the shadow holds them on a bright video frame.
 class _OfflineNote extends StatelessWidget {
   const _OfflineNote(this.title);
@@ -308,7 +311,8 @@ class _PhaseText extends StatelessWidget {
                 title,
                 key: ValueKey(phase),
                 textAlign: TextAlign.start,
-                style: (context.tv ? FlickTv.railHeading : FlickText.cardTitle).copyWith(color: FlickTokens.textSecondary),
+                style: (context.tv ? FlickTv.railHeading : FlickText.cardTitle).copyWith(color: FlickTokens.textSecondary,
+                  shadows: _onVideo),
               ),
             )),
           ]),
@@ -323,7 +327,8 @@ class _PhaseText extends StatelessWidget {
                   child: Text(
                     _offlineNote,
                     textAlign: TextAlign.start,
-                    style: (context.tv ? FlickTv.body : FlickText.body).copyWith(color: FlickTokens.textSecondary),
+                    style: (context.tv ? FlickTv.body : FlickText.body).copyWith(color: FlickTokens.textSecondary,
+                      shadows: _onVideo),
                   ),
                 )
               : const SizedBox.shrink(key: ValueKey('online')),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +27,7 @@ import 'theme.dart';
 import 'torrent.dart';
 import 'widgets.dart';
 import 'moviepire.dart';
+import 'net_speed.dart';
 import 'screens/windows_moviepire.dart';
 
 Future<void> main() async {
@@ -56,6 +59,8 @@ Future<void> main() async {
   // The remote is a keyboard: the ring shows from the first frame, even before a key press.
   if (device.tv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   runApp(const FlickApp());
+  // After Home's first artwork, so the test doesn't slow it down.
+  unawaited(Future.delayed(const Duration(seconds: 5), measureLink));
 }
 
 Future<T> _timed<T>(String name, Future<T> work) {

@@ -722,6 +722,55 @@ void main() {
     await close(tester);
   });
 
+  group('choosing a quality in Player tools', () {
+    Future<_Starter> pick(WidgetTester tester, {bool works = true}) async {
+      device.tv = true;
+      tester.view.physicalSize = const Size(960, 540); tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final starter = _Starter()..chosenWorks = works;
+      await open(tester, starter: starter);
+      await playTo(tester, const Duration(minutes: 10));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Player tools')); await tester.pumpAndSettle();
+      expect(find.text('1080p'), findsOneWidget, reason: 'the row reads what is playing');
+      await tester.tap(find.text('Quality')); await tester.pumpAndSettle();
+      await tester.tap(find.text('720p')); await tester.pump();
+      for (var i = 0; i < 5; i++) { await tester.pump(const Duration(milliseconds: 50)); }
+      return starter;
+    }
+
+    testWidgets('loads the chosen quality at the same position, the old one playing until then', (tester) async {
+      final starter = await pick(tester);
+      expect(starter.chosen, ['720p']);
+      expect(find.text('Player tools'), findsNothing);
+      expect(engine.opened.last, (url: 'https://example.test/2.mp4', start: const Duration(minutes: 10), play: true));
+      engine.position(const Duration(minutes: 10, seconds: 1));
+      await tester.pump();
+      expect(find.text('Switched to 720p'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('nothing at that quality: says so and keeps playing', (tester) async {
+      await pick(tester, works: false);
+      expect(engine.opened, hasLength(1));
+      expect(find.text('No 720p stream is working right now'), findsOneWidget);
+      expect(engine.state.playing, isTrue);
+      await close(tester);
+    });
+
+    testWidgets('absent without a starter: a download or a direct link has one file', (tester) async {
+      device.tv = true;
+      tester.view.physicalSize = const Size(960, 540); tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await open(tester);
+      await playTo(tester, const Duration(seconds: 20));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Player tools')); await tester.pumpAndSettle();
+      expect(find.text('Quality'), findsNothing);
+      await close(tester);
+    });
+  });
+
   testWidgets('speed popover holds player controls and changes the engine without pausing', (tester) async {
     device.tv = true;
     tester.view.physicalSize = const Size(960, 540);
@@ -980,16 +1029,22 @@ class _Starter extends StreamStarter {
   ResumeSource? get checkpointSource => closed ? null : saved;
   int starts = 0;
   Completer<void>? gate;
+  final chosen = <String>[];
+  bool chosenWorks = true;
 
   @override
-  Future<StartedStream?> start({int? maxQuality, Duration? duration}) async {
+  Future<List<String>> qualities({Duration? duration}) async => ['1080p', '720p'];
+
+  @override
+  Future<StartedStream?> start({int? maxQuality, String? quality, Duration? duration}) async {
     final n = ++starts;
+    if (quality != null) chosen.add(quality);
     await gate?.future;
-    if (n == 2) return null;
+    if (quality != null ? !chosenWorks : n == 2) return null;
     const AddonStream stream = (name: null, title: null, infoHash: null, fileIdx: null, url: 'x', externalUrl: null,
         trackers: [], filename: null, headers: {}, subtitles: [], videoSize: null, videoHash: null, bingeGroup: null);
     return (url: 'https://example.test/$n.mp4', headers: const <String, String>{}, torrent: null, filename: null,
-        size: null, hash: null, subtitles: const <Subtitle>[], stream: stream, addon: null, fileIndex: null, quality: '1080p');
+        size: null, hash: null, subtitles: const <Subtitle>[], stream: stream, addon: null, fileIndex: null, quality: quality ?? '1080p');
   }
 
   @override

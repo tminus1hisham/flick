@@ -310,6 +310,11 @@ void main() {
       controller: f.view, client: Client('browse'), managePriority: false)));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Game 1')); await tester.pump();
+    await tester.tap(find.text('EPL')); await tester.pumpAndSettle();
+    expect(find.text('No games match your filters.'), findsOneWidget);
+    expect(find.text('Watch 1'), findsOneWidget);
+    await tester.tap(find.text('All')); await tester.pumpAndSettle();
+    expect(find.text('✓ Game 1'), findsOneWidget);
     await tester.tap(find.text('Game 2')); await tester.pump();
     expect(f.players, isEmpty);
     await tester.tap(find.text('Watch 2')); await tester.pumpAndSettle();

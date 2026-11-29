@@ -17,6 +17,58 @@ typedef LivePlayerLauncher = Future<void> Function(BuildContext context, String 
   LiveSource source, Future<LiveSource> Function() resolve,
   {LiveEvent? event, LiveChannel? channel, LiveClient? client});
 
+enum _PresetField { league, name, either }
+
+class _LivePreset {
+  const _LivePreset(this.label, {this.aliases = const [], this.field = _PresetField.league});
+  final String label;
+  final List<String> aliases;
+  final _PresetField field;
+
+  static String _normalize(String text) => text.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+
+  bool matches(LiveEvent event) {
+    final fields = switch (field) {
+      _PresetField.league => [event.league],
+      _PresetField.name => [event.name],
+      _PresetField.either => [event.league, event.name],
+    };
+    return fields.any((text) => [label, ...aliases].any((term) =>
+      ' ${_normalize(text)} '.contains(' ${_normalize(term)} ')));
+  }
+}
+
+const _livePresets = <int, List<_LivePreset>>{
+  1: [_LivePreset('EPL', aliases: ['Premier League', 'English Premier League']),
+    _LivePreset('La Liga', aliases: ['LaLiga']), _LivePreset('Champions League'),
+    _LivePreset('Man United', aliases: ['Manchester United', 'Man Utd'], field: _PresetField.name),
+    _LivePreset('Arsenal', field: _PresetField.name), _LivePreset('Liverpool', field: _PresetField.name)],
+  2: [_LivePreset('NBA'), _LivePreset('WNBA'), _LivePreset('EuroLeague', aliases: ['Euro League'])],
+  3: [_LivePreset('ATP'), _LivePreset('WTA'), _LivePreset('Wimbledon', field: _PresetField.either)],
+  4: [_LivePreset('MLB'), _LivePreset('NPB')],
+  6: [_LivePreset('IPL', aliases: ['Indian Premier League']), _LivePreset('Test', aliases: ['Tests'], field: _PresetField.either),
+    _LivePreset('ODI', aliases: ['One Day International'], field: _PresetField.either),
+    _LivePreset('T20', aliases: ['Twenty20', 'T20I'], field: _PresetField.either)],
+  7: [_LivePreset('Formula 1', aliases: ['Formula One', 'F1'], field: _PresetField.either),
+    _LivePreset('MotoGP', aliases: ['Moto GP'], field: _PresetField.either), _LivePreset('NASCAR', field: _PresetField.either)],
+  8: [_LivePreset('Six Nations', aliases: ['6 Nations']), _LivePreset('Premiership'), _LivePreset('NRL')],
+  9: [_LivePreset('NFL'), _LivePreset('College football', aliases: ['NCAA'])],
+  10: [_LivePreset('AFL'), _LivePreset('AFLW')],
+  11: [_LivePreset('NHL'), _LivePreset('KHL')],
+  12: [_LivePreset('BWF'), _LivePreset('All England', field: _PresetField.either)],
+  13: [_LivePreset('Nations League', aliases: ['VNL']), _LivePreset('SuperLega', aliases: ['Super Lega'])],
+  14: [_LivePreset('UFC', field: _PresetField.either), _LivePreset('Boxing', field: _PresetField.either),
+    _LivePreset('WWE', field: _PresetField.either)],
+  15: [_LivePreset('Tour de France', field: _PresetField.either), _LivePreset('Giro', field: _PresetField.either),
+    _LivePreset('Vuelta', field: _PresetField.either)],
+  16: [_LivePreset('Bundesliga'), _LivePreset('Champions League')],
+  17: [_LivePreset('PGA Tour'), _LivePreset('LPGA'), _LivePreset('DP World Tour')],
+  18: [_LivePreset('PDC'), _LivePreset('Premier League')],
+  19: [_LivePreset('Diamond League'), _LivePreset('World Championships', field: _PresetField.either)],
+  90: [_LivePreset('Snooker', field: _PresetField.either), _LivePreset('Table tennis', field: _PresetField.either),
+    _LivePreset('Esports', aliases: ['E sports'], field: _PresetField.either)],
+};
+
 class LiveTab extends StatefulWidget {
   const LiveTab({this.active = true, this.client, this.openPlayer = playLive,
     this.onSelect, this.selectedEvents = const [], this.showHeading = true, super.key});
@@ -41,6 +93,7 @@ class _LiveTabState extends State<LiveTab> {
     return KeyEventResult.ignored;
   });
   int _sport = 1, _generation = 0;
+  _LivePreset? _preset;
   bool _loaded = false, _busy = false;
   List<LiveEvent> _events = [];
   String? _error;
@@ -80,6 +133,18 @@ class _LiveTabState extends State<LiveTab> {
     setState(() {});
   }
 
+  void _clearFilters() {
+    _preset = null;
+    _clearSearch();
+  }
+
+  void _selectSport(int sport) {
+    if (_sport == sport) return;
+    _sport = sport;
+    _preset = null;
+    _load();
+  }
+
   Future<void> _load({bool refresh = false}) async {
     final token = ++_generation;
     setState(() { _loaded = true; _busy = true; _error = null; if (!refresh) { _events = []; } });
@@ -96,8 +161,8 @@ class _LiveTabState extends State<LiveTab> {
   @override
   Widget build(BuildContext context) {
     final query = _search.text.trim().toLowerCase();
-    final events = _events.where((event) =>
-      event.name.toLowerCase().contains(query) || event.league.toLowerCase().contains(query)).toList();
+    final events = _events.where((event) => (_preset == null || _preset!.matches(event)) &&
+      (event.name.toLowerCase().contains(query) || event.league.toLowerCase().contains(query))).toList();
     final header = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (widget.showHeading) Row(children: [
         Expanded(child: Text('Live', style: context.tv ? FlickTv.page : FlickText.detailTitle)),
@@ -113,9 +178,17 @@ class _LiveTabState extends State<LiveTab> {
         child: Row(children: [for (final sport in liveSports.entries) Padding(
           padding: const EdgeInsets.only(right: 8),
           child: context.tv ? InitialFocus(child: TvChoice(sport.value, selected: _sport == sport.key,
-            onActivate: () { if (_sport != sport.key) { _sport = sport.key; _load(); } }))
+            onActivate: () => _selectSport(sport.key)))
             : FlickChoice(label: Text(sport.value), selected: _sport == sport.key,
-              onSelected: (_) { if (_sport != sport.key) { _sport = sport.key; _load(); } }),
+              onSelected: (_) => _selectSport(sport.key)),
+        )]),
+      ),
+      SingleChildScrollView(key: ValueKey('live-presets-$_sport'), scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(vertical: 6, horizontal: context.tv ? 6 : 0),
+        child: Row(children: [for (final preset in <_LivePreset?>[null, ..._livePresets[_sport]!]) Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: FlickChoice(label: Text(preset?.label ?? 'All'), selected: _preset == preset,
+            onSelected: (_) => setState(() => _preset = preset)),
         )]),
       ),
       const SizedBox(height: 12),
@@ -147,8 +220,8 @@ class _LiveTabState extends State<LiveTab> {
               feedback: _busy ? const SizedBox.shrink() : LiveLoading(sport: _sport, label: 'Refreshing events…', compact: true),
               child: _busy && _events.isEmpty ? ListView(children: [LiveLoading(sport: _sport, label: 'Loading events…')])
               : _error != null ? _LiveNotice(_error!, retry: _load)
-              : _events.isEmpty ? _LiveNotice('No events for ${liveSports[_sport]}.', retry: _load)
-              : events.isEmpty ? _LiveNotice('No games match your search.', retry: _clearSearch, actionLabel: 'Clear search')
+              : _events.isEmpty && _preset == null && query.isEmpty ? _LiveNotice('No events for ${liveSports[_sport]}.', retry: _load)
+              : events.isEmpty ? _LiveNotice('No games match your filters.', retry: _clearFilters, actionLabel: 'Clear filters')
               : ListView.separated(
                 itemCount: events.length, separatorBuilder: (_, _) => const SizedBox(height: 8),
                 padding: EdgeInsets.fromLTRB(context.tv ? 6 : 0, 6, context.tv ? 6 : 0, 24),

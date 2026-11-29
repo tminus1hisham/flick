@@ -62,6 +62,19 @@ void main() {
       ]), ['1080p s200', '1080p s40', '720p s900', '4k s900']);
     });
 
+    test('within a quality, seeders per GB: a small well-seeded file beats a big one', () {
+      expect(_order([_s('1080p', seeds: 300, size: '10 GB'), _s('1080p', seeds: 100, size: '2 GB')]),
+        ['1080p s100', '1080p s300']);
+      expect(_order([_s('1080p', seeds: 20, size: '1.5 GB'), _s('1080p', seeds: 400, size: '3 GB')]),
+        ['1080p s400', '1080p s20'], reason: 'many more seeders outweigh a larger file');
+      expect(_order([_s('720p', seeds: 50, size: '700 MB'), _s('1080p', seeds: 50, size: '9 GB')]),
+        ['1080p s50', '720p s50'], reason: 'quality still comes first');
+    });
+
+    test('within a quality, a torrent of known size beats one of unknown size', () {
+      expect(_order([_s('1080p', seeds: 900), _s('1080p', seeds: 40, size: '4 GB')]), ['1080p s40', '1080p s900']);
+    });
+
     test('poorly seeded torrents fall behind well seeded ones', () {
       expect(_order([_s('1080p', seeds: 3), _s('720p', seeds: 40)]), ['720p s40', '1080p s3']);
     });

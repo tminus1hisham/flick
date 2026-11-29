@@ -66,15 +66,16 @@ int? streamBitrate(StreamInfo info, Duration? runtime) {
   return size == null || runtime == null || runtime.inSeconds <= 0 ? null : size ~/ runtime.inSeconds;
 }
 
-/// Best first: direct links, then torrents; within each, streams that suit this connection, by quality then seeders.
-/// External links and torrents with no seeders are dropped. See design/autostream.md.
+/// Best first: direct links, then torrents; within each, streams that suit this connection, by quality, then (torrents)
+/// seeders per GB, so a small, well-seeded file beats a big one, then seeders. External links and torrents with no
+/// seeders are dropped. See design/autostream.md.
 /// [maxQuality] is the viewer's own cap (one of [maxQualityChoices]); the lower of it and [qualityLimit] wins.
 List<StreamChoice> rankStreams(Iterable<StreamChoice> found,
     {Duration? runtime, int? speed, bool metered = false, bool tv = false, bool foreignLast = true, String? maxQuality}) {
   final auto = qualityLimit(metered: metered, tv: tv, speed: speed);
   final limit = maxQuality == null ? auto : min(auto, qualityRank(maxQuality));
   final seen = <Object>{};
-  final scored = <({StreamChoice choice, int kind, int group, int quality, int seeders})>[];
+  final scored = <({StreamChoice choice, int kind, int group, int quality, int sized, double perGb, int seeders})>[];
   for (final choice in found) {
     final s = choice.stream;
     if (s.externalUrl != null || (s.url == null && s.infoHash == null)) continue;
@@ -88,14 +89,17 @@ List<StreamChoice> rankStreams(Iterable<StreamChoice> found,
         // Reaching 4K takes a speed known to sustain this file.
         (quality > qualityRank('1080p') && bitrate == null);
     final seeders = info.seeders ?? minSeeders;
+    final size = s.url == null ? parseSize(info.size) : null;
     // With a measured speed, a stream that can't be shown to fit ranks behind one that can.
     final unproven = speed != null && bitrate == null;
     final group = tooMuch ? 3 : foreignLast && foreignOnly(s) ? 2 : unproven || (s.url == null && seeders < minSeeders) ? 1 : 0;
     scored.add((choice: choice, kind: s.url == null ? 1 : 0, group: group,
-        quality: tooMuch ? -quality : quality, seeders: seeders));
+        quality: tooMuch ? -quality : quality, sized: size == null || size == 0 ? 1 : 0,
+        perGb: size == null || size == 0 ? 0 : seeders * (1 << 30) / size, seeders: seeders));
   }
   scored.sort((a, b) {
-    for (final (x, y) in [(a.kind, b.kind), (a.group, b.group), (b.quality, a.quality), (b.seeders, a.seeders)]) {
+    for (final (x, y) in <(num, num)>[(a.kind, b.kind), (a.group, b.group), (b.quality, a.quality), (a.sized, b.sized),
+        (b.perGb, a.perGb), (b.seeders, a.seeders)]) {
       if (x != y) return x.compareTo(y);
     }
     return 0;

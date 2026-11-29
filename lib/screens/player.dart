@@ -1832,10 +1832,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (widget.playback != null) _fetchSubtitles(force: true);
   }
 
-  Future<void> _switchStream({bool failed = false}) async {
+  /// [quality] is the viewer's choice from Player tools: it goes past an exact
+  /// resume and the automatic switch budget, and the current video plays on
+  /// until the new one is ready.
+  Future<void> _switchStream({bool failed = false, String? quality}) async {
     final starter = widget.starter;
     if (starter == null || _switching || !mounted) return;
-    if (widget.resumingExact) {
+    final chosen = quality != null;
+    if (widget.resumingExact && !chosen) {
       unawaited(
         _player.pause().catchError((Object e) => debugPrint('pause: $e')),
       );
@@ -1843,7 +1847,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       return;
     }
     _switching = true;
-    _switches++;
+    if (!chosen) _switches++;
     _failedWhileSwitching = failed;
     final from = _quality;
     final repeated = _pauseWait.stallsEscalated;
@@ -1851,11 +1855,20 @@ class _PlayerScreenState extends State<PlayerScreen>
     try {
       final next = await starter.start(
         duration: _duration,
-        maxQuality: failed ? null : qualityRank(from),
+        maxQuality: failed || chosen ? null : qualityRank(from),
+        quality: quality,
       );
       if (!mounted) return;
       if (next == null) {
-        if (failed) {
+        if (chosen) {
+          if (!_failedWhileSwitching) {
+            _showToast('No $quality stream is working right now');
+          } else if (_switches < maxSwitches) {
+            tryAnyQuality = true;
+          } else {
+            _showFailure();
+          }
+        } else if (failed) {
           _noMoreStreams = true;
         } else {
           _noSlowerStream = true;
@@ -1870,12 +1883,16 @@ class _PlayerScreenState extends State<PlayerScreen>
         }
         return;
       }
-      if (!_failedWhileSwitching) {
+      if (_committed && !_failedWhileSwitching) {
+        await starter.keepPrevious();
+        return;
+      }
+      if (!_failedWhileSwitching && !chosen) {
         // The race can take a minute: is the switch still wanted?
         final online = await networkOnline();
         if (!mounted) return;
         _online = online;
-        if (_committed || !online || (!repeated && _since == null)) {
+        if (!online || (!repeated && _since == null)) {
           await starter.keepPrevious();
           return;
         }
@@ -1895,7 +1912,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       });
       // Device measurement (adb logcat -s flutter).
       debugPrint(
-        'flick-metric switch $from to ${next.quality} (${failed ? 'failed' : 'slow'})',
+        'flick-metric switch $from to ${next.quality} '
+        '(${failed ? 'failed' : chosen ? 'chosen' : 'slow'})',
       );
       // Set first: the first frame can arrive before open() returns.
       _toastOnStart = next.quality == 'Unknown' || next.quality == from
@@ -3191,6 +3209,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               },
             ),
           ),
+        ?_qualityRow(),
         ?_fitRow(),
         ?_sleepRow(),
         ?_syncRow(),
@@ -3199,6 +3218,52 @@ class _PlayerScreenState extends State<PlayerScreen>
       ],
     ),
   );
+
+  // Looked up once: the starter keeps the ranked list, so reopening is instant.
+  Future<List<String>>? _qualities;
+
+  /// Switching resolution means another release at that quality, the best
+  /// ranked for this connection (stream_pick.dart), loaded while this plays.
+  Widget? _qualityRow() {
+    final starter = widget.starter;
+    if (widget.live || starter == null) return null;
+    final busy = _switching || _starting || _retrying;
+    final note = (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(
+      color: FlickTokens.textSecondary,
+    );
+    return Builder(
+      builder: (tools) => ToolRow(
+        icon: Icons.high_quality,
+        label: 'Quality',
+        value: busy ? 'Switching…' : (_quality == 'Unknown' ? null : _quality),
+        child: FutureBuilder<List<String>>(
+          future: _qualities ??= starter.qualities(duration: _duration),
+          builder: (_, found) {
+            final qualities = found.data;
+            if (qualities == null && !found.hasError) {
+              return Text('Finding qualities…', style: note);
+            }
+            if (qualities == null ||
+                qualities.isEmpty ||
+                (qualities.length == 1 && qualities.single == _quality)) {
+              return Text('No other quality found', style: note);
+            }
+            return ToolChoices<String>(
+              label: 'Quality',
+              options: [for (final q in qualities) (q, q)],
+              value: _quality,
+              onChanged: busy
+                  ? null
+                  : (q) {
+                      Navigator.pop(tools);
+                      _switchStream(quality: q);
+                    },
+            );
+          },
+        ),
+      ),
+    );
+  }
 
   // One stub per item in morefeature.md: each branch replaces only its own.
   /// Held here, not read from settings on each build: Video re-applies a

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/choice.dart';
+import 'package:flick/kit/refresh.dart';
 import 'package:flick/live.dart';
 import 'package:flick/playback.dart';
 import 'package:flick/screens/live.dart';
@@ -82,6 +84,120 @@ void main() {
     await tester.pump();
   }
 
+  Future<void> choose(WidgetTester tester, String label) async {
+    await tester.ensureVisible(find.text(label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
+  for (final sample in [
+    (1, 'EPL', 'Home vs Away', 'English Premier-League', 'Premier League XI', 'Friendly'),
+    (1, 'Man United', 'MANCHESTER UNITED vs City', 'Cup', 'City vs Town', 'Manchester United Cup'),
+    (1, 'Man United', 'Man. Utd vs City', 'Cup', 'Manchester Unitedtown vs City', 'Cup'),
+    (1, 'Man United', 'Man-United vs City', 'Cup', 'City vs Town', 'Cup'),
+    (1, 'La Liga', 'Home vs Away', 'Spain: LaLiga', 'La Liga All Stars', 'Friendly'),
+    (2, 'NBA', 'Home vs Away', 'USA: NBA', 'Home vs Away reserves', 'WNBA'),
+    (3, 'ATP', 'Player A vs Player B', 'ATP: Singles', 'ATP exhibition', 'WTA'),
+    (7, 'Formula 1', 'Formula-One: Grand Prix', '', 'F100 race', ''),
+    (7, 'Formula 1', 'Grand Prix', 'F1', 'F100 race', ''),
+    (10, 'AFL', 'Home vs Away', 'AFL', 'Home vs Away women', 'AFLW'),
+    (90, 'Esports', 'E-sports finals', '', 'Town vs City', 'Friendly'),
+  ]) {
+    testWidgets('${sample.$2} matches aliases and correct fields: ${sample.$3} / ${sample.$4}', (tester) async {
+      final client = _Client();
+      await pump(tester, client);
+      if (sample.$1 != 1) {
+        client.pending[1]!.complete([]);
+        await choose(tester, liveSports[sample.$1]!);
+      }
+      client.pending[sample.$1]!.complete([
+        event(sample.$3, sport: sample.$1, league: sample.$4),
+        event(sample.$5, sport: sample.$1, league: sample.$6),
+      ]);
+      await tester.pumpAndSettle();
+      await choose(tester, sample.$2);
+      expect(find.text(sample.$3), findsOneWidget);
+      expect(find.text(sample.$5), findsNothing);
+      expect(client.requests, sample.$1 == 1 ? [1] : [1, sample.$1]);
+    });
+  }
+
+  for (final tv in [false, true]) {
+    testWidgets('presets combine with search, refresh, reset and sport changes on ${tv ? 'TV' : 'phone'}', (tester) async {
+      final client = _Client();
+      await pump(tester, client, tv: tv);
+      client.pending[1]!.complete([
+        event('United vs City'), event('Arsenal vs Chelsea'),
+        event('Barcelona vs Madrid', league: 'La Liga'),
+      ]);
+      await tester.pumpAndSettle();
+      await choose(tester, 'EPL');
+      expect(find.text('Barcelona vs Madrid'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'Arsenal');
+      await tester.pumpAndSettle();
+      expect(find.text('Arsenal vs Chelsea'), findsOneWidget);
+      expect(find.text('United vs City'), findsNothing);
+      final refresh = tester.widget<FlickRefresh>(find.byType(FlickRefresh)).onRefresh();
+      await tester.pump();
+      client.pending[1]!.complete([event('Arsenal vs Liverpool'), event('City vs Town', league: 'La Liga')]);
+      await refresh; await tester.pumpAndSettle();
+      expect(find.text('Arsenal vs Liverpool'), findsOneWidget);
+      expect(tester.widget<FlickChoice>(find.ancestor(of: find.text('EPL'), matching: find.byType(FlickChoice))).selected, true);
+      await choose(tester, 'La Liga');
+      expect(find.text('No games match your filters.'), findsOneWidget);
+      expect(find.text('EPL'), findsOneWidget);
+      await tester.tap(find.text('Clear filters')); await tester.pumpAndSettle();
+      expect(find.text('Arsenal vs Liverpool'), findsOneWidget);
+      expect(find.text('City vs Town'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+      await choose(tester, 'EPL');
+      await choose(tester, 'All');
+      expect(find.text('City vs Town'), findsOneWidget);
+      await choose(tester, 'EPL');
+      await tester.enterText(find.byType(TextField), 'City');
+      await choose(tester, 'Basketball');
+      client.pending[2]!.complete([event('City basketball', sport: 2, league: 'NBA')]);
+      await tester.pumpAndSettle();
+      expect(find.text('City basketball'), findsOneWidget);
+      expect(find.text('EPL'), findsNothing);
+      expect(tester.widget<FlickChoice>(find.ancestor(of: find.text('All'), matching: find.byType(FlickChoice))).selected, true);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'City');
+      expect(client.requests, [1, 1, 2]);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('preset focus reveals horizontal choices and announces selection on ${tv ? 'TV' : 'phone'}', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final semantics = tester.ensureSemantics();
+      final client = _Client();
+      await pump(tester, client, tv: tv);
+      client.pending[1]!.complete([event('Liverpool vs Town')]);
+      await tester.pumpAndSettle();
+      final last = find.ancestor(of: find.text('Liverpool'), matching: find.byType(FlickChoice));
+      final first = find.ancestor(of: find.text('All'), matching: find.byType(FlickChoice));
+      final frame = find.descendant(of: first, matching: find.byType(FocusableActionDetector)).first;
+      tester.widget<FocusableActionDetector>(frame).focusNode!.requestFocus();
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.getRect(last).left, greaterThanOrEqualTo(0));
+      expect(tester.getRect(last).right, lessThanOrEqualTo(tester.view.physicalSize.width / tester.view.devicePixelRatio));
+      expect(tester.getSize(last).height, greaterThanOrEqualTo(48));
+      await tester.sendKeyEvent(tv ? LogicalKeyboardKey.select : LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FlickChoice>(last).selected, true);
+      expect(tester.getSemantics(last).getSemanticsData().flagsCollection.isSelected.toBoolOrNull(), true);
+      expect(find.text('Liverpool vs Town'), findsOneWidget);
+      expect(client.requests, [1]);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
+  }
+
   testWidgets('inactive tab is lazy; first visit loads once', (tester) async {
     final client = _Client();
     await pump(tester, client, active: false);
@@ -92,6 +208,11 @@ void main() {
     client.pending[1]!.complete([]);
     await tester.pumpAndSettle();
     expect(find.text('No events for Football.'), findsOneWidget);
+    await choose(tester, 'EPL');
+    expect(find.text('No games match your filters.'), findsOneWidget);
+    await tester.tap(find.text('Clear filters')); await tester.pumpAndSettle();
+    expect(find.text('No events for Football.'), findsOneWidget);
+    expect(client.requests, [1]);
   });
 
   testWidgets('empty live events can be pulled and refresh keeps the sport and search', (tester) async {
@@ -350,8 +471,8 @@ void main() {
       expect(find.text('Barcelona vs Madrid'), findsNothing);
       await tester.enterText(search, 'missing');
       await tester.pumpAndSettle();
-      expect(find.text('No games match your search.'), findsOneWidget);
-      await tester.tap(find.text('Clear search'));
+      expect(find.text('No games match your filters.'), findsOneWidget);
+      await tester.tap(find.text('Clear filters'));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(search).controller!.text, isEmpty);
       expect(find.text('Arsenal vs Chelsea'), findsOneWidget);

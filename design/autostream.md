@@ -59,7 +59,8 @@ playing ─ reaches outro (series) ─► Up Next card (Autoplay rules apply)
 `rankStreams` drops external links and torrents with 0 known seeders, then orders by:
 1. Direct links before torrents.
 2. Group: suitable first, then low-seeder (< 15), then foreign-language-only, then over the limit.
-3. Quality descending (over-limit streams: ascending, so the smallest overshoot comes first). Then seeders descending.
+3. Quality descending (over-limit streams: ascending, so the smallest overshoot comes first).
+4. Torrents of the same quality: known size before unknown, then seeders per GB descending (user decision 2026-11-26: a small, well-seeded file starts and plays best; 2 GB/100 seeders beats 10 GB/300, 3 GB/400 beats 1.5 GB/20). Then seeders descending.
 
 Quality order: 4K > 1080p > 720p > Unknown > 480p > 360p.
 
@@ -67,7 +68,9 @@ Quality order: 4K > 1080p > 720p > Unknown > 480p > 360p.
 
 **Foreign-language-only:** the text carries flag emoji, none of them GB/US/JP, and no "multi"/"dual". Only applied when the audio preference is unset or English. This is a heuristic; More Info is the way around a bad pick.
 
-**Speed estimate:** session peak torrent rate, blended 50/50 with the saved value, per Wi-Fi/metered. Saved in `Settings`.
+**Speed estimate:** session peak torrent rate, blended with the saved value (up at once, down by a quarter), per Wi-Fi/metered. Saved in `Settings`.
+
+**Link test at app start** (`lib/net_speed.dart`, 2026-11-26): 5 s after launch, on unmetered, online networks only, a streamed `GET speed.cloudflare.com/__down?bytes=25000000` is timed from its first chunk for at most 3 s (8 s connect timeout). The result is kept in memory for the session. Ranking uses `connectionSpeed`: the saved figure, the link test when nothing is saved, and the lower of the two when both exist. Metered networks never run the test and ignore it. Failures are silent.
 
 ### Starting and racing (`lib/stream_start.dart`)
 `StreamStarter` owns the chosen stream for one video:

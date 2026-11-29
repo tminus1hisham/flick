@@ -65,6 +65,9 @@ Vertical drag on the left half sets brightness, on the right half volume.
 - Volume is the player's volume via `_setVolume`. Brightness is the activity window's `screenBrightness`, over a small native method. Restored to the system value (`-1`) when the player closes.
 - Setting `Settings.swipeControls`, default on, row in the Playback stop.
 
+### 7. Quality (phone, TV, desktop; not Live, downloads or direct links)
+The row reads the quality playing. Its choices are the qualities the enabled sources offer for this video (Unknown left out, highest first). A pick closes the sheet and loads the best release at that quality through `StreamStarter.start(quality:)`, ranked by `rankStreams` for this connection. The current video plays until the new one opens at the same position; then "Switched to 720p". An explicit pick may exceed the automatic quality limit and doesn't count toward the automatic switch budget. Choices are disabled while a stream is starting, switching or retrying.
+
 ## State matrix
 
 | Piece | Loading | Empty | Error | Offline | Success |
@@ -75,6 +78,7 @@ Vertical drag on the left half sets brightness, on the right half volume.
 | Touch lock | None | n/a | Auto-unlocks on a playback error | Works | Chip on touch |
 | Audio sync | None: presses add up during a write, because disabling a step would move TV focus | "In sync" | Inline Retry | Works | Value label |
 | Chapters | Row absent until known | Row absent under 2 | Parse failure reads as none | Works from local media | List with current mark |
+| Quality | "Finding qualities…" | "No other quality found" | Toast "No 720p stream is working right now", current keeps playing | Cached list; the switch fails with the same toast | Current quality; toast once switched |
 | Swipe | None | n/a | Brightness failure: gesture ignored silently, volume unaffected | Works | HUD with level |
 
 ## Haptics and motion

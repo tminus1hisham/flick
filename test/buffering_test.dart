@@ -134,12 +134,12 @@ void main() {
     }
   });
 
-  testWidgets('Live keeps its card, its status and its sport scene', (tester) async {
+  testWidgets('Live keeps its status and sport scene with no card behind them', (tester) async {
     await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: MediaQuery(
       data: const MediaQueryData(size: Size(640, 360), disableAnimations: true),
       child: Scaffold(body: BufferingPanel(view: view(BufferPhase.stalled), title: 'Game', liveSport: 1)))));
     await tester.pump(const Duration(seconds: 1));
-    expect(cardSurface, findsOneWidget);
+    expect(cardSurface, findsNothing);
     expect(find.text('Buffering'), findsOneWidget);
     expect(find.byType(SlashMarker), findsOneWidget);
     expect(find.byType(LiveLoading), findsOneWidget);

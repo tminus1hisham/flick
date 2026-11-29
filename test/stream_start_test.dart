@@ -16,8 +16,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-AddonStream _torrent(String hash, {String quality = '1080p', int seeds = 90, int? fileIdx, String? group}) => (
-  name: 'Source\n$quality', title: 'Film\n👤 $seeds', infoHash: hash, fileIdx: fileIdx, url: null, externalUrl: null,
+AddonStream _torrent(String hash, {String quality = '1080p', int seeds = 90, int? fileIdx, String? group, String? size}) => (
+  name: 'Source\n$quality', title: 'Film\n👤 $seeds${size == null ? '' : ' 💾 $size'}', infoHash: hash, fileIdx: fileIdx, url: null, externalUrl: null,
   trackers: const [], filename: null, headers: const {}, subtitles: const [], videoSize: null, videoHash: null, bingeGroup: group,
 );
 
@@ -476,6 +476,64 @@ void main() {
     expect(engine.released, ['hd', 'sd']);
     await s.close();
     expect(engine.released, ['hd', 'sd'], reason: 'closing twice is safe');
+  });
+
+  group('the viewer choosing a quality', () {
+    test('lists each quality once, highest first, without Unknown', () async {
+      addons = _Addons([_torrent('a', quality: '720p'), _torrent('b', quality: '1080p'), _torrent('c', quality: '720p'),
+        _torrent('d', quality: 'Unknown'), _direct('https://d.test/x', quality: '480p')]);
+      expect(await starter().qualities(), ['1080p', '720p', '480p']);
+    });
+
+    test('loads the best stream at that quality while the old one plays, and nothing else', () async {
+      addons = _Addons([_torrent('hd', quality: '1080p'), _torrent('big', quality: '720p', seeds: 90, size: '4 GB'),
+        _torrent('small', quality: '720p', seeds: 60, size: '1 GB'), _torrent('sd', quality: '480p')]);
+      engine.ready.addAll(['hd', 'big', 'small', 'sd']);
+      final s = starter();
+      expect((await s.start())!.stream.infoHash, 'hd');
+      engine.added.clear();
+      final picked = await s.start(quality: '720p');
+      expect(picked!.stream.infoHash, 'small', reason: 'more seeders per GB');
+      expect(engine.added.toSet(), {'small', 'big'}, reason: 'only 720p races');
+      expect(engine.released, isEmpty, reason: 'the old stream plays until the player moves');
+      await s.retirePrevious();
+      expect(engine.released, ['hd']);
+      await s.close();
+    });
+
+    test('null once every stream at that quality has been tried', () async {
+      addons = _Addons([_torrent('hd', quality: '1080p'), _torrent('sd', quality: '720p')]);
+      engine.ready.add('hd');
+      engine.failing.add('sd');
+      final s = starter();
+      await s.start();
+      expect(await s.start(quality: '720p'), isNull);
+      expect(s.current!.stream.infoHash, 'hd', reason: 'what was playing stays');
+      await s.close();
+    });
+
+    test('a quality may go past the automatic limit: the viewer chose it', () async {
+      addons = _Addons([_torrent('hd', quality: '1080p'), _torrent('uhd', quality: '4k')]);
+      engine.ready.addAll(['hd', 'uhd']);
+      final s = starter();
+      await s.start();
+      expect((await s.start(quality: '4K'))!.stream.infoHash, 'uhd');
+      await s.close();
+    });
+
+    test("works after an exact resume, playing the new torrent's own file", () async {
+      addons = _ResumeAddons([_torrent('abc', quality: '1080p'), _torrent('sd', quality: '720p', fileIdx: 0)]);
+      engine.ready.addAll(['abc', 'sd']);
+      engine.videoFiles = [(index: 0, name: 'film.mp4', size: 1000), (index: 7, name: 'old.mp4', size: 900)];
+      final s = StreamStarter(_movie, resume: ResumeSource('torrent', 'abc', provider: _addon.scopeId, file: 7),
+        engine: () async => engine, dir: () async => (path: 'dir', delete: () async {}),
+        window: const Duration(seconds: 1), poll: const Duration(milliseconds: 1));
+      expect((await s.start())!.fileIndex, 7);
+      final switched = await s.start(quality: '720p');
+      expect(switched!.stream.infoHash, 'sd');
+      expect(switched.fileIndex, 0);
+      await s.close();
+    });
   });
 
   test('Retry winning with the torrent already playing must not stop its own stream', () async {

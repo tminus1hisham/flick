@@ -11,6 +11,7 @@ import 'downloads.dart' show DownloadState;
 import 'offline_subtitles.dart' show OfflineSubtitle;
 import 'kit/route.dart';
 import 'live.dart';
+import 'net_speed.dart';
 import 'player_engine.dart';
 import 'queue.dart';
 import 'screens/movie_queue.dart';
@@ -296,7 +297,7 @@ Future<NextStream> resolveEpisode(StreamStarter starter, Video video) async {
   final match = stream?.bingeGroup == null ? null : bingeMatch(streams, stream!.bingeGroup!);
   final metered = await networkMetered();
   final ranked = rankStreams(streams.map((s) => (stream: s, addon: addon)), tv: device.tv,
-    metered: metered, speed: settings.savedSpeed(metered: metered), maxQuality: settings.maxQuality);
+    metered: metered, speed: connectionSpeed(metered: metered), maxQuality: settings.maxQuality);
   final picked = match ?? ranked.firstOrNull?.stream;
   if (picked == null) throw StateError('Episode unavailable from this source');
   return NextStream(picked, playback, addon, sameAddon: true);

@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'addons.dart';
 import 'history.dart';
+import 'net_speed.dart';
 import 'resume_source.dart';
 import 'playback.dart' show Playback;
 import 'state.dart';
@@ -99,7 +100,7 @@ class StreamStarter {
       await done.future;
       settle?.cancel();
       final metered = await networkMetered();
-      final speed = settings.savedSpeed(metered: metered);
+      final speed = connectionSpeed(metered: metered);
       final ranked = rankStreams(found.toList(),
           runtime: duration != null && duration > Duration.zero ? duration : parseRuntime(playback.meta?.runtime),
           speed: speed,
@@ -120,13 +121,20 @@ class StreamStarter {
     }();
   }
 
+  /// The qualities the found streams offer, highest first, for the viewer to choose between.
+  Future<List<String>> qualities({Duration? duration}) async {
+    final found = {for (final c in await _lookup(duration)) describe(c.stream).quality}..remove('Unknown');
+    return found.toList()..sort((a, b) => qualityRank(b).compareTo(qualityRank(a)));
+  }
+
   /// Opens the next stream, or null when nothing is left. [maxQuality] keeps a slow-stream switch from stepping up.
+  /// [quality] is the viewer's own choice: only that quality, best ranked first, past any saved or tapped release.
   /// The previous stream keeps playing until the caller adopts the new one and calls [retirePrevious].
-  Future<StartedStream?> start({int? maxQuality, Duration? duration}) async {
+  Future<StartedStream?> start({int? maxQuality, String? quality, Duration? duration}) async {
     if (sameAddon && (addon == null || !addons.isEnabled(addon!))) throw StateError('Source unavailable');
     final generation = ++_generation;
     bool stale() => _closed || generation != _generation;
-    final saved = resume;
+    final saved = quality == null ? resume : null;
     if (saved != null) {
       // Exact resume never enters the automatic race, even after a failed open.
       if (_firstTried) return null;
@@ -149,7 +157,7 @@ class StreamStarter {
       if (stream.url == null && stream.infoHash == null) throw StateError('The saved server cannot play this video.');
       return _try([(stream: stream, addon: owner)], stale);
     }
-    var tapped = first;
+    var tapped = quality == null ? first : null;
     if (tapped != null && !_firstTried) {
       _firstTried = true;
       if (_firstExpired && addon?.isMoviepire == true) tapped = await _freshMoviepire(addon!);
@@ -163,7 +171,8 @@ class StreamStarter {
       final left = [
         for (final c in ranked)
           if (!_tried.contains(_identity(c.stream)) &&
-              (maxQuality == null || qualityRank(describe(c.stream).quality) <= maxQuality)) c,
+              (maxQuality == null || qualityRank(describe(c.stream).quality) <= maxQuality) &&
+              (quality == null || describe(c.stream).quality == quality)) c,
       ];
       if (left.isEmpty) return null;
       // A direct link is ready at once, so it never waits on a race.
@@ -293,7 +302,8 @@ class StreamStarter {
   TorrentFile? _file(List<TorrentFile> files, AddonStream s) {
     final videos = files.where((f) => isVideo(f.name)).toList();
     if (videos.isEmpty) return null;
-    if (resume?.kind == 'torrent') {
+    // Only the resumed release: a quality switch away from it plays the new torrent's own file.
+    if (resume?.kind == 'torrent' && s.infoHash?.toLowerCase() == resume!.identity) {
       return videos.where((f) => f.index == resume!.file).firstOrNull;
     }
     for (final f in videos) {
