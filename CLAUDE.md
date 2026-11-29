@@ -14,6 +14,8 @@ Laptop desktop installation (2026-11-19, 01:09 EAT): updated `%LOCALAPPDATA%/Fli
 - Design rules: `python ~/.claude/skills/build-mobile/scripts/gates.py .`: zero stock-control/colour violations and zero suppressions after cleanup. `design/gates.json` identifies the actual token file, `lib/theme.dart`.
 - `PlayerScreen` is pumped in widget tests with a fake `PlayerEngine` (`test/player_screen_test.dart`): set `newPlayerEngine`, then drive the fake's streams. The fake draws no picture, so media_kit's phone bars are not built; the TV controls are.
 
+DramaWave portrait feed follow-up (2026-11-29, `feature/dramawave` only): `DramaFeedScreen` owns active/standby `DramaFeedSession`s and reuses `PlayerScreen` with an optional externally owned/prepared engine. Portrait controls use episode swipes and a side rail; tools retain speed/volume/PiP. T−8 preparation buffers one paused/muted next episode and promotes its engine without reopening. Android creates the video surface during preparation to preserve the native cache. Auto Next/sleep/access restrictions remain. Thirteen feed checks, 50 shared-player/engine checks and six real-font exports pass; final receipts and full-suite limitations are in the latest status-history entry. **Next:** finish outstanding native/phone checks in `improvements.md` item 35. Main checkout edits remain excluded.
+
 ## Branches and history
 - `main`: integration requested 2026-11-01; includes `guest`, `anime`, `upnext`, `stremio-tv`, `tv-anime`, `seek`, and `stremio-only`. Existing main edits and the uncommitted TV Title/Player work were committed before merging. Original branch histories are retained.
 - `backup/main-before-integration-20261101` preserves main before the integration.

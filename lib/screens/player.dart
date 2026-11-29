@@ -14,7 +14,7 @@ import '../kit/hover_icon.dart';
 import '../kit/route.dart';
 import '../kit/focus.dart';
 import '../history.dart';
-import '../addons.dart' show Subtitle, dramaWaveId;
+import '../addons.dart' show Subtitle, dramaWaveId, DramaWaveException;
 import '../addons.dart' as catalog show Video, Meta;
 import '../suggestions.dart';
 import 'completion.dart';
@@ -70,6 +70,7 @@ import 'upnext.dart';
 import 'tv_player.dart';
 import 'episodes.dart';
 import 'volume.dart';
+import 'drama_controls.dart';
 
 /// Phone Live and DramaWave pages are portrait; fullscreen, movies and TV remain immersive.
 Future<void> setPlayerPresentation({bool portrait = false}) async {
@@ -563,10 +564,27 @@ class PlayerScreen extends StatefulWidget {
     this.onStarted,
     this.exactResume = false,
     this.companionRequest,
+    this.engine,
+    this.prepared = false,
+    this.initialVolume,
+    this.initialRate,
+    this.onFeedProgress,
+    this.onFeedNext,
+    this.onFeedSelect,
+    this.onFeedSuspend,
     super.key,
   });
   final Playback? playback;
   final String? companionRequest;
+
+  /// Feed sessions own their engines; a prepared engine must not be opened again.
+  final PlayerEngine? engine;
+  final bool prepared;
+  final double? initialVolume, initialRate;
+  final void Function(Duration position, bool prepare)? onFeedProgress;
+  final Future<void> Function(int direction)? onFeedNext;
+  final Future<void> Function(NextStream next)? onFeedSelect;
+  final VoidCallback? onFeedSuspend;
 
   /// Explicit start for this open; Retry continues from the current position.
   final Duration? start;
@@ -660,7 +678,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   Timer? _toastTimer;
   final _openedScreenAt = DateTime.now();
   bool _firstFrameLogged = false;
-  final PlayerEngine _player = newPlayerEngine();
+  late final PlayerEngine _player = widget.engine ?? newPlayerEngine();
+  bool _feedForeground = true, _feedEndHandled = false;
   Duration _companionLast = Duration.zero;
   bool _companionAdvancing = false;
   int _companionSamples = 0;
@@ -1158,6 +1177,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _showCompletion() async {
+    if (widget.onFeedNext != null) return;
     final p = widget.playback;
     if (!mounted ||
         _completionHandled ||
@@ -1399,6 +1419,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _pipChanged() {
+    if (_pip.active) widget.onFeedSuspend?.call();
+    if (_dramaWave && mounted) {
+      _video.currentState?.update(subtitleViewConfiguration: _subtitleView());
+    }
     if (mounted) setState(() {});
   }
 
@@ -1440,6 +1464,34 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// the card could count, and plays the next episode after a genuine end.
   void _upNext([Duration? position]) {
     if (_earlyEnd.pending || _retrying) return;
+    if (widget.onFeedNext != null) {
+      if (!mounted || !_feedForeground || _pip.active || _committed) return;
+      if (ModalRoute.of(context)?.isCurrent != true &&
+          _video.currentState?.isFullscreen() != true) {
+        return;
+      }
+      final clear =
+          !_panel && !_sheetShowing && !_queueShowing && !_episodesShowing;
+      widget.onFeedProgress?.call(
+        position ?? _player.state.position,
+        clear &&
+            _autoplay &&
+            _player.state.playing &&
+            !_player.state.buffering &&
+            !_completed,
+      );
+      if (!_completed) _feedEndHandled = false;
+      if (_completed &&
+          !_endedEarly &&
+          _started &&
+          clear &&
+          _autoplay &&
+          !_feedEndHandled) {
+        _feedEndHandled = true;
+        unawaited(_feedMove(1, automatic: true));
+      }
+      return;
+    }
     final next = _next;
     if (!mounted) return;
     if (next == null) {
@@ -1559,6 +1611,16 @@ class _PlayerScreenState extends State<PlayerScreen>
         barrierLabel: 'Close episodes',
       );
       if (result == null || !mounted || _committed) return;
+      if (result is NextStream && widget.onFeedSelect != null) {
+        try {
+          await widget.onFeedSelect!(result);
+        } catch (_) {
+          if (mounted) {
+            _controlNotice.value = 'Could not open this episode. Try again.';
+          }
+        }
+        return;
+      }
       _committed = true;
       _earlyEnd.cancel();
       _cancelSeek();
@@ -1581,6 +1643,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// The one way to the next episode: bar button, card button, countdown end
   /// and completion. Pops with the resolved answer if this route is still on top.
   Future<void> _commit({bool forced = false}) async {
+    if (widget.onFeedNext != null) {
+      await _feedMove(1);
+      return;
+    }
     if (device.desktop && ModalRoute.of(context)?.isCurrent != true) return;
     _earlyEnd.cancel();
     final next = _next;
@@ -2231,7 +2297,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _autoPick() async {
-    if (!mounted || (!_started && !_openedPaused) || _retrying || _autoPicking) {
+    if (!mounted ||
+        (!_started && !_openedPaused) ||
+        _retrying ||
+        _autoPicking) {
       return;
     }
     final generation = _trackGeneration;
@@ -2468,7 +2537,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   Future<void> _setSubtitleAppearance(SubtitleAppearance value) async {
     if (!mounted) return;
     setState(() => _appearance = value);
-    _video.currentState?.update(subtitleViewConfiguration: subtitleView(value));
+    _video.currentState?.update(subtitleViewConfiguration: _subtitleView());
     _tvRefresh.value++;
     await settings.saveSubtitleAppearance(value);
   }
@@ -2722,6 +2791,30 @@ class _PlayerScreenState extends State<PlayerScreen>
       await mpv.setProperty(k, v);
     }
     if (!mounted) return;
+    if (widget.prepared && widget.starter?.current != null) {
+      final source = widget.starter!.current!;
+      await _adopt(source);
+      if (!mounted) return;
+      await _player.setProperty('demuxer-readahead-secs', '20');
+      await _player.setProperty('cache-secs', '20');
+      if (widget.initialRate != null) {
+        await _player.setRate(widget.initialRate!);
+      }
+      if (widget.initialVolume != null) {
+        await _player.setVolume(widget.initialVolume!);
+      }
+      if (!mounted) return;
+      _duration = _player.state.duration;
+      _beginEpisode(opening: true);
+      _openedPaused = true;
+      await _autoPick();
+      // Android surface initialization can move a paused HLS clock before promotion.
+      if (_player.state.position > Duration.zero) {
+        await _player.seek(Duration.zero);
+      }
+      if (!_player.state.playing) await _player.playOrPause();
+      return;
+    }
     if (widget.starter case final starter?) {
       _starting = true;
       _beginEpisode(opening: true);
@@ -2745,6 +2838,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     if (_resumePosition == null) {
       _pos = startPastIntro(_segments, _pos, auto: settings.autoSkip);
+    }
+    if (widget.initialRate != null) await _player.setRate(widget.initialRate!);
+    if (widget.initialVolume != null) {
+      await _player.setVolume(widget.initialVolume!);
     }
     await _open(_pos);
   }
@@ -2862,7 +2959,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     for (final s in _subs) {
       s.cancel();
     }
-    final teardown = _player.dispose();
+    final teardown = widget.engine == null
+        ? _player.dispose()
+        : Future<void>.value();
     _retired?.complete(teardown);
     // Handing off to the next episode keeps the bars, rotation and window
     // fullscreen; play() restores them if no player follows after all.
@@ -2872,6 +2971,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _feedForeground = state == AppLifecycleState.resumed;
     if (state != AppLifecycleState.resumed) _saveProgress();
   }
 
@@ -3159,7 +3259,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       return await showFlickSheet<T>(context, builder);
     } finally {
       _sheetShowing = false;
-      if (mounted) _tvRefresh.value++;
+      if (mounted) {
+        _tvRefresh.value++;
+        if (widget.onFeedNext != null) _upNext();
+      }
     }
   }
 
@@ -3207,8 +3310,42 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _showTools(BuildContext context) => _sheet<void>(
     context,
-    (_) => PlayerToolsPanel(
+    (sheetContext) => PlayerToolsPanel(
       rows: [
+        if (_dramaWave && !device.tv) ...[
+          ToolRow(
+            icon: Icons.speed,
+            label: 'Playback speed',
+            value: speedLabel(_player.state.rate),
+            onTap: () {
+              Navigator.pop(sheetContext);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _showSpeed(context);
+              });
+            },
+          ),
+          ToolRow(
+            icon: Icons.volume_up,
+            label: 'Volume',
+            onTap: () {
+              Navigator.pop(sheetContext);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _showVolume(context);
+              });
+            },
+          ),
+          if (_pip.supported)
+            ToolRow(
+              icon: Icons.picture_in_picture_alt,
+              label: 'Picture-in-picture',
+              onTap: () {
+                Navigator.pop(sheetContext);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _enterPip();
+                });
+              },
+            ),
+        ],
         if (!widget.live)
           ToolRow(
             icon: Icons.tune,
@@ -3401,7 +3538,34 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// A refused Back still calls this: media_kit's PopScope ignores didPop.
   Future<void> _exitedFullscreen() async {
-    if (!_lock.holdsBack) await _pagePresentation();
+    if (!_lock.holdsBack) {
+      await _pagePresentation();
+      if (mounted && _dramaWave) {
+        _video.currentState?.update(
+          subtitleViewConfiguration: _subtitleView(portrait: true),
+        );
+      }
+    }
+  }
+
+  SubtitleViewConfiguration _subtitleView({bool? portrait}) {
+    final view = subtitleView(_appearance);
+    if (!_dramaWave ||
+        widget.onFeedNext == null ||
+        device.tv ||
+        _pip.active ||
+        !(portrait ?? (_video.currentState?.isFullscreen() != true))) {
+      return view;
+    }
+    return SubtitleViewConfiguration(
+      style: view.style,
+      padding: EdgeInsets.fromLTRB(
+        FlickTokens.railGap,
+        0,
+        72,
+        120 + MediaQuery.paddingOf(context).bottom,
+      ),
+    );
   }
 
   void _cancelSeek() {
@@ -3459,6 +3623,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     listenable: _pip,
     builder: (_, _) => _pip.active
         ? const SizedBox.shrink()
+        : _dramaWave && widget.onFeedNext != null && !state.isFullscreen()
+        ? _dramaControls(state)
         : _portraitLive && !state.isFullscreen()
         ? Stack(
             children: [
@@ -3468,6 +3634,124 @@ class _PlayerScreenState extends State<PlayerScreen>
             ],
           )
         : _touchControls(state),
+  );
+
+  bool get _feedClear =>
+      !_panel &&
+      !_sheetShowing &&
+      !_queueShowing &&
+      !_episodesShowing &&
+      !_pip.active &&
+      !_committed &&
+      !_retrying &&
+      !_lock.locked;
+
+  Future<void> _feedMove(int direction, {bool automatic = false}) async {
+    if (widget.onFeedNext == null ||
+        !_feedForeground ||
+        _pip.active ||
+        _committed ||
+        (!automatic && !_feedClear)) {
+      return;
+    }
+    setState(() {
+      _committed = true;
+      _forced = !automatic;
+    });
+    try {
+      if (_video.currentState?.isFullscreen() == true) {
+        await _lock.leave(() => _video.currentState?.exitFullscreen());
+      }
+      if (!mounted || !_feedForeground || _pip.active) return;
+      await widget.onFeedNext!(direction);
+    } catch (error) {
+      if (mounted) {
+        _controlNotice.value = error is DramaWaveException
+            ? error.toString()
+            : error is StateError
+            ? error.message.toString()
+            : 'Could not open the episode. Try Next again.';
+      }
+    } finally {
+      if (mounted) setState(() => _committed = false);
+    }
+  }
+
+  Widget _dramaControls(VideoState state) => ListenableBuilder(
+    listenable: Listenable.merge([_tvRefresh, _lock]),
+    builder: (context, _) => Stack(
+      children: [
+        StreamBuilder<bool>(
+          stream: _player.stream.playing,
+          initialData: _player.state.playing,
+          builder: (context, snapshot) => DramaPortraitControls(
+            title: _displayTitle,
+            subtitle: widget.playback?.subtitle,
+            playing: snapshot.data ?? false,
+            loading: _committed,
+            enabled: _feedClear,
+            onToggle: () => _player.playOrPause().catchError(_showError),
+            onPrevious: () => _feedMove(-1),
+            onNext: () => _feedMove(1),
+            onBack: () => Navigator.maybePop(context),
+            onRewind: () => _nudge(-10),
+            onForward: () => _nudge(10),
+            companion: _companionSupported ? _companionButton() : null,
+            timeline: IgnorePointer(
+              ignoring: !_feedClear,
+              child: Semantics(
+                label: 'Playback position',
+                onIncrease: _feedClear ? () => _nudge(10) : null,
+                onDecrease: _feedClear ? () => _nudge(-10) : null,
+                child: MaterialVideoControlsTheme(
+                  normal: MaterialVideoControlsTheme.of(context).normal
+                      .copyWith(
+                        seekBarMargin: EdgeInsets.zero,
+                        seekBarContainerHeight: 48,
+                        seekBarAlignment: Alignment.center,
+                      ),
+                  fullscreen: MaterialVideoControlsTheme.of(context).fullscreen,
+                  child: MaterialSeekBar(onSeekStart: _cancelSeek),
+                ),
+              ),
+            ),
+            position: const MaterialPositionIndicator(),
+            actions: [
+              IconButton(
+                tooltip: 'Episodes',
+                onPressed: _feedClear && widget.resolveEpisode != null
+                    ? () => _showEpisodes(context)
+                    : null,
+                icon: const Icon(Icons.video_library_outlined),
+              ),
+              IconButton(
+                tooltip: 'Subtitles',
+                onPressed: _feedClear ? _openTracks : null,
+                icon: const Icon(Icons.closed_caption_outlined),
+              ),
+              IconButton(
+                tooltip: 'Next episode',
+                onPressed: _feedClear ? () => _feedMove(1) : null,
+                icon: const Icon(Icons.skip_next),
+              ),
+              IconButton(
+                tooltip: 'Fullscreen',
+                onPressed: _feedClear ? () => state.enterFullscreen() : null,
+                icon: const Icon(Icons.fullscreen),
+              ),
+              IconButton(
+                tooltip: 'Player tools',
+                onPressed: _feedClear ? () => _showTools(context) : null,
+                icon: const Icon(Icons.tune),
+              ),
+            ],
+          ),
+        ),
+        Positioned.fill(child: _skipLayer()),
+        Positioned.fill(child: _toastLayer()),
+        Positioned.fill(child: _controlFeedback()),
+      ],
+    ),
   );
 
   late final _swipe = SwipeControl(
@@ -3871,7 +4155,8 @@ class _PlayerScreenState extends State<PlayerScreen>
               buttonBarHeight: _barHeight * 2,
               seekBarMargin: EdgeInsets.only(
                 left: FlickTokens.railGap + MediaQuery.paddingOf(context).left,
-                right: FlickTokens.railGap + MediaQuery.paddingOf(context).right,
+                right:
+                    FlickTokens.railGap + MediaQuery.paddingOf(context).right,
                 bottom: _barHeight * 2 + MediaQuery.paddingOf(context).bottom,
               ),
               bottomButtonBar: [
@@ -3896,13 +4181,20 @@ class _PlayerScreenState extends State<PlayerScreen>
               child: _player.video(
                 key: _video,
                 fit: _fit.value,
-                subtitleViewConfiguration: subtitleView(_appearance),
+                subtitleViewConfiguration: _subtitleView(),
                 // Android onStop pauses playback after PiP is dismissed.
                 pauseUponEnteringBackgroundMode:
                     !device.desktop && !_androidPip,
                 controls: _controls,
                 // media_kit's default shows the bars and unlocks rotation.
-                onEnterFullscreen: setPlayerPresentation,
+                onEnterFullscreen: () async {
+                  if (_dramaWave) {
+                    _video.currentState?.update(
+                      subtitleViewConfiguration: subtitleView(_appearance),
+                    );
+                  }
+                  await setPlayerPresentation();
+                },
                 onExitFullscreen: _exitedFullscreen,
               ),
             ),
@@ -3929,7 +4221,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ),
               ),
             ),
-          if (!_pip.active && next != null)
+          if (!_pip.active && next != null && widget.onFeedNext == null)
             Positioned.fill(
               child: SafeArea(
                 child: Padding(
@@ -3937,7 +4229,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                   // media_kit keeps the controls' visibility private.
                   padding: EdgeInsets.only(
                     right: FlickTokens.railGap,
-                    bottom: (_dramaWave ? _barHeight * 2 : _barHeight) +
+                    bottom:
+                        (_dramaWave ? _barHeight * 2 : _barHeight) +
                         FlickTokens.railGap,
                   ),
                   child: Align(

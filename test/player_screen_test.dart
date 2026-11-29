@@ -66,6 +66,7 @@ class FakeEngine implements PlayerEngine {
   final volumes = <double>[];
   final subtitleChanges = <String>[];
   final audioChanges = <String>[];
+  bool videoPrepared = false;
   int externalAdds = 0;
   bool failSubtitle = false;
   bool failOpen = false;
@@ -129,6 +130,8 @@ class FakeEngine implements PlayerEngine {
     }
     state = state.copyWith(track: state.track.copyWith(subtitle: track));
   }
+  @override
+  Future<void> prepareVideo() async { videoPrepared = true; }
   @override
   Future<String> getProperty(String name) async =>
       name == 'idle-active' || name == 'eof-reached' ? (idle ? 'yes' : 'no') : properties[name] ?? '';

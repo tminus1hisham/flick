@@ -17,6 +17,9 @@ abstract interface class PlayerEngine {
   Future<void> setAudioTrack(AudioTrack track);
   Future<void> setSubtitleTrack(SubtitleTrack track);
 
+  /// Create the video output before buffering; Android surface attachment seeks and discards the old cache.
+  Future<void> prepareVideo();
+
   /// mpv properties, by name.
   Future<String> getProperty(String name);
   Future<void> setProperty(String name, String value);
@@ -84,6 +87,12 @@ class MediaKitEngine implements PlayerEngine {
   Future<void> setAudioTrack(AudioTrack track) => _player.setAudioTrack(track);
   @override
   Future<void> setSubtitleTrack(SubtitleTrack track) => _player.setSubtitleTrack(track);
+  @override
+  Future<void> prepareVideo() async {
+    final ready = _controller.platform.future;
+    WidgetsBinding.instance.scheduleFrame();
+    await ready;
+  }
   @override
   Future<String> getProperty(String name) => _mpv.getProperty(name);
   @override
