@@ -9,6 +9,8 @@ import 'desktop_fullscreen.dart';
 import 'companion.dart';
 import 'companion_playback.dart';
 import 'screens/companion.dart';
+import 'screens/continue_watching.dart' show WatchSourcesScreen;
+import 'screens/player.dart' show PlayerScreen;
 
 import 'kit/cached_image.dart';
 import 'kit/focus.dart';
@@ -30,7 +32,7 @@ import 'moviepire.dart';
 import 'net_speed.dart';
 import 'screens/windows_moviepire.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (device.desktop) {
     final browser = WindowsMoviepire(_navigator);
@@ -61,6 +63,17 @@ Future<void> main() async {
   runApp(const FlickApp());
   // After Home's first artwork, so the test doesn't slow it down.
   unawaited(Future.delayed(const Duration(seconds: 5), measureLink));
+  if (args.contains('--resume-after-gpu-reset')) _resumeAfterGpuReset(fullscreen: args.contains('--fullscreen'));
+}
+
+/// The Windows supervisor restarted the app because the GPU context was lost (windows/runner/supervisor.cpp):
+/// pick the latest video up at its checkpoint, on the same server, as Continue Watching would.
+void _resumeAfterGpuReset({required bool fullscreen}) {
+  final progress = history.entries.firstOrNull;
+  if (progress == null) return;
+  PlayerScreen.fullscreenOnOpen = fullscreen;
+  WidgetsBinding.instance.addPostFrameCallback((_) =>
+      _navigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => WatchSourcesScreen(progress))));
 }
 
 Future<T> _timed<T>(String name, Future<T> work) {

@@ -535,6 +535,10 @@ class PlayerScreen extends StatefulWidget {
   /// bars, rotation and window fullscreen as they are for the player that follows.
   static bool handingOff = false;
 
+  /// The next desktop player enters fullscreen once it has recorded the
+  /// window state to restore on exit (resuming after a GPU reset).
+  static bool fullscreenOnOpen = false;
+
   const PlayerScreen({
     required this.title,
     this.source = '',
@@ -835,6 +839,12 @@ class _PlayerScreenState extends State<PlayerScreen>
     PlayerScreen.handingOff = false;
     if (_live++ == 0 && device.desktop && _windowRestore == null) {
       _windowWasFullscreen = desktopFullscreen.value;
+    }
+    if (PlayerScreen.fullscreenOnOpen && device.desktop) {
+      PlayerScreen.fullscreenOnOpen = false;
+      setDesktopFullscreen(
+        true,
+      ).catchError((Object e) => debugPrint('resume fullscreen: $e'));
     }
     _pagePresentation();
     screenBrightness.open();

@@ -215,6 +215,41 @@ void main() {
     });
   }
 
+  testWidgets('a player resumed after a GPU reset enters fullscreen and leaves the window as it found it', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    device.tv = true;
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const channel = MethodChannel('com.alexmercerind/media_kit_video');
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method); return null;
+    });
+    addTearDown(() {
+      desktopFullscreen.value = false;
+      PlayerScreen.fullscreenOnOpen = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    });
+    // An earlier test's last fullscreen request completes in that test's zone, which no longer runs.
+    await toggleDesktopFullscreen(); await toggleDesktopFullscreen(); calls.clear();
+    PlayerScreen.fullscreenOnOpen = true;
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(navigatorKey: navigator, theme: flickTheme(tv: true),
+      home: const Scaffold(body: Text('Previous screen'))));
+    unawaited(navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const PlayerScreen(
+      title: 'Film', source: 'https://example.test/film.mp4'))));
+    await tester.pump(); await tester.pump(const Duration(seconds: 1));
+    expect(desktopFullscreen.value, isTrue);
+    expect(PlayerScreen.fullscreenOnOpen, isFalse);
+    navigator.currentState!.pop();
+    await tester.pump(); await tester.pump(const Duration(seconds: 1)); await tester.pump();
+    expect(desktopFullscreen.value, isFalse);
+    expect(calls, ['Utils.EnterNativeFullscreen', 'Utils.ExitNativeFullscreen']);
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('Episodes keeps playing on lookup failure and hands the chosen episode back through the player route', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     device.tv = true;
