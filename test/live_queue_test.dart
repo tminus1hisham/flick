@@ -99,7 +99,7 @@ void main() {
       if (tv) await tap(tester, find.text(another.name).first);
       await tap(tester, byFlick(tv ? 'Move up' : 'Move up ${another.name}'));
       expect(liveQueue.items, [another, third]);
-      if (tv) expect(FocusManager.instance.primaryFocus!.debugLabel, 'Live queue Close');
+      if (tv) expect(FocusManager.instance.primaryFocus!.debugLabel, 'Live queue Move down');
       await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
       await tester.pumpAndSettle();
       if (tv) {
@@ -133,6 +133,49 @@ void main() {
     await tap(tester, byFlick('Move up'));
     expect(liveQueue.items, [third, another]);
     expect(tester.takeException(), isNull);
+  });
+
+  Future<void> openFirstQueued(WidgetTester tester) async {
+    liveQueue.add(another);
+    liveQueue.add(third);
+    await pumpPanel(tester, _Client(), tv: true);
+    await tester.pumpAndSettle();
+    final node = tester.widget<FocusableActionDetector>(find.descendant(
+      of: find.ancestor(of: find.text(another.name).first, matching: find.byType(FocusFrame)).first,
+      matching: find.byType(FocusableActionDetector)).first).focusNode!;
+    node.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+  }
+
+  String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
+
+  testWidgets('TV: Select on a queued game focuses its first available server', (tester) async {
+    await openFirstQueued(tester);
+    expect(focused(), 'Live queue first server');
+  });
+
+  testWidgets('TV: Move keeps focus on the pressed button, or the other when it is disabled', (tester) async {
+    await openFirstQueued(tester);
+    // another is first: Move up is disabled; move it down, focus stays on Move down, then Move up.
+    await tester.tap(byFlick('Move down'));
+    await tester.pumpAndSettle();
+    expect(liveQueue.items, [third, another]);
+    expect(focused(), 'Live queue Move up');
+    await tester.tap(byFlick('Move up'));
+    await tester.pumpAndSettle();
+    expect(liveQueue.items, [another, third]);
+    expect(focused(), 'Live queue Move down');
+  });
+
+  testWidgets('TV: Remove from queue focuses the next queued game', (tester) async {
+    await openFirstQueued(tester);
+    expect(tester.widget<FlickButton>(byFlick('Remove from queue')).kind, FlickButtonKind.danger);
+    await tester.tap(byFlick('Remove from queue'));
+    await tester.pumpAndSettle();
+    expect(liveQueue.items, [third]);
+    expect(focused(), 'Live queue row 0');
   });
 
   testWidgets('sport changes discard late search results', (tester) async {

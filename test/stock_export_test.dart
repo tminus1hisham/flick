@@ -276,12 +276,16 @@ void main() {
     final liveNow = (id: 1, sport: 1, name: 'Current game', league: 'League', start: DateTime(2026, 11, 2), status: 100);
     Widget livePanel() => LiveQueuePanel(client: _ExportLive(), event: liveNow,
         channel: (id: 1, sport: 1, eventId: 1, site: 20, name: 'Server 1', available: true), onSwitch: (_, _) async => true);
+    // On TV the panel is the 400 dp playback sidebar, right-aligned on the canvas.
+    Widget sidebar() => Align(alignment: Alignment.centerRight,
+        child: SizedBox(width: FlickTv.tracksPanel, child: livePanel()));
     final firstRow = find.ancestor(of: find.text('Arsenal v Chelsea'), matching: find.byType(FocusFrame)).first;
-    await shot('live-queue-tv-focused', const Size(1920, 1080), 1, livePanel(), tv: true, focusIn: firstRow);
-    await shot('live-queue-tv-channels', const Size(1920, 1080), 1, livePanel(), tv: true,
-        focusIn: find.byType(ListView), after: () async {
-      await tester.tap(find.text('Arsenal v Chelsea').first);
+    await shot('live-queue-tv-focused', const Size(1920, 1080), 1, sidebar(), tv: true, focusIn: firstRow);
+    await shot('live-queue-tv-channels', const Size(1920, 1080), 1, sidebar(), tv: true,
+        focusIn: firstRow, after: () async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 400));
     });
     for (final scale in [1.0, 1.3]) {
