@@ -410,7 +410,8 @@ class HomeAction extends StatelessWidget {
       : Semantics(button: true, label: iconOnly ? label : null, onTap: iconOnly ? onTap : null,
           excludeSemantics: iconOnly, child: Material(color: pill ? background.withValues(alpha: 0) : background,
           borderRadius: radius,
-          child: InkWell(borderRadius: radius, onTap: onTap, child: pill ? target : content)))));
+          child: InkWell( // stock:allow poster/row ripple, follow-up
+              borderRadius: radius, onTap: onTap, child: pill ? target : content)))));
     return context.tv && iconOnly ? Align(alignment: AlignmentDirectional.centerStart,
       widthFactor: 1, heightFactor: 1, child: control) : control;
   }
@@ -498,7 +499,8 @@ class HomeRow extends StatelessWidget {
             ]));
             return context.tv ? RevealArea(child: FocusFrame.button(outline: true, compact: false, semanticLabel: p.name,
               onActivate: () => onOpen(p), child: content)) : Semantics(button: true,
-                child: InkWell(onTap: () => onOpen(p), child: content));
+                child: InkWell( // stock:allow poster/row ripple, follow-up
+                    onTap: () => onOpen(p), child: content));
           })),
           ]),
         )),

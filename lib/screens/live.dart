@@ -296,10 +296,10 @@ class _LiveRow extends StatelessWidget {
   ));
 }
 
-FlickButton _tryAgain(VoidCallback onPressed, {String label = 'Try again'}) =>
-  FlickButton(label, kind: FlickButtonKind.secondary, notice: true, onPressed: onPressed);
+FlickButton _tryAgain(VoidCallback onPressed, {String label = 'Retry', FlickButtonKind kind = FlickButtonKind.secondary}) =>
+  FlickButton(label, kind: kind, notice: true, onPressed: onPressed);
 
 /// A page-area notice that scrolls, so pull-to-refresh still works. No glyph means a zero-result search.
-Widget _pageNotice(String sentence, LedgerGlyph? glyph, VoidCallback onPressed, {String label = 'Try again'}) =>
+Widget _pageNotice(String sentence, LedgerGlyph? glyph, VoidCallback onPressed, {String label = 'Retry'}) =>
   SingleChildScrollView(padding: const EdgeInsets.all(24), child: FlickNotice(sentence: sentence, glyph: glyph,
-    resultCount: glyph == null ? 0 : null, actions: [_tryAgain(onPressed, label: label)]));
+    resultCount: glyph == null ? 0 : null, actions: [_tryAgain(onPressed, label: label, kind: FlickButtonKind.primary)]));

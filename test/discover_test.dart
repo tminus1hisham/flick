@@ -273,7 +273,7 @@ void main() {
     expect(find.text('Nothing found for “film”'), findsNothing);
     expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
     fail = false;
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Nothing found for “film”'), findsOneWidget);
   });
@@ -285,7 +285,7 @@ void main() {
     expect(find.text('This addon took too long to respond. Try again.'), findsOneWidget);
     expect(find.textContaining("You're offline"), findsNothing);
     fail = false;
-    await tester.tap(find.text('Try again')); await tester.pumpAndSettle();
+    await tester.tap(find.text('Retry')); await tester.pumpAndSettle();
     expect(find.text('movie top 0'), findsOneWidget);
     expect(find.text('This addon took too long to respond. Try again.'), findsNothing);
   });

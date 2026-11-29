@@ -166,6 +166,8 @@ class _FlickNoticeState extends State<FlickNotice> with SingleTickerProviderStat
   @override
   void initState() {
     super.initState();
+    assert(widget.layout != NoticeLayout.block || widget.actions.isEmpty || widget.actions.first.kind == FlickButtonKind.primary,
+        'A block notice first action must be primary (design/stock-spec.md §2), found ${widget.actions.first.kind}.');
     _enter = AnimationController(vsync: this, duration: FlickTokens.artworkFadeDuration)..forward();
     WidgetsBinding.instance.addPostFrameCallback((_) => _focusFirstAction());
   }
@@ -249,7 +251,7 @@ class _FlickNoticeState extends State<FlickNotice> with SingleTickerProviderStat
   }
 
   Widget _copy(bool tv) {
-    final hasRetry = widget.actions.any((action) => action.label == 'Retry' || action.label == 'Try again');
+    final hasRetry = widget.actions.any((action) => action.label == 'Retry');
     String said(String s) => s.endsWith('.') || s.endsWith('…') ? s : '$s.';
     final label = [said(widget.sentence), if (widget.cause != null) said(widget.cause!), if (hasRetry) 'Retry available.']
         .join(' ');
@@ -351,6 +353,13 @@ class _FlickNoticeState extends State<FlickNotice> with SingleTickerProviderStat
     );
   }
 
+  // An inline notice's content (sentence and trailing action) stops at 600, the block width; its rule runs the full row.
+  Widget _capped(Widget child) => Align(
+        alignment: AlignmentDirectional.topStart,
+        heightFactor: 1,
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: child),
+      );
+
   @override
   Widget build(BuildContext context) {
     final tv = tvTarget(context);
@@ -368,9 +377,9 @@ class _FlickNoticeState extends State<FlickNotice> with SingleTickerProviderStat
       padding: inline ? const EdgeInsets.all(12) : const EdgeInsets.all(16),
       // Only an inline notice with one action needs its width (trail or stack). Everything else skips LayoutBuilder,
       // which can't report intrinsic sizes (a block inside SliverFillRemaining asks for them).
-      child: inline && widget.actions.length == 1
+      child: inline ? _capped(widget.actions.length == 1
           ? LayoutBuilder(builder: (context, box) => _ledger(context, tv, box.maxWidth))
-          : _ledger(context, tv, double.infinity),
+          : _ledger(context, tv, double.infinity)) : _ledger(context, tv, double.infinity),
     );
     if (!inline) {
       // A block is one sentence and its actions: capped at 600 (the failure block's width), left-aligned. The Align

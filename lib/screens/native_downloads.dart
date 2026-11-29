@@ -282,7 +282,7 @@ class _DownloadRowState extends State<DownloadRow> {
                     ].join(', '),
                     onTap: ready ? () => widget.onPlay(d) : null,
                     excludeSemantics: true,
-                    child: TvControl(outline: true, child: InkWell(
+                    child: TvControl(outline: true, child: InkWell( // stock:allow poster/row ripple, follow-up
                       borderRadius: BorderRadius.circular(
                         FlickTokens.artworkRadius,
                       ),

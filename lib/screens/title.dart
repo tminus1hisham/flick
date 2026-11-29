@@ -369,7 +369,7 @@ class _TitleScreenState extends State<TitleScreen> {
           child: FlickNotice(
             glyph: LedgerGlyph.source,
             sentence: s.error is AddonException ? friendlyError(s.error!) : "Couldn't load this title.",
-            actions: [FlickButton('Try again', onPressed: _retry)],
+            actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _retry)],
           ),
         ),
       ];
@@ -400,7 +400,7 @@ class _TitleScreenState extends State<TitleScreen> {
       return [
         SliverToBoxAdapter(
           child: FlickNotice(glyph: LedgerGlyph.empty, sentence: 'No episodes listed yet', live: false,
-              actions: [FlickButton('Refresh', onPressed: _retry)]),
+              actions: [FlickButton('Refresh', kind: FlickButtonKind.primary, onPressed: _retry)]),
         ),
       ];
     }
@@ -514,7 +514,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
       SliverToBoxAdapter(child: InitialFocus(child: FlickNotice(
         glyph: LedgerGlyph.source,
         sentence: snapshot.error is AddonException ? friendlyError(snapshot.error!) : "Couldn't load this title.",
-        actions: [FlickButton('Try again', onPressed: _retry)],
+        actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _retry)],
       ))),
     ]); }
     final meta = snapshot.data;
@@ -543,7 +543,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
         SliverToBoxAdapter(key: _seasonKey, child: _SeasonHost(meta: meta, episodes: episodes)),
         if (episodes.isEmpty) SliverToBoxAdapter(child: InitialFocus(child: FlickNotice(
           glyph: LedgerGlyph.empty, sentence: 'No episodes listed yet', live: false,
-          actions: [FlickButton('Refresh', onPressed: _retry)],
+          actions: [FlickButton('Refresh', kind: FlickButtonKind.primary, onPressed: _retry)],
         ))),
         ListenableBuilder(listenable: history, builder: (context, _) {
           final next = _nextEpisode(meta);
@@ -923,7 +923,7 @@ class _StreamListState extends State<_StreamList> {
         sentence: empty ? 'No Moviepire source found for this title' : 'Find a source with Moviepire',
         cause: 'Provider verification may be required. Downloads are unavailable.',
         live: false,
-        actions: [FlickButton('Find Moviepire sources', onPressed: () => setState(() { _ask(a); }))])];
+        actions: [FlickButton('Find Moviepire sources', kind: FlickButtonKind.primary, onPressed: () => setState(() { _ask(a); }))])];
     } else if (r is List<AddonStream>) {
       final rows = [
         for (final s in r)
@@ -1285,7 +1285,7 @@ class _ServiceRowState extends State<_ServiceRow> {
         ),
       if (_failed)
         FlickNotice(glyph: LedgerGlyph.playback, sentence: "Couldn't open $name", layout: NoticeLayout.inline,
-            actions: [FlickButton('Try again', onPressed: _open)]),
+            actions: [FlickButton('Retry', onPressed: _open)]),
     ]);
   }
 }
@@ -1439,7 +1439,7 @@ class _PressState extends State<_Press> {
           scale: _down && !MediaQuery.disableAnimationsOf(context) ? 0.97 : 1,
           duration: FlickTokens.stateDuration,
           curve: FlickTokens.curveIn,
-          child: InkWell(
+          child: InkWell( // stock:allow poster/row ripple, follow-up
             onTap: widget.onTap,
             onHighlightChanged: (v) => setState(() => _down = v),
             child: widget.child,

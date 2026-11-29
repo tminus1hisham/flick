@@ -136,7 +136,7 @@ class _AnimeTabState extends State<AnimeTab> {
                     child: FlickNotice(
                       sentence: 'No anime catalogs are switched on.',
                       glyph: LedgerGlyph.empty,
-                      actions: [FlickButton('Add sources', notice: true, onPressed: _addSources)],
+                      actions: [FlickButton('Add sources', kind: FlickButtonKind.primary, notice: true, onPressed: _addSources)],
                     ),
                   ),
                 ),
@@ -247,7 +247,7 @@ class _AnimeTabState extends State<AnimeTab> {
                                       sentence: 'No anime catalogs are switched on.',
                                       glyph: LedgerGlyph.empty,
                                       actions: [
-                                        FlickButton('Sources', notice: true,
+                                        FlickButton('Sources', kind: FlickButtonKind.primary, notice: true,
                                           onPressed: () => Navigator.pushNamed(context, '/sources')),
                                       ],
                                     ),
@@ -373,6 +373,7 @@ class _AnimeEpisodesState extends State<_AnimeEpisodes> {
               actions: [
                 FlickButton(
                   'Retry',
+                  kind: FlickButtonKind.primary,
                   notice: true,
                   onPressed: () => setState(
                     () => _episodes = widget.anime.episodes(widget.card.id),
