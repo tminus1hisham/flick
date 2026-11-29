@@ -3903,8 +3903,13 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ),
               ),
             ),
-          if (!_portraitLive && !_pip.active && _error != null)
-            Positioned.fill(child: _playbackFailure()),
+          Positioned.fill(
+            key: const ValueKey('failure-slot'),
+            child: FailureSlot(
+              show: !_portraitLive && !_pip.active && _error != null,
+              failure: _playbackFailure,
+            ),
+          ),
         ],
       ),
     );
@@ -4019,8 +4024,6 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Widget _playbackFailure() {
     final playback = widget.playback;
-    final episode = playback?.episode;
-    final season = playback?.season;
     return PlaybackFailure(
       cause: "The source didn't respond or the file can't be played.",
       retrying: _retrying,
@@ -4035,14 +4038,8 @@ class _PlayerScreenState extends State<PlayerScreen>
           : widget.live && _hasQueue
           ? () => _showQueue(context)
           : () => Navigator.pop(context),
-      episode: episode == null
-          ? null
-          : 'E${episode.toString().padLeft(2, '0')}',
-      context: playback == null
-          ? null
-          : episode == null
-          ? playback.title
-          : '${playback.title} · S$season E$episode',
+      episode: failureEpisode(playback),
+      context: failureContext(playback),
       poster: playback?.poster,
       live: widget.live && _retrying
           ? LiveLoading(
@@ -4129,6 +4126,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                 panelShown: widget.panelShown,
                 panelHeld: _noticeOpen,
                 error: _error,
+                failureEpisode: failureEpisode(widget.playback),
+                failureContext: failureContext(widget.playback),
                 retrying: _retrying,
                 subtitlesOn: _activeSubtitle != 'Off',
                 onToggle: () => _player.playOrPause().catchError(_showError),
