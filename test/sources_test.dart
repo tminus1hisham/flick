@@ -256,9 +256,15 @@ void main() {
 
   testWidgets('adding shows progress, and an invalid link shows the inline error', (tester) async {
     await _pump(tester);
+    await _open(tester);
+    final idle = tester.getSize(find.widgetWithText(FlickButton, 'Add source'));
     await _submit(tester, 'https://ok.example/manifest.json');
-    await tester.pump();
-    expect(find.text('Checking link…'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    final button = find.widgetWithText(FlickButton, 'Add source');
+    expect(button, findsOneWidget, reason: 'the label is not swapped');
+    expect(tester.widget<FlickButton>(button).busy, isTrue);
+    expect(tester.getSize(button), idle, reason: 'busy keeps the width');
+    expect(find.text('Checking link…'), findsNothing);
     _fake.pendingAdd!.complete(_Addon('ok', 'Ok'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing, reason: 'the form closes once the source is in');

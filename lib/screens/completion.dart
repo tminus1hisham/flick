@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../addons.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
 import '../kit/pressable.dart';
 import '../playback.dart';
 import '../state.dart';
@@ -154,7 +155,7 @@ class _CompletionPanelState extends State<CompletionPanel> {
                 Text('No recommendations available right now. You can watch again or head back.', style: FlickText.body),
               const SizedBox(height: FlickTokens.railGap),
             ]))))),
-          if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: FlickText.body.copyWith(color: context.flick.danger))),
+          if (_error != null) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: _error!),
           if (_busy) Semantics(liveRegion: true, child: Text('Opening title…', style: FlickText.body)),
           const SizedBox(height: FlickTokens.railGap),
           Wrap(spacing: FlickTokens.railGap, children: [

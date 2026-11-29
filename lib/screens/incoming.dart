@@ -92,7 +92,7 @@ class _IncomingSheetState extends State<IncomingSheet> {
     final closeOnly = link.kind == IncomingKind.unsupported || _added != null;
     final (heading, action) = switch (link.kind) {
       _ when _added != null => ('Source added', ''),
-      IncomingKind.addon => ('Add this source?', _error != null ? 'Retry' : (_busy ? 'Adding…' : 'Add')),
+      IncomingKind.addon => ('Add this source?', _error != null ? 'Retry' : 'Add'),
       IncomingKind.torrent => ('Open this torrent?', 'Open'),
       IncomingKind.video => ('Play this link?', 'Play'),
       IncomingKind.unsupported => ("Can't open this", ''),
@@ -126,7 +126,9 @@ class _IncomingSheetState extends State<IncomingSheet> {
               FlickButton(
                 action,
                 kind: FlickButtonKind.primary,
-                onPressed: _busy ? null : _confirm,
+                busy: _busy,
+                busyLabel: 'Adding',
+                onPressed: _confirm,
               ),
     ]);
   }

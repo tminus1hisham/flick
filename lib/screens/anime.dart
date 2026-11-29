@@ -684,11 +684,21 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
               ],
             ),
           if (_busy)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
-              child: Text('Finding fresh links…'),
+              child: Semantics(
+                liveRegion: true,
+                label: 'Finding fresh links',
+                child: ExcludeSemantics(child: Skeleton(height: 48)),
+              ),
             ),
-          if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
+          if (_error != null)
+            FlickNotice(
+              layout: NoticeLayout.inline,
+              glyph: LedgerGlyph.source,
+              sentence: _error!,
+              actions: [FlickButton('Retry', kind: FlickButtonKind.quiet, notice: true, onPressed: _load)],
+            ),
           if (_notice != null)
             Semantics(liveRegion: true, child: Text(_notice!)),
           if (!_busy)
