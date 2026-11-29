@@ -262,6 +262,7 @@ void main() {
       'Anime Kitsu:anime/kitsu-anime-popular',
       'Anime Kitsu:anime/kitsu-anime-rating',
       'Anime Kitsu:series/kitsu-anime-last-videos',
+      'DramaWave:series/popular',
     ]);
     expect([for (final c in a.animeCatalogs) c.name], ['Trending', 'Airing', 'Popular', 'Top rated']);
     expect(a.animeCatalogs.every((c) => c.type == 'anime'), isTrue);

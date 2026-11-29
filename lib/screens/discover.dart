@@ -429,6 +429,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
           final favourites = [for (final f in saved.favourites) if (f.type == _type) f];
           final showFavourites = _selected == _favourites && favourites.isNotEmpty;
           final searchable = addons.catalogs.where((c) => c.searchable &&
+              (selected?.addon.isDramaWave != true || c.addon == selected!.addon) &&
               (_searchType == null || c.type == _searchType)).toList();
           final searching = _query.isNotEmpty;
           final heroes = !MediaQuery.disableAnimationsOf(context);
@@ -714,7 +715,7 @@ class CatalogFeed extends StatefulWidget {
 }
 
 class _CatalogFeedState extends State<CatalogFeed> {
-  String _errorMessage(String fallback) => _error is AddonException ? friendlyError(_error!) : fallback;
+  String _errorMessage(String fallback) => _error is AddonException || _error is DramaWaveException ? friendlyError(_error!) : fallback;
   final _items = <MetaPreview>[];
   final _ids = <(String, String, ContentScope?)>{};
   final _searchOffsets = <Catalog, int>{};

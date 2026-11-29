@@ -1,6 +1,7 @@
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/picture_fit.dart';
 import 'package:flick/screens/player_tools.dart';
+import 'package:flick/screens/upnext.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +36,30 @@ Future<void> _load() async {
 }
 
 void main() {
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('portrait toolbar wraps and retains every action at ${scale}x text', (tester) async {
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+        child: Scaffold(body: Center(child: SizedBox(width: 296, height: 128, child: Row(children: [
+          Expanded(child: PortraitPlayerToolbar(children: [
+            const Text('00:59 / 01:30'),
+            TextButton(onPressed: () {}, child: const Text('1.00×')),
+            for (var i = 0; i < 8; i++)
+              IconButton(tooltip: 'Action $i', constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () {}, icon: const Icon(Icons.play_arrow)),
+            NextEpisodeButton(onPressed: () {}),
+          ])),
+        ])))),
+      )));
+      expect(tester.takeException(), isNull);
+      final first = tester.getTopLeft(find.byTooltip('Action 0'));
+      final last = tester.getTopLeft(find.byTooltip('Action 7'));
+      expect(last.dy, greaterThan(first.dy));
+      await tester.ensureVisible(find.byTooltip('Action 7'));
+      await tester.tap(find.byTooltip('Action 7'));
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final tv in [false, true]) {
     testWidgets('playback options persist autoplay and skipping (${tv ? 'TV' : 'phone'})', (tester) async {
       _Store(tester);

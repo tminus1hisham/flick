@@ -16,6 +16,7 @@ import 'player_engine.dart';
 import 'queue.dart';
 import 'screens/movie_queue.dart';
 import 'screens/player.dart';
+import 'screens/drama_feed.dart';
 import 'screens/title.dart';
 import 'state.dart';
 import 'stream_start.dart';
@@ -193,6 +194,13 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
     return;
   }
   queued ??= movieQueue.items.where((m) => m.sameMovie(p.videoId, addon?.base, scope: p.scope) && p.type == 'movie').firstOrNull;
+  if (!device.tv && p.scope?.provider == 'bundled:$dramaWaveId' && p.meta != null && !partialMeta) {
+    final result = await Navigator.push<Object?>(context, EpisodeRoute(builder: (_) => DramaFeedScreen(
+      starter: StreamStarter(p, first: s, addon: addon, resume: resume, source: source, resolveResume: resolveResume),
+      start: start, restart: restart, companionRequest: companionRequest)));
+    if (result is ChooseResumeServer) onChooseServer?.call();
+    return;
+  }
   final lock = TouchLock();
   var sameAddon = false;
   try {
@@ -308,6 +316,8 @@ Future<NextUp?>? _nextUp(StreamStarter starter, Playback p) {
   final meta = p.meta;
   final video = meta == null ? null : nextReleasedVideo(meta.videos, p.videoId);
   if (meta == null || video == null) return null;
+  if (meta.scope?.provider == 'bundled:$dramaWaveId' &&
+      addons.dramaWave.access(video.id) != DramaWaveAccess.free) { return null; }
   final NextUp up = (
     episode: (label: episodeLabel(video.season, video.episode), title: video.title, thumbnail: video.thumbnail),
     resolve: () async {

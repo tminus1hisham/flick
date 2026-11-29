@@ -11,6 +11,8 @@ import 'history.dart';
 import 'skip.dart' show ImdbRef;
 import 'trailers.dart';
 import 'moviepire.dart';
+import 'dramawave.dart';
+export 'dramawave.dart' show DramaWaveException, DramaWaveError, DramaWaveAccess, dramaWaveId;
 export 'trailers.dart' show Trailer, parseTrailers;
 export 'moviepire.dart' show MoviepireException;
 
@@ -138,6 +140,7 @@ class Addon {
 
 extension MoviepireAddon on Addon {
   bool get isMoviepire => bundled && id == moviepireId;
+  bool get isDramaWave => bundled && id == dramaWaveId;
 }
 
 bool _validManifest(Object? m) =>
@@ -192,6 +195,7 @@ class Addons extends ChangeNotifier {
   Addons({http.Client? client, DateTime Function() now = DateTime.now, this.cacheDir})
       : _http = client ?? http.Client(), _now = now {
     moviepire = Moviepire(client: _http);
+    dramaWave = DramaWave(client: _http, now: _now);
   }
   final http.Client _http;
   final DateTime Function() _now;
@@ -199,6 +203,7 @@ class Addons extends ChangeNotifier {
   /// Where Home's rows are kept. Null keeps nothing on disk; main() sets it, so tests never touch the real folder.
   Future<Directory> Function()? cacheDir;
   late final Moviepire moviepire;
+  late final DramaWave dramaWave;
   late SharedPreferences _prefs;
 
   final List<Addon> _bundled = [
@@ -292,6 +297,7 @@ class Addons extends ChangeNotifier {
   /// Drops every remembered answer, for pull-to-refresh.
   void forget() {
     _recent.clear();
+    dramaWave.forget();
     _forgotten = _now();
   }
 
@@ -384,7 +390,8 @@ class Addons extends ChangeNotifier {
       if (skip > 0) 'skip=$skip',
     ].join('&');
     final url = '${c.addon.base}/catalog/${_seg(c.type)}/${_seg(c.id)}${extra.isEmpty ? '' : '/$extra'}.json';
-    final body = await (search != null ? _get(url) : _recentGet(url, _life, kept: extra.isEmpty));
+    final body = await (c.addon.isDramaWave ? dramaWave.catalog(search: search, skip: skip)
+        : search != null ? _get(url) : _recentGet(url, _life, kept: extra.isEmpty));
     return [
       for (final m in (body['metas'] as List?) ?? const [])
         if (m is Map && m['id'] is String)
@@ -415,7 +422,8 @@ class Addons extends ChangeNotifier {
   }
 
   Future<Meta> _metaFrom(Addon a, String type, String id) async {
-    final m = (await _recentGet('${a.base}/meta/${_seg(type)}/${_seg(id)}.json', _life))['meta'];
+    final m = (await (a.isDramaWave ? dramaWave.meta(id)
+        : _recentGet('${a.base}/meta/${_seg(type)}/${_seg(id)}.json', _life)))['meta'];
     if (m is! Map) throw AddonException(AddonError.invalid);
     return (
       id: _str(m['id']) ?? id,
@@ -466,7 +474,8 @@ class Addons extends ChangeNotifier {
   /// Streams Flick can open; `ytId`-only (and other unplayable) entries are dropped.
   Future<List<AddonStream>> streams(Addon a, String type, String videoId) async {
     if (a.isMoviepire) return moviepireStreams(type, videoId, owner: Object());
-    final body = await _recentGet('${a.base}/stream/${_seg(type)}/${_seg(videoId)}.json', _streamLife);
+    final body = await (a.isDramaWave ? dramaWave.streams(videoId)
+        : _recentGet('${a.base}/stream/${_seg(type)}/${_seg(videoId)}.json', _streamLife));
     return [
       for (final s in (body['streams'] as List?) ?? const [])
         if (s is Map && (s['infoHash'] is String || s['url'] is String || s['externalUrl'] is String))
@@ -702,6 +711,16 @@ const _bundledManifests = <({String base, bool locked, Map<String, dynamic> mani
       'id': moviepireId, 'name': 'Moviepire', 'version': '1.0.0',
       'resources': [{'name': 'stream', 'types': ['movie', 'series'], 'idPrefixes': ['tt']}],
       'types': ['movie', 'series'], 'catalogs': [],
+    },
+  ),
+  (
+    base: dramaWaveOrigin, locked: false,
+    manifest: {
+      'id': dramaWaveId, 'name': 'DramaWave', 'version': '1.0.0',
+      'resources': ['catalog', 'meta', 'stream'], 'types': ['series'], 'idPrefixes': ['dramawave:'],
+      'catalogs': [
+        {'type': 'series', 'id': 'popular', 'name': 'Popular', 'extra': [{'name': 'search'}, {'name': 'skip'}]},
+      ],
     },
   ),
 ];

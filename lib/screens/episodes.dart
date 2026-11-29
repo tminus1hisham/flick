@@ -39,11 +39,12 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
     try {
       final result = await widget.resolve(video);
       if (mounted) { Navigator.pop(context, result); }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
           _opening = null;
-          _error = 'Could not open this episode from the current source. Try again.';
+          _error = error is DramaWaveException ? error.toString()
+              : 'Could not open this episode from the current source. Try again.';
         });
       }
     }

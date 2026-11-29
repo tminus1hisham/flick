@@ -85,6 +85,7 @@ class StreamStarter {
     return _ranked ??= () async {
       final sources = sameAddon ? [if (addon != null && addons.isEnabled(addon!)) addon!] : addons.autoSources(playback.type, playback.videoId);
       final found = <StreamChoice>[];
+      Object? dramaWaveError;
       final done = Completer<void>();
       Timer? settle;
       var pending = sources.length;
@@ -93,12 +94,13 @@ class StreamStarter {
         unawaited(addons.streams(a, playback.type, playback.videoId).then((streams) {
           found.addAll(streams.map((s) => (stream: s, addon: a)));
           if (found.isNotEmpty) settle ??= Timer(const Duration(seconds: 6), () { if (!done.isCompleted) done.complete(); });
-        }).catchError((Object _) {}).whenComplete(() {
+        }).catchError((Object error) { if (a.isDramaWave) dramaWaveError = error; }).whenComplete(() {
           if (--pending == 0 && !done.isCompleted) done.complete();
         }));
       }
       await done.future;
       settle?.cancel();
+      if (found.isEmpty && sources.length == 1 && dramaWaveError != null) { throw dramaWaveError!; }
       final metered = await networkMetered();
       final speed = connectionSpeed(metered: metered);
       final ranked = rankStreams(found.toList(),
@@ -161,6 +163,10 @@ class StreamStarter {
     if (tapped != null && !_firstTried) {
       _firstTried = true;
       if (_firstExpired && addon?.isMoviepire == true) tapped = await _freshMoviepire(addon!);
+      if (_firstExpired && addon?.isDramaWave == true) {
+        tapped = (await addons.streams(addon!, playback.type, playback.videoId)).firstOrNull;
+        if (tapped == null) throw const DramaWaveException(DramaWaveError.unavailable);
+      }
       final started = await _try([(stream: tapped, addon: addon)], stale, patient: true);
       if (started != null || stale() || declined) return started;
     }

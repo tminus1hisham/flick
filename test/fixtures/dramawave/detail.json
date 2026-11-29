@@ -1,0 +1,34 @@
+{
+  "info": {
+    "id": "PkXVIQcxoz",
+    "name": "Slowly, Then Forever",
+    "desc": "Two wounded souls slowly fall into love they never expected.",
+    "series_tag": ["Romance", "Drama"],
+    "episode_count": 34,
+    "episode_list": [
+      {
+        "id": "l7LG6uhybz",
+        "index": 1,
+        "unlock": true,
+        "h5_available": true,
+        "duration": 82,
+        "video_type": "free",
+        "video_url": "",
+        "external_audio_h264_m3u8": "https://media.example/episode-1.m3u8",
+        "subtitle_list": [
+          {"language": "en-US", "subtitle": "https://media.example/episode-1.srt"}
+        ]
+      },
+      {
+        "id": "tDCnchDwfP",
+        "index": 2,
+        "unlock": true,
+        "h5_available": true,
+        "duration": 137,
+        "video_type": "free",
+        "external_audio_h264_m3u8": "https://media.example/episode-2.m3u8",
+        "subtitle_list": null
+      }
+    ]
+  }
+}
