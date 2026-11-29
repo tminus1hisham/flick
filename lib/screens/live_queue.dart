@@ -122,16 +122,13 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
             if (liveQueue.items.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: QueueTextButton(
               onPressed: _switching ? null : () => _loadChannels(liveQueue.items.first),
               kind: FlickButtonKind.primary, icon: Icons.skip_next_rounded, label: 'Next game')),
-            for (final (i, event) in liveQueue.items.indexed) RevealArea(child: Padding(
-              key: ValueKey((event.sport, event.id)), padding: const EdgeInsets.only(bottom: 8),
-              child: DecoratedBox(decoration: _card(), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                _row(_switching ? null : () => _loadChannels(event),
-                  Row(children: [
-                    _badge('${i + 1}'), const SizedBox(width: 12),
-                    Expanded(child: _titles(event.name, event.league)),
-                    const Icon(Icons.chevron_right, color: FlickTokens.textSecondary),
-                  ])),
-                Padding(padding: const EdgeInsets.only(left: 8, right: 8, bottom: 4), child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            for (final (i, event) in liveQueue.items.indexed) RevealArea(child: KeyedSubtree(
+              key: ValueKey((event.sport, event.id)),
+              child: _ledger(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _row(_switching ? null : () => _loadChannels(event), gutter: _ordinal(i + 1),
+                  child: _titles(event.name, event.league), trailing: 'Servers'),
+                // Touch has no stop cost; on TV these live in the game's server view.
+                if (!context.tv) Padding(padding: const EdgeInsets.only(left: 8, right: 8, bottom: 4), child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   QueueIconButton(tooltip: 'Move up ${event.name}', onPressed: i == 0 || _switching ? null : () { liveQueue.move(event, -1); _restoreFocus(); }, icon: const Icon(Icons.arrow_upward, size: 20)),
                   QueueIconButton(tooltip: 'Move down ${event.name}', onPressed: i == liveQueue.items.length - 1 || _switching ? null : () { liveQueue.move(event, 1); _restoreFocus(); }, icon: const Icon(Icons.arrow_downward, size: 20)),
                   QueueIconButton(tooltip: 'Remove ${event.name}', onPressed: _switching ? null : () { liveQueue.remove(event); _restoreFocus(); }, icon: const Icon(Icons.close, size: 20)),
@@ -140,19 +137,17 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
           ],
           if (_choosing != null) ...[
             _heading(_choosing!.name),
+            if (context.tv && !_server && liveQueue.contains(_choosing!)) _queueActions(_choosing!),
             if (!_loading && _channels.isEmpty && _error == null) _empty('No channels are available for this game yet.', LedgerGlyph.noStreams),
-            for (final channel in _channels) RevealArea(child: Builder(builder: (context) {
+            for (final (i, channel) in _channels.indexed) RevealArea(child: Builder(builder: (context) {
               final current = _current.id == _choosing!.id && _current.sport == _choosing!.sport &&
                 _channel.id == channel.id && _channel.site == channel.site;
-              return Padding(padding: const EdgeInsets.only(bottom: 8), child: Semantics(selected: current,
-                child: _row(
-                  !channel.available || _switching ? null : () => _switch(_choosing!, channel),
-                  current: current, card: true,
-                  Row(children: [
-                    _badge(null, icon: current ? Icons.check : Icons.play_arrow, hot: current), const SizedBox(width: 12),
-                    Expanded(child: Text('${channel.name}${channel.available ? '' : ' · Unavailable'}', style: FlickText.cardTitle)),
-                    if (current) Text('Now playing', style: FlickText.metadata.copyWith(color: FlickTokens.accent)),
-                  ]))));
+              return Semantics(selected: current, child: _ledger(_row(
+                !channel.available || _switching ? null : () => _switch(_choosing!, channel),
+                gutter: current ? const SlashMarker() : _ordinal(i + 1),
+                child: Text('${channel.name}${channel.available ? '' : ' · Unavailable'}',
+                  style: FlickText.cardTitle.copyWith(color: current ? FlickTokens.accent : null)),
+                trailing: current ? 'Now playing' : channel.available ? 'Play' : null, accent: current)));
             })),
           ],
           if (_error != null) ...[
@@ -171,54 +166,68 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
             ])),
             const SizedBox(height: 12),
             TextField(controller: _search, onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Search games', hintText: 'Team, game or league',
-                prefixIcon: Icon(Icons.search))),
+              decoration: const InputDecoration(labelText: 'Search games', hintText: 'Team, game or league')),
             const SizedBox(height: 12),
             if (!_loading && events.isEmpty) FlickNotice(sentence: 'No games match your search.', resultCount: 0, layout: NoticeLayout.inline),
-            for (final event in events) RevealArea(child: Padding(padding: const EdgeInsets.only(bottom: 8),
-              child: DecoratedBox(decoration: _card(), child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  _titles(event.name, event.league),
-                  Align(alignment: Alignment.centerRight, child: QueueTextButton(
-                    onPressed: _switching ? null : () {
-                      final added = liveQueue.add(event);
-                      setState(() => _notice = added ? 'Added ${event.name} to queue.' : '${event.name} is already queued.');
-                    },
-                    kind: liveQueue.contains(event) ? FlickButtonKind.quiet : FlickButtonKind.secondary,
-                    icon: liveQueue.contains(event) ? Icons.check : Icons.playlist_add,
-                    label: liveQueue.contains(event) ? 'Already queued' : 'Add to queue')),
-                ]))))),
+            for (final event in events) RevealArea(child: _ledger(Padding(padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _titles(event.name, event.league),
+                Align(alignment: Alignment.centerRight, child: QueueTextButton(
+                  onPressed: _switching ? null : () {
+                    final added = liveQueue.add(event);
+                    setState(() => _notice = added ? 'Added ${event.name} to queue.' : '${event.name} is already queued.');
+                  },
+                  kind: liveQueue.contains(event) ? FlickButtonKind.quiet : FlickButtonKind.secondary,
+                  icon: liveQueue.contains(event) ? Icons.check : Icons.playlist_add,
+                  label: liveQueue.contains(event) ? 'Already queued' : 'Add to queue')),
+              ])))),
           ],
         ])),
       ])),
     ));
   }
 
-  BoxDecoration _card({bool current = false}) => BoxDecoration(color: FlickTokens.surface2,
-    borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-    border: Border.all(color: current ? FlickTokens.accent : FlickTokens.outline.withValues(alpha: 0.5), width: current ? 1.5 : 1));
+  /// A ledger row's bottom rule: square, 1 dp, no card.
+  Widget _ledger(Widget child) => DecoratedBox(
+    decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: FlickTokens.outline))), child: child);
 
-  /// A full-width row; with [card] it draws its own card (server rows), otherwise it sits inside one.
-  Widget _row(VoidCallback? onTap, Widget child, {bool current = false, bool card = false}) => ExcludeFocus(
+  Widget _ordinal(int n) => Text(n.toString().padLeft(2, '0'), style: monoStyle.copyWith(color: FlickTokens.textSecondary));
+
+  /// A full-width row: [gutter], [child], and a trailing action word that names what Select does.
+  Widget _row(VoidCallback? onTap, {required Widget gutter, required Widget child, String? trailing, bool accent = false}) => ExcludeFocus(
     excluding: onTap == null,
     child: FocusFrame(
-      radius: FlickTokens.controlRadius, onActivate: onTap,
+      radius: 0, onActivate: onTap,
       child: Pressable(enabled: onTap != null, child: GestureDetector(
         behavior: HitTestBehavior.opaque, onTap: onTap,
         child: Opacity(opacity: onTap == null ? 0.38 : 1, child: Container(
           constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: card ? _card(current: current) : null,
-          child: child,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          child: Row(children: [
+            SizedBox(width: 32, child: Align(alignment: Alignment.centerLeft, child: gutter)),
+            Expanded(child: child),
+            if (trailing != null) Padding(padding: const EdgeInsets.only(left: 12), child: ExcludeSemantics(child: Text(trailing,
+              style: (context.tv ? FlickTv.body : FlickText.button).copyWith(fontWeight: FontWeight.w700,
+                color: accent ? FlickTokens.accent : FlickTokens.textPrimary)))),
+          ]),
         )),
       )),
     ),
   );
 
-  Widget _badge(String? text, {IconData? icon, bool hot = false}) => Container(width: 32, height: 32, alignment: Alignment.center,
-    decoration: BoxDecoration(shape: BoxShape.circle, color: hot ? FlickTokens.accent : FlickTokens.surface1),
-    child: icon != null ? Icon(icon, size: 18, color: hot ? FlickTokens.onAccent : FlickTokens.textSecondary)
-      : Text(text!, style: FlickText.button.copyWith(color: FlickTokens.textSecondary)));
+  /// TV only: the queue actions for a queued game, moved here from the list so each game is one remote stop.
+  Widget _queueActions(LiveEvent event) {
+    final i = liveQueue.items.indexOf(event);
+    return Padding(padding: const EdgeInsets.only(bottom: 10), child: Wrap(spacing: 8, runSpacing: 8, children: [
+      QueueTextButton(label: 'Move up', onPressed: i <= 0 || _switching ? null : () { liveQueue.move(event, -1); _restoreFocus(); }),
+      QueueTextButton(label: 'Move down', onPressed: i == liveQueue.items.length - 1 || _switching ? null : () { liveQueue.move(event, 1); _restoreFocus(); }),
+      QueueTextButton(label: 'Remove from queue', onPressed: _switching ? null : () {
+        liveQueue.remove(event);
+        setState(() { _choosing = null; _channels = []; _error = null; });
+        _restoreFocus();
+      }),
+    ]));
+  }
 
   Widget _titles(String title, String subtitle) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Text(title, style: FlickText.cardTitle),
@@ -235,16 +244,12 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
   Widget _empty(String text, LedgerGlyph glyph) =>
     FlickNotice(sentence: text, glyph: glyph, layout: NoticeLayout.inline);
 
-  /// Queue / Server switch: one rounded track, the selected segment filled with the accent.
+  /// Queue / Server switch: two choices, the selected one marked with the slash.
   Widget _tabs() => Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    child: Container(padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: FlickTokens.surface2, borderRadius: BorderRadius.circular(FlickTokens.controlRadius + 4)),
-      child: Row(children: [
-        Expanded(child: _segment('Queue', Icons.queue_music, !_server, () { setState(() => _server = false); _loadEvents(); })),
-        Expanded(child: _segment('Server', Icons.dns_outlined, _server, () { FocusScope.of(context).unfocus(); setState(() => _server = true); _loadChannels(_current); })),
-      ])));
-
-  Widget _segment(String label, IconData icon, bool selected, VoidCallback onPressed) => Semantics(selected: selected,
-    child: QueueTextButton(onPressed: _switching ? null : onPressed, label: label, icon: icon,
-      kind: selected ? FlickButtonKind.primary : FlickButtonKind.quiet));
+    child: Align(alignment: Alignment.centerLeft, child: Wrap(spacing: 8, runSpacing: 4, children: [
+      FlickChoice(selected: !_server, label: const Text('Queue'),
+        onSelected: _switching ? null : (_) { setState(() => _server = false); _loadEvents(); }),
+      FlickChoice(selected: _server, label: const Text('Server'),
+        onSelected: _switching ? null : (_) { FocusScope.of(context).unfocus(); setState(() => _server = true); _loadChannels(_current); }),
+    ])));
 }

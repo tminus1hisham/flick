@@ -3,7 +3,12 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flick/addons.dart';
 import 'package:flick/kit/cached_image.dart';
+import 'package:flick/live.dart';
+import 'package:flick/screens/live_queue.dart';
+import 'package:flick/screens/sources.dart';
+import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/notice.dart';
 import 'package:flick/kit/pressable.dart';
 import 'package:flick/screens/playback_failure.dart';
@@ -54,7 +59,7 @@ void main() {
     // TV renders use a real TV's density: 1920×1080 pixels at 2× is 960×540 dp.
     // [focusIn]: focus the first FocusFrame inside it (deterministic, like a Tab press), in traditional highlight mode.
     Future<void> shot(String name, Size size, double scale, Widget body,
-        {bool tv = false, FocusNode? focus, Finder? focusIn}) async {
+        {bool tv = false, FocusNode? focus, Finder? focusIn, Future<void> Function()? after}) async {
       final dpr = tv ? 2.0 : 1.0;
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = dpr;
@@ -76,6 +81,10 @@ void main() {
         FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
         (focus ?? tester.widget<FocusableActionDetector>(find.descendant(of: focusIn!,
             matching: find.byType(FocusableActionDetector)).first).focusNode!).requestFocus();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      if (after != null) {
+        await after();
         await tester.pump(const Duration(milliseconds: 300));
       }
       expect(tester.takeException(), isNull, reason: name);
@@ -255,5 +264,89 @@ void main() {
     }
     await shot('notices-tv', const Size(1920, 1080), 1, notices(), tv: true);
     await shot('streams-tv', const Size(1920, 1080), 1, streams(), tv: true);
+
+    // —— Live queue and Sources rows (critic finding 12) ——
+    final queued = [
+      for (final (i, n) in [(10, 'Arsenal v Chelsea'), (11, 'Madrid v Barcelona'), (12, 'Lakers v Celtics')])
+        (id: i, sport: 1, name: n, league: 'Premier League', start: DateTime(2026, 11, 2), status: 100),
+    ];
+    for (final event in liveQueue.items.toList()) { liveQueue.remove(event); }
+    for (final event in queued) { liveQueue.add(event); }
+    addTearDown(() { for (final event in liveQueue.items.toList()) { liveQueue.remove(event); } });
+    final liveNow = (id: 1, sport: 1, name: 'Current game', league: 'League', start: DateTime(2026, 11, 2), status: 100);
+    Widget livePanel() => LiveQueuePanel(client: _ExportLive(), event: liveNow,
+        channel: (id: 1, sport: 1, eventId: 1, site: 20, name: 'Server 1', available: true), onSwitch: (_, _) async => true);
+    final firstRow = find.ancestor(of: find.text('Arsenal v Chelsea'), matching: find.byType(FocusFrame)).first;
+    await shot('live-queue-tv-focused', const Size(1920, 1080), 1, livePanel(), tv: true, focusIn: firstRow);
+    await shot('live-queue-tv-channels', const Size(1920, 1080), 1, livePanel(), tv: true,
+        focusIn: find.byType(ListView), after: () async {
+      await tester.tap(find.text('Arsenal v Chelsea').first);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 400));
+    });
+    for (final scale in [1.0, 1.3]) {
+      await shot('live-queue-phone-$scale', const Size(360, 700), scale, livePanel());
+    }
+
+    final previousAddons = addons;
+    addTearDown(() => addons = previousAddons);
+    addons = _ExportAddons([
+      _ExportAddon('cinemeta', 'Cinemeta', bundled: true, locked: true, capability: 'Catalogs · Title details'),
+      _ExportAddon('pdm', 'Public Domain Movies', bundled: true, capability: 'Catalogs · Torrents'),
+      _ExportAddon('northstar', 'Northstar'),
+      _ExportAddon('atlas', 'Atlas'),
+    ]);
+    await shot('sources-tv-remove-focused', const Size(1920, 1080), 1, const SourcesList(), tv: true,
+        focusIn: find.ancestor(of: find.text('Northstar'), matching: find.byType(FocusFrame)).first);
+    await shot('sources-tv-undo-focused', const Size(1920, 1080), 1, const SourcesList(), tv: true,
+        focusIn: find.ancestor(of: find.text('Northstar'), matching: find.byType(FocusFrame)).first, after: () async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    });
+    await shot('sources-phone', const Size(360, 640), 1, const SourcesList());
   });
+}
+
+class _ExportLive extends LiveClient {
+  @override
+  Future<List<LiveEvent>> events(int sport) async => [
+        (id: 20, sport: sport, name: 'Napoli v Roma', league: 'Serie A', start: DateTime(2026, 11, 2), status: 100),
+        (id: 21, sport: sport, name: 'Porto v Benfica', league: 'Primeira Liga', start: DateTime(2026, 11, 2), status: 100),
+      ];
+  @override
+  Future<List<LiveChannel>> channels(LiveEvent event) async => [
+        for (final (i, ok) in [(1, true), (2, true), (3, false)])
+          (id: i, sport: event.sport, eventId: event.id, site: 20, name: 'Server $i', available: ok),
+      ];
+  @override
+  Future<void> cancelPrepared() async {}
+}
+
+class _ExportAddon implements Addon {
+  _ExportAddon(this.id, this.name, {this.bundled = false, this.locked = false, this.capability = 'Streams · Movies & series'});
+  @override
+  String get scopeId => id;
+  @override
+  final String id, name, capability;
+  @override
+  final bool bundled, locked;
+  @override
+  String get base => 'https://$id.example';
+  @override
+  bool serves(String resource, String type, String id) => false;
+  @override
+  List<Catalog> get catalogs => const [];
+}
+
+class _ExportAddons extends Addons {
+  _ExportAddons(this.list);
+  final List<Addon> list;
+  final removedAt = <Addon, int>{};
+  @override
+  List<Addon> get all => list;
+  @override
+  bool isEnabled(Addon a) => true;
+  @override
+  Future<void> remove(Addon a) async { removedAt[a] = list.indexOf(a); list.remove(a); notifyListeners(); }
+  @override
+  Future<void> restore(Addon a) async { list.insert(removedAt.remove(a)!, a); notifyListeners(); }
 }
