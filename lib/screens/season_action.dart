@@ -68,7 +68,7 @@ String? seasonActionLabel(SeasonView view) => switch (view.phase) {
       SeasonPhase.storageFull ||
       SeasonPhase.downloading =>
         'Downloads',
-      SeasonPhase.partial => 'Try again',
+      SeasonPhase.partial => 'Retry',
       SeasonPhase.stopped => 'Continue',
       SeasonPhase.downloaded || SeasonPhase.busy => null,
     };
@@ -81,7 +81,7 @@ String? seasonActionSemantics(SeasonView view) => switch (view.phase) {
       SeasonPhase.storageFull ||
       SeasonPhase.downloading =>
         'Open Downloads',
-      SeasonPhase.partial => 'Try again, ${_episodeCount(view.failed)}',
+      SeasonPhase.partial => 'Retry, ${_episodeCount(view.failed)}',
       SeasonPhase.stopped => 'Continue, ${_episodeCount(view.eligible)}',
       SeasonPhase.downloaded || SeasonPhase.busy => null,
     };
@@ -266,18 +266,20 @@ class _SeasonRowState extends State<_SeasonRow> {
     for (final text in [
       'Download',
       'Downloads',
-      'Try again',
+      'Retry',
       'Continue',
       'Stop',
     ]) {
       final painter = _measure(
         context,
-        TextSpan(text: text, style: _actionStyle(context)),
+        TextSpan(text: text, style: tv ? _actionStyle(context) : FlickText.button),
       );
+      // The phone's quiet FlickButton pads 12 dp each side (pressable.dart).
+      final padWidth = tv ? 0.0 : FlickTokens.grid * 6;
       final markerWidth = text == 'Download' || tv
           ? _slashWidth(context) + FlickTokens.grid * 2
           : 0.0;
-      actionWidth = math.max(actionWidth, painter.width + markerWidth);
+      actionWidth = math.max(actionWidth, painter.width + markerWidth + padWidth);
       painter.dispose();
     }
     actionWidth = actionWidth.ceilToDouble();
@@ -611,11 +613,8 @@ class _SeasonSheetState extends State<_SeasonSheet> {
           for (final quality in DownloadQuality.values) FlickChoice(selected: quality == _quality,
             onSelected: _saving ? null : (_) => _choose(quality), label: Text(quality.full)),
         ]),
-        if (_saveError != null) Semantics(liveRegion: true, label: _saveError, child: ExcludeSemantics(child: Padding(padding: const EdgeInsets.only(top: 8),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(Icons.error_outline_rounded, size: 16, color: context.flick.danger), const SizedBox(width: 8),
-            Expanded(child: Text(_saveError!, style: meta.copyWith(color: context.flick.danger))),
-          ])))),
+        if (_saveError != null) Padding(padding: const EdgeInsets.only(top: 8),
+          child: FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: _saveError!)),
         const SizedBox(height: 12), Text('Closing this page stops the search', style: meta),
       ] else const FlickNotice(sentence: 'Nothing left to download', glyph: LedgerGlyph.empty, layout: NoticeLayout.inline),
     ], actions: [

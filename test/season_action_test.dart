@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flick/kit/notice.dart';
 import 'package:flick/addons.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/history.dart' show ContentScope;
@@ -166,7 +167,7 @@ void main() {
       SeasonPhase.searching: 'Stop finding releases',
       SeasonPhase.waiting: 'Stop finding releases',
       SeasonPhase.done: 'Open Downloads',
-      SeasonPhase.partial: 'Try again, 2 episodes',
+      SeasonPhase.partial: 'Retry, 2 episodes',
       SeasonPhase.stopped: 'Continue, 8 episodes',
       SeasonPhase.storageFull: 'Open Downloads',
       SeasonPhase.downloading: 'Open Downloads',
@@ -231,9 +232,7 @@ void main() {
       await tester.pumpAndSettle();
       const error = "Couldn't save quality. Still Balanced.";
       expect(find.text(error), findsOneWidget);
-      expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
-      expect(tester.widget<Semantics>(find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.label == error)).properties.liveRegion, isTrue);
+      expect(tester.widget<FlickNotice>(find.byType(FlickNotice)).live, isTrue);
       expect(find.ancestor(of: find.text('Balanced · up to 720p', findRichText: true),
           matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.selected == true)), findsOneWidget);
       await tester.tap(find.text('Download 8 episodes'));
@@ -306,12 +305,12 @@ void main() {
       expect(asked, ['tt1:1:1'], reason: 'the second episode is not searched after the page is gone');
     });
 
-    testWidgets('a run that adds nothing offers Try again', (tester) async {
+    testWidgets('a run that adds nothing offers Retry', (tester) async {
       await page(tester);
       await confirm(tester);
       await tester.pumpAndSettle();
       expect(find.text("Couldn't add this season", findRichText: true), findsOneWidget);
-      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
     });
 
     testWidgets('a second confirm while running does nothing', (tester) async {
