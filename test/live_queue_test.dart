@@ -96,16 +96,44 @@ void main() {
       expect(liveQueue.items, [third, another]);
       await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
       await tester.pumpAndSettle();
-      await tap(tester, byFlick('Move up ${another.name}'));
+      if (tv) await tap(tester, find.text(another.name).first);
+      await tap(tester, byFlick(tv ? 'Move up' : 'Move up ${another.name}'));
       expect(liveQueue.items, [another, third]);
       if (tv) expect(FocusManager.instance.primaryFocus!.debugLabel, 'Live queue Close');
       await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
       await tester.pumpAndSettle();
-      await tap(tester, byFlick('Remove ${another.name}'));
+      if (tv) {
+        await tap(tester, byFlick('Remove from queue'));
+      } else {
+        await tap(tester, byFlick('Remove ${another.name}'));
+      }
       expect(liveQueue.items, [third]);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('TV: a queued game is one focus stop; Move up lives in its server view and reorders', (tester) async {
+    liveQueue.add(another);
+    liveQueue.add(third);
+    await pumpPanel(tester, _Client(), tv: true);
+    await tester.pumpAndSettle();
+    expect(find.text('Servers'), findsNWidgets(2));
+    expect(byFlick('Move up ${another.name}'), findsNothing);
+    FocusNode stop(String title) => tester.widget<FocusableActionDetector>(find.descendant(
+      of: find.ancestor(of: find.text(title).first, matching: find.byType(FocusFrame)).first,
+      matching: find.byType(FocusableActionDetector)).first).focusNode!;
+    stop(another.name).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(stop(third.name).hasFocus, isTrue);
+    await tap(tester, find.text(third.name).first);
+    expect(byFlick('Move down'), findsOneWidget);
+    expect(tester.widget<FlickButton>(byFlick('Move down')).onPressed, isNull);
+    await tap(tester, byFlick('Move up'));
+    expect(liveQueue.items, [third, another]);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('sport changes discard late search results', (tester) async {
     final client = _Client()..delayed = true;
@@ -129,7 +157,8 @@ void main() {
     await pumpPanel(tester, client, onSwitch: (event, channel) async { switched.add(channel); return false; });
     await tester.pumpAndSettle();
     await tap(tester, find.text('Server'));
-    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(find.text('Now playing'), findsOneWidget);
+    expect(find.text('Play'), findsNothing);
     final disabled = tester.widget<FocusFrame>(find.ancestor(of: find.text('Server 2 · Unavailable'), matching: find.byType(FocusFrame)));
     expect(disabled.onActivate, isNull);
     expect(find.ancestor(of: find.text('Server 2 · Unavailable'), matching: find.byType(ExcludeFocus)), findsWidgets);
