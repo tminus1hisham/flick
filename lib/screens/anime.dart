@@ -697,7 +697,6 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
               layout: NoticeLayout.inline,
               glyph: LedgerGlyph.source,
               sentence: _error!,
-              actions: [FlickButton('Retry', kind: FlickButtonKind.quiet, notice: true, onPressed: _load)],
             ),
           if (_notice != null)
             Semantics(liveRegion: true, child: Text(_notice!)),
@@ -711,7 +710,7 @@ class _AnimeSourcesScreenState extends State<AnimeSourcesScreen> {
               ),
             ),
           if (_result != null && variants.isEmpty)
-            const Text('No sources for this language.'),
+            const FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.noStreams, sentence: 'No sources for this language.'),
           if (selected != null) ...[
             if (selected.streams.isEmpty)
               const Text('No playable media URLs for this provider.'),
