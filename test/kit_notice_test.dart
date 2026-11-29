@@ -178,4 +178,18 @@ void main() {
     expect(border.top, BorderSide.none);
     expect(border.bottom.width, 1);
   });
+
+  testWidgets('quiet inline notice is lighter: shorter, secondary body sentence', (tester) async {
+    Future<(Size, TextStyle)> measure(bool quiet) async {
+      await pump(tester, FlickNotice(sentence: 'None yet', glyph: LedgerGlyph.empty,
+          layout: NoticeLayout.inline, quiet: quiet));
+      return (tester.getSize(find.byType(FlickNotice)), tester.widget<Text>(find.text('None yet')).style!);
+    }
+    final (normal, normalStyle) = await measure(false);
+    final (quiet, quietStyle) = await measure(true);
+    expect(normal.height, 80);
+    expect(quiet.height, 56);
+    expect(quietStyle.color, FlickTokens.textSecondary);
+    expect(quietStyle.fontWeight, isNot(normalStyle.fontWeight));
+  });
 }

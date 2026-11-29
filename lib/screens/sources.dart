@@ -142,6 +142,7 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
             if (user.isEmpty)
               const FlickNotice(
                 layout: NoticeLayout.inline,
+                quiet: true,
                 glyph: LedgerGlyph.empty,
                 sentence: 'No user-added sources.',
               ),
@@ -181,7 +182,7 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
                             Icons.remove_circle_outline,
                             label: 'Remove ${a.name}',
                             tooltip: 'Remove ${a.name}',
-                            kind: FlickButtonKind.danger,
+                            kind: FlickButtonKind.dangerQuiet,
                             onPressed: () => _remove(a, i),
                           )),
                         ),
