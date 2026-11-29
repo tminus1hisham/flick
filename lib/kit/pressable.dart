@@ -63,7 +63,7 @@ class _PressableState extends State<Pressable> {
 }
 
 /// The button's visual role.
-enum FlickButtonKind { primary, secondary, quiet, danger, play }
+enum FlickButtonKind { primary, secondary, quiet, dangerQuiet, danger, play }
 
 /// A shared button with quiet focus feedback and stable busy geometry.
 class FlickButton extends StatefulWidget {
@@ -126,10 +126,12 @@ class _FlickButtonState extends State<FlickButton> {
     widget.onPressed!();
   }
 
+  bool get _isQuiet => widget.kind == FlickButtonKind.quiet || widget.kind == FlickButtonKind.dangerQuiet;
+
   Color get _fill => switch (widget.kind) {
     FlickButtonKind.primary => FlickTokens.accent,
     FlickButtonKind.secondary => FlickTokens.surface2,
-    FlickButtonKind.quiet => Colors.transparent,
+    FlickButtonKind.quiet || FlickButtonKind.dangerQuiet => Colors.transparent,
     FlickButtonKind.danger => FlickTokens.danger,
     FlickButtonKind.play => FlickTokens.playBg,
   };
@@ -137,6 +139,7 @@ class _FlickButtonState extends State<FlickButton> {
   Color get _foreground => switch (widget.kind) {
     FlickButtonKind.primary => FlickTokens.onAccent,
     FlickButtonKind.secondary || FlickButtonKind.quiet => FlickTokens.textPrimary,
+    FlickButtonKind.dangerQuiet => FlickTokens.danger,
     FlickButtonKind.danger => FlickTokens.background,
     FlickButtonKind.play => FlickTokens.playFg,
   };
@@ -148,7 +151,7 @@ class _FlickButtonState extends State<FlickButton> {
     }
     final text = Text(
       widget.label,
-      textAlign: widget.kind == FlickButtonKind.quiet ? TextAlign.start : TextAlign.center,
+      textAlign: _isQuiet ? TextAlign.start : TextAlign.center,
       style: (tv ? FlickTv.body.copyWith(fontWeight: FontWeight.w700) : FlickText.button).copyWith(color: _foreground),
     );
     if (widget.icon == null) return text;
@@ -218,7 +221,7 @@ class _FlickButtonState extends State<FlickButton> {
       surface = Container(
         constraints: BoxConstraints(minWidth: minWidth, minHeight: target),
         padding: EdgeInsets.symmetric(
-          horizontal: widget.kind == FlickButtonKind.quiet ? FlickTokens.grid * 3 : FlickTokens.grid * 4,
+          horizontal: _isQuiet ? FlickTokens.grid * 3 : FlickTokens.grid * 4,
           vertical: FlickTokens.grid * 2,
         ),
         decoration: BoxDecoration(color: _fill, borderRadius: BorderRadius.circular(radius)),
@@ -242,7 +245,7 @@ class _FlickButtonState extends State<FlickButton> {
               lift: tv,
               radius: radius,
               tint: play ? FlickTokens.focusFillOnLight : FlickTokens.focusFill,
-              plate: widget.kind != FlickButtonKind.quiet,
+              plate: !_isQuiet,
               focusNode: widget.focusNode,
               autofocus: widget.autofocus && _enabled,
               onActivate: _enabled ? _activate : null,

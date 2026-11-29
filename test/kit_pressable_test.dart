@@ -139,7 +139,7 @@ void main() {
         expect(painter.tint, kind == FlickButtonKind.play ? FlickTokens.focusFillOnLight : FlickTokens.focusFill);
         final frame = tester.widget<FocusFrame>(find.byType(FocusFrame));
         expect(frame.lift, tv, reason: '$kind tv=$tv');
-        expect(frame.plate, kind != FlickButtonKind.quiet, reason: 'filled kinds get the surface2 plate');
+        expect(frame.plate, kind != FlickButtonKind.quiet && kind != FlickButtonKind.dangerQuiet, reason: 'filled kinds get the surface2 plate');
         expect(frame.outline, isFalse);
         node.dispose();
       }
@@ -168,5 +168,14 @@ void main() {
   testWidgets('a disabled button has no tap action at all', (tester) async {
     await pump(tester, const FlickButton('Retry', onPressed: null));
     expect(tester.getSemantics(find.byType(FlickButton)), isSemantics(label: 'Retry', hasTapAction: false));
+  });
+
+  testWidgets('dangerQuiet: danger-coloured icon on no filled background', (tester) async {
+    await pump(tester, FlickButton.icon(Icons.remove_circle_outline, label: 'Remove', kind: FlickButtonKind.dangerQuiet, onPressed: () {}));
+    expect(tester.widget<Icon>(find.byIcon(Icons.remove_circle_outline)).color, FlickTokens.danger);
+    final fills = tester.widgetList<Container>(find.descendant(of: find.byType(FlickButton), matching: find.byType(Container)))
+        .map((c) => c.decoration).whereType<BoxDecoration>().map((d) => d.color);
+    expect(fills, isNot(contains(FlickTokens.danger)));
+    expect(fills.where((c) => c != null && c.a > 0), isEmpty);
   });
 }

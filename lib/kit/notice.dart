@@ -139,8 +139,10 @@ class FlickNotice extends StatefulWidget {
     this.actions = const <FlickButton>[],
     this.layout = NoticeLayout.block,
     this.live = true,
+    this.quiet = false,
     super.key,
-  }) : assert((glyph != null) != (resultCount != null), 'Provide exactly one of glyph or resultCount.'),
+  }) : assert(!quiet || layout == NoticeLayout.inline, 'quiet is for inline notices only.'),
+       assert((glyph != null) != (resultCount != null), 'Provide exactly one of glyph or resultCount.'),
        assert(resultCount == null || (resultCount >= 0 && resultCount <= 99));
 
   final String sentence;
@@ -150,6 +152,9 @@ class FlickNotice extends StatefulWidget {
   final List<FlickButton> actions;
   final NoticeLayout layout;
   final bool live;
+
+  /// A lighter inline row: secondary body sentence, 56 dp minimum.
+  final bool quiet;
 
   @override
   State<FlickNotice> createState() => _FlickNoticeState();
@@ -255,8 +260,10 @@ class _FlickNoticeState extends State<FlickNotice> with SingleTickerProviderStat
     String said(String s) => s.endsWith('.') || s.endsWith('…') ? s : '$s.';
     final label = [said(widget.sentence), if (widget.cause != null) said(widget.cause!), if (hasRetry) 'Retry available.']
         .join(' ');
-    final sentenceStyle = (tv ? FlickTv.body.copyWith(fontWeight: FontWeight.w600) : FlickText.cardTitle)
-        .copyWith(color: FlickTokens.textPrimary);
+    final sentenceStyle = widget.quiet
+        ? (tv ? FlickTv.body : FlickText.body).copyWith(color: FlickTokens.textSecondary)
+        : (tv ? FlickTv.body.copyWith(fontWeight: FontWeight.w600) : FlickText.cardTitle)
+            .copyWith(color: FlickTokens.textPrimary);
     final causeStyle = (tv ? FlickTv.meta : FlickText.body).copyWith(color: FlickTokens.textSecondary);
 
     return Semantics(
@@ -367,7 +374,7 @@ class _FlickNoticeState extends State<FlickNotice> with SingleTickerProviderStat
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final border = BorderSide(color: FlickTokens.outline, width: 1);
     Widget content = Container(
-      constraints: inline ? const BoxConstraints(minHeight: 80) : null,
+      constraints: inline ? BoxConstraints(minHeight: widget.quiet ? 56 : 80) : null,
       decoration: BoxDecoration(
         color: inline ? null : FlickTokens.background,
         // Inline rows rule below only, so stacked rows share one 1 dp rule instead of doubling it.

@@ -196,6 +196,8 @@ void main() {
                   FlickButton('Refresh', busy: busy, onPressed: enabled ? () {} : null),
                   FlickButton('Back', kind: FlickButtonKind.quiet, busy: busy, onPressed: enabled ? () {} : null),
                   FlickButton('Remove', kind: FlickButtonKind.danger, busy: busy, onPressed: enabled ? () {} : null),
+                  FlickButton.icon(Icons.remove_circle_outline, label: 'Remove', kind: FlickButtonKind.dangerQuiet, busy: busy,
+                      onPressed: enabled ? () {} : null),
                   FlickButton.icon(Icons.play_arrow, label: 'Play', kind: FlickButtonKind.play, busy: busy,
                       onPressed: enabled ? () {} : null),
                 ]),
