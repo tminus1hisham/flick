@@ -104,7 +104,7 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
-- Windows picture-in-picture (2026-12-03, branch `desktop-pip`, not merged or installed): button beside Fullscreen and `P` turn the window into a topmost mini player; affected tests, analysis, gates and the Windows release build pass. Owed: real-app window checks in `improvements.md` item 36, the full suite, then merge. See the newest work-history entry.
+- Windows picture-in-picture (2026-12-03, branch `desktop-pip`, not merged; installed on the laptop 2026-12-03 12:21 with main's uncommitted Live chips): button beside Fullscreen and `P` turn the window into a topmost mini player; affected tests, analysis, gates and the Windows release build pass. Owed: real-app window checks in `improvements.md` item 36, the full suite, then merge. See the newest work-history entry.
 
 - DramaWave (`feature/dramawave`, isolated `.worktrees/dramawave`): built-in Discover source and free-episode playback through the shared series/player flow; phone portrait/full-frame fit, end-only autoplay, locked-episode enforcement and deferred downloads. Official anonymous web catalog/HLS/subtitles pass the live probe. Installed in place on the Redmi: portrait video and fullscreen/return checked; reported toolbar overflow fixed with wrapped actions, safe margins and aligned seek/gesture areas. Final 87 affected tests, app/test analysis, design gates and debug APK pass; earlier provider/shared-screen regressions also pass. Details and verification limits: `design/dramawave.md`; remaining device acceptance is in `improvements.md` item 35. Main checkout's uncommitted player work is excluded.
 
