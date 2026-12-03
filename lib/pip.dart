@@ -6,6 +6,10 @@ class PictureInPicture extends ChangeNotifier {
 
   static const _channel = MethodChannel('flick/pip');
   static PictureInPicture? _owner;
+
+  /// Whether the desktop window is currently the mini player.
+  static bool get desktopActive => _desktop;
+  static bool _desktop = false;
   final VoidCallback onStop;
   bool supported = false, active = false;
   bool _disposed = false;
@@ -15,13 +19,15 @@ class PictureInPicture extends ChangeNotifier {
     _channel.setMethodCallHandler((call) async {
       if (_disposed) return;
       if (call.method == 'changed') {
-        active = call.arguments == true;
+        active = _desktop = call.arguments == true;
         notifyListeners();
       } else if (call.method == 'stopped') {
         onStop();
       }
     });
     supported = await _invoke<bool>('supported') ?? false;
+    // A desktop window stays small across an Auto Next hand-off.
+    if (supported) active = _desktop = await _invoke<bool>('active') ?? false;
     if (!_disposed) notifyListeners();
   }
 
@@ -37,7 +43,30 @@ class PictureInPicture extends ChangeNotifier {
   }
 
   Future<void> playing(bool value) async => _invoke<void>('playing', value);
-  Future<bool> enter() async => await _invoke<bool>('enter') ?? false;
+  Future<bool> enter({double? aspect}) async =>
+      await _invoke<bool>('enter', aspect == null ? null : {'aspect': aspect}) ??
+      false;
+
+  /// Desktop only: back to the full window.
+  Future<void> exit() async => _invoke<void>('exit');
+
+  /// Desktop only: moves the mini window with the pointer that is down.
+  Future<void> drag() async => _invoke<void>('drag');
+
+  /// Desktop only: resizes from [edge], a Win32 hit-test code (HTLEFT...).
+  Future<void> resize(int edge) async => _invoke<void>('resize', edge);
+
+  /// Leaves desktop picture-in-picture when the last player closes.
+  static Future<void> leaveDesktop() async {
+    _desktop = false;
+    try {
+      await _channel.invokeMethod<void>('exit');
+    } on MissingPluginException {
+      // Not a Windows build.
+    } on PlatformException catch (e) {
+      debugPrint('Picture-in-picture: $e');
+    }
+  }
 
   @override
   void dispose() {

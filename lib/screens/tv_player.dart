@@ -25,7 +25,7 @@ class TvPlayerControls extends StatefulWidget {
   const TvPlayerControls({required this.title, this.subtitle, required this.position, required this.duration,
     required this.buffer, required this.playing, required this.panel, required this.tracks,
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
-    required this.muted, required this.onVolume, this.onVolumeStep, this.onToggleCaptions, this.onSpeed, this.onTools, this.onFullscreen, this.chapters = const [],
+    required this.muted, required this.onVolume, this.onVolumeStep, this.onToggleCaptions, this.onSpeed, this.onTools, this.onFullscreen, this.onPip, this.chapters = const [],
     required this.onTracks, required this.onCloseTracks, required this.onRetry, this.onRefresh,
     this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onEpisodes, this.onChooseSource, this.onSkip, this.skip, this.panelShown = false, this.panelHeld = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
@@ -46,6 +46,9 @@ class TvPlayerControls extends StatefulWidget {
   final Future<void> Function(BuildContext)? onSpeed;
   final Future<void> Function(BuildContext)? onTools;
   final VoidCallback? onFullscreen;
+
+  /// Desktop only: the small always-on-top player window.
+  final VoidCallback? onPip;
   final VoidCallback? onToggleCaptions;
   final ValueChanged<double>? onVolumeStep;
   final List<Chapter> chapters;
@@ -155,6 +158,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       if (event is KeyDownEvent) widget.onToggleCaptions?.call();
     } else if (key == LogicalKeyboardKey.keyF) {
       if (event is KeyDownEvent) widget.onFullscreen?.call();
+    } else if (key == LogicalKeyboardKey.keyP) {
+      if (event is KeyDownEvent) widget.onPip?.call();
     } else if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
       widget.onVolumeStep?.call(key == LogicalKeyboardKey.arrowUp ? 5 : -5);
     } else if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
@@ -449,6 +454,9 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
           await widget.onVolume(anchor);
           if (mounted && !widget.modal) _arm();
         }, iconOnly: true)),
+      if (widget.onPip != null) ...[
+        const SizedBox(width: 8), _button(Icons.picture_in_picture_alt, 'Picture-in-picture', widget.onPip, iconOnly: true),
+      ],
       if (widget.onFullscreen != null) ...[
         const SizedBox(width: 8), ValueListenableBuilder(valueListenable: desktopFullscreen,
           builder: (_, fullscreen, _) => _button(fullscreen ? Icons.fullscreen_exit : Icons.fullscreen,

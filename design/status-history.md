@@ -1,5 +1,12 @@
 # Flick: work history
 
+## Windows picture-in-picture (2026-12-03, branch `desktop-pip`)
+
+- **What:** the Windows player gains a Picture-in-picture button beside Fullscreen and a `P` shortcut. The main window becomes a frameless, always-on-top mini player in the bottom-right of its monitor, sized from the work area and shaped to the video. Hover shows Back to full window / Close player / Play-Pause; drag moves, edges and corners resize with the aspect kept; double-click or Esc returns; Space plays/pauses. Return restores the saved placement (including maximized) and fullscreen if it was on; Close returns to the full window without the player; a player leaving while small gives the window back before fullscreen restoration; Auto Next opens the next episode inside the mini window. The mini window's position is remembered for the session. Android PiP is unchanged and shares the `flick/pip` channel.
+- **Files:** `windows/runner/pip.{h,cpp}` (style/topmost/placement, `WM_NCCALCSIZE`/`WM_GETMINMAXINFO`/`WM_SIZING`, native move/resize loops), `windows/runner/flutter_window.*`, `lib/pip.dart`, `lib/screens/desktop_pip.dart`, `lib/screens/player.dart`, `lib/screens/tv_player.dart`. No new packages.
+- **Checks:** 119 tests in `test/pip_test.dart`, `test/player_screen_test.dart`, `test/tv_player_test.dart` and `test/desktop_controls_test.dart` pass, including 11 new ones (bridge calls, overlay actions/hover/keys/drag/resize/failure, button entry from fullscreen and return, Close, leaving while small, inheriting the mini window). `flutter analyze lib test` no issues; stock/colour design gates pass; Windows release builds (`build/pip-windows-build.log`) with no warnings in the new native code.
+- **Not verified:** the native window behaviour on the real app (tests fake the native side), the full suite, Kotlin tests and the APK build. No installation; see `improvements.md` item 36.
+
 ## Merge of pending work, Windows installation and push (2026-11-30)
 
 - **Merged into `main`:** the uncommitted quality switch / connection-aware picking / title-only buffering work (815c746), `gpu-recovery` (one `lib/main.dart` conflict: both the link test and the GPU-reset resume kept), and `feature/dramawave` including its committed portrait feed (8b536f5). `stock-redesign` was left out: another session was mid-round on it after a critic FAIL. Stale uncommitted edits in older worktrees (item 25) were not merged.
