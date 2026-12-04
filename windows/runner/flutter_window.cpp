@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "placement.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -59,6 +60,20 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (pip_) {
     if (auto result = pip_->HandleMessage(hwnd, message, wparam, lparam)) {
       return *result;
+    }
+  }
+
+  // Remember where the user leaves the window (not while it is the mini player
+  // or fullscreen: SaveWindowPlacement skips those).
+  if (!pip_ || !pip_->InMiniMode()) {
+    switch (message) {
+      case WM_EXITSIZEMOVE:
+      case WM_CLOSE:
+        SaveWindowPlacement(hwnd);
+        break;
+      case WM_SIZE:
+        if (wparam == SIZE_MAXIMIZED || wparam == SIZE_RESTORED) SaveWindowPlacement(hwnd);
+        break;
     }
   }
 

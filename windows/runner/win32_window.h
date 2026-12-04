@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
@@ -38,6 +39,13 @@ class Win32Window {
 
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
+
+  // Where |Create| puts the window instead of at its origin, and whether
+  // |Show| maximizes it (showCmd SW_SHOWMAXIMIZED).
+  void SetInitialPlacement(const WINDOWPLACEMENT& placement) {
+    initial_placement_ = placement;
+    show_command_ = placement.showCmd;
+  }
 
   // Release OS resources associated with window.
   void Destroy();
@@ -91,6 +99,8 @@ class Win32Window {
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+  int show_command_ = SW_SHOWNORMAL;
+  std::optional<WINDOWPLACEMENT> initial_placement_;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;
