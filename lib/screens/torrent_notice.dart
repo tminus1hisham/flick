@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../kit/focus.dart';
+import '../kit/pressable.dart' show FlickButton, FlickButtonKind;
 import '../kit/sheet.dart';
 import '../kit/task_panel.dart';
 import '../state.dart';
@@ -28,17 +29,10 @@ class _TorrentNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final tv = context.tv;
 
-    Widget button(String label, bool proceed) {
-      void activate() => Navigator.pop(context, proceed);
-
-      if (!tv) {
-        return proceed
-            ? FilledButton(onPressed: activate, child: Text(label))
-            : OutlinedButton(onPressed: activate, child: Text(label));
-      }
-
-      return TvActionButton(label, onActivate: activate, primary: proceed, autofocus: proceed);
-    }
+    FlickButton button(String label, bool proceed) => FlickButton(label,
+      kind: proceed ? FlickButtonKind.primary : FlickButtonKind.quiet,
+      autofocus: tv && proceed,
+      onPressed: () => Navigator.pop(context, proceed));
 
     return InitialFocus(child: FlickTaskPanel(title: 'Before your first torrent', details: [
       Text('Torrents share your IP address with other people downloading the same file, and upload parts of the video while you watch. A VPN hides your IP.',

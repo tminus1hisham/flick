@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../addons.dart';
 import '../kit/focus.dart';
 import '../kit/refresh.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/queue_controls.dart';
 import '../playback.dart';
 import '../queue.dart';
@@ -96,7 +98,7 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
           QueueIconButton(tooltip: 'Back', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back),
             focusNode: _back, autofocus: context.tv),
           Expanded(child: Text('Playback queue', style: FlickText.railHeading)),
-          if (movieQueue.items.isNotEmpty) QueueTextButton(onPressed: () => setState(() => _clear = !_clear), child: const Text('Clear')),
+          if (movieQueue.items.isNotEmpty) QueueTextButton(onPressed: () => setState(() => _clear = !_clear), label: 'Clear'),
         ])),
         Expanded(child: FlickRefresh(onRefresh: () async { setState(() {}); }, child: ListView(
         primary: true,
@@ -104,28 +106,28 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
         children: [
           if (_clear) Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             const Text('Clear the movie queue?'),
-            QueueTextButton(onPressed: () { movieQueue.clear(); setState(() => _clear = false); _restoreFocus(); }, child: const Text('Clear all')),
-            QueueTextButton(onPressed: () => setState(() => _clear = false), child: const Text('Cancel'))]),
+            QueueTextButton(onPressed: () { movieQueue.clear(); setState(() => _clear = false); _restoreFocus(); },
+              kind: FlickButtonKind.danger, label: 'Clear all'),
+            QueueTextButton(onPressed: () => setState(() => _clear = false), label: 'Cancel')]),
           if (movieQueue.error != null) ...[
-            Text(movieQueue.error!, style: FlickText.body),
-            QueueTextButton(onPressed: movieQueue.save, child: const Text('Retry saving queue'))],
+            FlickNotice(sentence: movieQueue.error!, glyph: LedgerGlyph.source, layout: NoticeLayout.inline, actions: [
+              FlickButton('Retry saving queue', notice: true, onPressed: movieQueue.save)]),
+          ],
           if (_busy) const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Skeleton(height: 76, width: double.infinity)),
           if (_error != null) ...[
-            Semantics(liveRegion: true, child: Text(_error!, style: FlickText.body)),
-            Wrap(spacing: 8, children: [
-              QueueTextButton(onPressed: _busy ? null : () => _resolve(_selected!), child: const Text('Retry')),
-              QueueTextButton(onPressed: _busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
-                TitleScreen((id: _selected!.id, type: 'movie', name: _selected!.title, poster: _selected!.poster, scope: _selected!.scope, releaseInfo: null)))),
-                child: const Text('Choose another source')),
+            FlickNotice(sentence: _error!, glyph: LedgerGlyph.playback, layout: NoticeLayout.inline, actions: [
+              FlickButton('Retry', notice: true, onPressed: _busy ? null : () => _resolve(_selected!)),
+              FlickButton('Choose another source', notice: true, onPressed: _busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+                TitleScreen((id: _selected!.id, type: 'movie', name: _selected!.title, poster: _selected!.poster, scope: _selected!.scope, releaseInfo: null))))),
             ]),
           ],
           if (_choices != null) ...[
             if (_choices!.isEmpty) const Text('No playable sources are available from this provider.'),
-            for (final s in _choices!) QueueTextButton(onPressed: _busy ? null : () async {
+            for (final s in _choices!) FlickButton([s.name, s.title, s.filename].whereType<String>().join(' · '), onPressed: _busy ? null : () async {
               setState(() => _busy = true);
               try { await _play(_selected!, _addon!, s); }
               finally { if (mounted) setState(() => _busy = false); }
-            }, child: Text([s.name, s.title, s.filename].whereType<String>().join(' · '))),
+            }),
           ],
           if (movieQueue.items.isEmpty && !_busy) const Padding(padding: EdgeInsets.all(16),
             child: Text('Your movie queue is empty. Add movies beside their playback sources.')),
@@ -135,7 +137,7 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
               Text('${i + 1}. ${item.title}', style: context.tv ? FlickTv.body : FlickText.button),
               Text(item.name ?? item.filename ?? 'Selected source', style: FlickText.metadata),
               Wrap(spacing: 4, children: [
-                QueueTextButton(onPressed: _busy ? null : () => _resolve(item), child: const Text('Play next')),
+                QueueTextButton(onPressed: _busy ? null : () => _resolve(item), kind: FlickButtonKind.secondary, label: 'Play next'),
                 QueueIconButton(tooltip: 'Move up ${item.title}', onPressed: i == 0 || _busy ? null : () { movieQueue.move(item, -1); _restoreFocus(); }, icon: const Icon(Icons.arrow_upward)),
                 QueueIconButton(tooltip: 'Move down ${item.title}', onPressed: i == movieQueue.items.length - 1 || _busy ? null : () { movieQueue.move(item, 1); _restoreFocus(); }, icon: const Icon(Icons.arrow_downward)),
                 QueueIconButton(tooltip: 'Remove ${item.title}', onPressed: _busy ? null : () { movieQueue.remove(item); _restoreFocus(); }, icon: const Icon(Icons.close)),

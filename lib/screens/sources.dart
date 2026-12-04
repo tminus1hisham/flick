@@ -8,6 +8,8 @@ import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/refresh.dart';
 import '../kit/tv_surface.dart';
 import 'home.dart' show HomeAction;
@@ -138,17 +140,34 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
             // Directly under the action, so a source just added is seen arriving.
             const _Label('Added by you'),
             if (user.isEmpty)
-              const LedgerRow(
-                leading: Icon(Icons.link, color: FlickTokens.textSecondary),
-                title: 'No user-added sources',
+              const FlickNotice(
+                layout: NoticeLayout.inline,
+                quiet: true,
+                glyph: LedgerGlyph.empty,
+                sentence: 'No user-added sources.',
               ),
             for (final (i, a) in user.indexed)
               if (context.tv)
-                RevealArea(child: TvControl(key: ValueKey(a.scopeId), child: TextButton(
-                  onPressed: () => _removed.containsKey(a) ? _undo(a) : _remove(a, i),
-                  child: LedgerRow(title: _removed.containsKey(a) ? '${a.name} removed' : a.name,
-                    subtitle: a.capability, trailing: Text(_removed.containsKey(a) ? 'Undo' : 'Remove')),
-                )))
+                // The whole row is one remote stop (Down reaches it, Select removes, Select again undoes), keyed so
+                // focus stays on it through Remove and Undo; the trailing word only names the action.
+                RevealArea(key: ValueKey(a.scopeId), child: FocusFrame(
+                  key: ValueKey('act ${a.scopeId}'),
+                  semanticLabel: _removed.containsKey(a) ? 'Undo removing ${a.name}' : 'Remove ${a.name}',
+                  onActivate: () => _removed.containsKey(a) ? _undo(a) : _remove(a, i),
+                  // Clicks too: Windows uses this TV layout with a mouse.
+                  child: Pressable(enabled: true, child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: () => _removed.containsKey(a) ? _undo(a) : _remove(a, i),
+                    child: LedgerRow(
+                    title: _removed.containsKey(a) ? '${a.name} removed' : a.name,
+                    subtitle: a.capability,
+                    trailing: ExcludeSemantics(child: Text(_removed.containsKey(a) ? 'Undo' : 'Remove',
+                        style: FlickTv.body.copyWith(fontWeight: FontWeight.w700,
+                            color: _removed.containsKey(a) ? FlickTokens.textPrimary : FlickTokens.danger))),
+                  ),
+                  )),
+                ))
               else AnimatedSwitcher(
                 duration: fade,
                 child: _removed.containsKey(a)
@@ -159,11 +178,13 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
                         child: LedgerRow(
                           title: a.name,
                           subtitle: a.capability,
-                          trailing: TvControl(child: HoverIcon(child: IconButton(
+                          trailing: HoverIcon(child: FlickButton.icon(
+                            Icons.remove_circle_outline,
+                            label: 'Remove ${a.name}',
                             tooltip: 'Remove ${a.name}',
-                            icon: const Icon(Icons.remove_circle_outline),
+                            kind: FlickButtonKind.dangerQuiet,
                             onPressed: () => _remove(a, i),
-                          ))),
+                          )),
                         ),
                       ),
               ),
@@ -175,9 +196,11 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
                 mainAxisSize: MainAxisSize.min, children: [
                 a.locked ? _LockedRow(a) : _switchRow(a),
                 if (_toggleError case (:final addon, :final on, :final error) when addon == a)
-                  InlineFailure(
-                    message: friendlyError(error),
-                    action: TvControl(child: TextButton(onPressed: () => _toggle(a, on), child: const Text('Retry'))),
+                  FlickNotice(
+                    layout: NoticeLayout.inline,
+                    glyph: LedgerGlyph.source,
+                    sentence: friendlyError(error),
+                    actions: [FlickButton('Retry', onPressed: () => _toggle(a, on))],
                   ),
               ]),
           ],
@@ -217,7 +240,7 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (_error != null) ...[
-                const Icon(Icons.error_outline, size: 16, color: FlickTokens.danger),
+                const LedgerGlyphIcon(LedgerGlyph.source, size: 16),
                 const SizedBox(width: 8),
               ],
               Expanded(
@@ -232,11 +255,13 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
           ),
         ),
         const SizedBox(height: 8),
-        TvControl(child: FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          onPressed: _busy ? null : _add,
-          child: Text(_busy ? 'Checking link…' : 'Add source'),
-        )),
+        FlickButton(
+          'Add source',
+          kind: FlickButtonKind.primary,
+          busy: _busy,
+          busyLabel: 'Checking link',
+          onPressed: _add,
+        ),
       ],
     ),
   );
@@ -301,7 +326,7 @@ class ToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-    child: TvControl(child: InkWell(
+    child: TvControl(child: InkWell( // stock:allow poster/row ripple, follow-up
       onTap: onTap,
       child: LedgerRow(title: title, subtitle: subtitle, trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         // The switch already speaks its state. The words cross-fade in the thumb's time.
@@ -402,39 +427,11 @@ class _UndoRow extends StatelessWidget {
     liveRegion: true,
     child: LedgerRow(
       title: '${addon.name} removed',
-      trailing: TvControl(child: TextButton(
+      trailing: FlickButton(
+        'Undo',
+        kind: FlickButtonKind.quiet,
+        semanticsLabel: 'Undo removing ${addon.name}',
         onPressed: onUndo,
-        child: Text('Undo', semanticsLabel: 'Undo removing ${addon.name}'),
-      )),
-    ),
-  );
-}
-
-/// An inline error under a row, announced without moving focus.
-class InlineFailure extends StatelessWidget {
-  const InlineFailure({required this.message, required this.action, this.semanticLabel, super.key});
-  final String message;
-
-  /// Spoken instead of [message] when given, so it can also say that Retry is available.
-  final String? semanticLabel;
-  final Widget action;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    label: semanticLabel,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 4, FlickTokens.pageGutter, 4),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline, size: 16, color: FlickTokens.danger),
-          const SizedBox(width: 8),
-          Expanded(child: ExcludeSemantics(
-            excluding: semanticLabel != null,
-            child: Text(message, style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.danger)),
-          )),
-          action,
-        ],
       ),
     ),
   );
@@ -601,14 +598,15 @@ class _UpdateRowState extends State<UpdateRow> {
               label: r == null ? 'Checking for updates' : 'Starting the download',
               child: const Padding(padding: EdgeInsets.only(top: 6), child: Skeleton(width: 140, height: 12, radius: 4)),
             ) : null,
-            trailing: TvControl(child: TextButton(
-              onPressed: _busy ? null : action,
-              child: Text(r == null ? 'Check' : 'Install'),
-            )),
+            trailing: FlickButton(r == null ? 'Check' : 'Install', onPressed: _busy ? null : action),
           ),
           if (error != null && !_busy)
-            InlineFailure(message: error, semanticLabel: '$error Retry available.',
-              action: TvControl(child: TextButton(onPressed: action, child: const Text('Retry')))),
+            FlickNotice(
+              layout: NoticeLayout.inline,
+              glyph: LedgerGlyph.source,
+              sentence: error,
+              actions: [FlickButton('Retry', onPressed: action)],
+            ),
         ],
       ),
     );

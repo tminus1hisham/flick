@@ -3,11 +3,12 @@ import 'package:flutter/services.dart';
 
 import '../chapters.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart' show FlickButton;
 import '../kit/calibration.dart';
 import '../player_keys.dart';
 import '../state.dart';
 import '../theme.dart';
-import 'sources.dart' show InlineFailure;
 
 /// How long the lock chip must be held. A threshold, not a transition.
 const unlockHold = Duration(milliseconds: 800);
@@ -99,12 +100,11 @@ class _PlayerToolsPanelState extends State<PlayerToolsPanel> {
       child: Padding(padding: const EdgeInsets.all(FlickTokens.railGap),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            if (_detail != null) FocusFrame.button(iconOnly: true, semanticLabel: 'Back to player tools', onActivate: _back,
-              child: const SizedBox.square(dimension: 48, child: Icon(Icons.arrow_back, size: 20))),
+            if (_detail != null) FlickButton.icon(Icons.arrow_back, label: 'Back to player tools',
+              tooltip: 'Back to player tools', onPressed: _back),
             Expanded(child: Text(_detail ?? widget.title, style: context.tv ? FlickTv.railHeading : FlickText.cardTitle)),
-            Tooltip(message: 'Close ${widget.title}', child: FocusFrame.button(iconOnly: true,
-              semanticLabel: 'Close ${widget.title}', onActivate: () { setState(() => _detail = null); Navigator.pop(context); },
-              child: const SizedBox.square(dimension: 48, child: Icon(Icons.close, size: 20)))),
+            FlickButton.icon(Icons.close, label: 'Close ${widget.title}', tooltip: 'Close ${widget.title}',
+              onPressed: () { setState(() => _detail = null); Navigator.pop(context); }),
           ]),
           Flexible(child: SingleChildScrollView(child: FocusTraversalGroup(
             policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
@@ -171,7 +171,7 @@ class ToolRow extends StatelessWidget {
               // The label already says it; the text would be read a second time.
               child: ExcludeSemantics(child: heading),
             )),
-      if (failure != null) InlineFailure(message: failure!, action: const SizedBox.shrink()),
+      if (failure != null) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: failure!),
       if (child != null && scope == null) ...[
         Padding(
           padding: const EdgeInsets.only(left: 24 + FlickTokens.railGap, bottom: FlickTokens.railGap),

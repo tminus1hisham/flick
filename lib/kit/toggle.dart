@@ -76,7 +76,7 @@ class _ToggleActionState extends State<ToggleAction> {
             type: MaterialType.transparency,
             borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
+            child: InkWell( // stock:allow poster/row ripple, follow-up
               excludeFromSemantics: true,
               onTap: enabled ? _activate : null,
               onHighlightChanged: (down) {

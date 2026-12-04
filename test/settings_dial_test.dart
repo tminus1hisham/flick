@@ -261,8 +261,11 @@ void main() {
       expect(addons.isEnabled(addons.all.firstWhere((a) => a.name == under.title)), !before, reason: 'the row behind took the tap');
       expect(_page(tester), 2, reason: 'the dial did not');
 
-      position.jumpTo(position.maxScrollExtent);
-      await tester.pump();
+      // The extent of rows not yet built is an estimate: jump again once they are, so the true end is reached.
+      for (var i = 0; i < 3; i++) {
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pump();
+      }
       expect(tester.getRect(rows.last).bottom, lessThanOrEqualTo(dial.top), reason: 'the last row ends above the dial');
     });
 

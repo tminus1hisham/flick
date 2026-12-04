@@ -2,6 +2,7 @@ import 'package:flick/live.dart';
 import 'package:flick/screens/live_player.dart';
 import 'package:flick/screens/live_queue.dart';
 import 'package:flick/theme.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -49,7 +50,7 @@ void main() {
     expect(video.width, 360);
     expect(video.height, closeTo(202.5, .01));
     expect(tester.getTopLeft(find.text(title)).dy, greaterThanOrEqualTo(video.bottom));
-    expect(find.byTooltip('Close live queue'), findsNothing);
+    expect(byFlick('Close live queue'), findsNothing);
     await tester.tap(find.byTooltip('Go live'));
     expect(returnedLive, 1);
     final outer = find.byType(Scrollable).first;
@@ -60,8 +61,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Server'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Backup server'), 100, scrollable: find.descendant(of: find.byKey(const ValueKey('live-queue-list')), matching: find.byType(Scrollable)));
     expect(find.text('Backup server'), findsOneWidget);
-    expect(tester.getSize(find.byType(TextButton).first).height, greaterThanOrEqualTo(48));
+    expect(tester.getSize(find.byType(FlickButton).first).height, greaterThanOrEqualTo(48));
     expect(tester.getRect(find.byKey(videoKey)), video);
     expect(tester.takeException(), isNull);
   });
@@ -119,7 +121,8 @@ void main() {
     expect(switched, 1);
     await tester.tap(find.text('Queue'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.byType(TextField), 200, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.byType(TextField), 200,
+      scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last);
     await tester.enterText(find.byType(TextField), 'Chelsea');
     tester.view.viewInsets = const FakeViewPadding(bottom: 260);
     await tester.pumpAndSettle();
@@ -140,3 +143,6 @@ void main() {
     semantics.dispose();
   });
 }
+
+/// A FlickButton by its label; the kit adds a Tooltip only on desktop.
+Finder byFlick(String label) => find.byWidgetPredicate((w) => w is FlickButton && w.label == label);

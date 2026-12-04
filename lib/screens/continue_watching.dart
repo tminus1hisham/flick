@@ -7,6 +7,7 @@ import '../anime.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../kit/progress.dart';
 import '../kit/refresh.dart';
 import '../miruro_browser.dart';
@@ -82,7 +83,8 @@ class ContinueWatching extends StatelessWidget {
               if (context.tv) { return RevealArea(child: FocusFrame.button(outline: true, compact: false,
                 semanticLabel: label, onActivate: open, child: content)); }
               return Semantics(label: label, button: true, onTap: open, excludeSemantics: true,
-                child: InkWell(onTap: open, borderRadius: BorderRadius.circular(FlickTokens.controlRadius), child: content));
+                child: InkWell( // stock:allow poster/row ripple, follow-up
+                    onTap: open, borderRadius: BorderRadius.circular(FlickTokens.controlRadius), child: content));
             }),
           )]),
         ),
@@ -225,10 +227,8 @@ class _WatchSourcesScreenState extends State<WatchSourcesScreen> {
     super.dispose();
   }
 
-  Widget _action(String label, VoidCallback action) => context.tv
-    ? FocusFrame.button(semanticLabel: label, onActivate: action,
-        child: Padding(padding: const EdgeInsets.all(12), child: Text(label, style: FlickTv.body)))
-    : TextButton(onPressed: action, child: Text(label));
+  Widget _action(String label, VoidCallback action, {FlickButtonKind kind = FlickButtonKind.secondary}) =>
+    FlickButton(label, onPressed: action, kind: kind);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Widget>(future: _screen, builder: (context, snapshot) {
@@ -238,7 +238,7 @@ class _WatchSourcesScreenState extends State<WatchSourcesScreen> {
     return Scaffold(body: SafeArea(child: FocusTraversalGroup(
       policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
       child: FlickRefresh(onRefresh: _refresh, child: ListView(padding: EdgeInsets.all(context.tv ? FlickTv.insetH : FlickTokens.pageGutter), children: [
-        Align(alignment: Alignment.centerLeft, child: _action('Back', () => Navigator.pop(context))),
+        Align(alignment: Alignment.centerLeft, child: _action('Back', () => Navigator.pop(context), kind: FlickButtonKind.quiet)),
         Text(widget.progress.title, style: context.tv ? FlickTv.page : FlickText.pageTitle),
         const SizedBox(height: FlickTokens.railGap),
         if (snapshot.hasError || _resumeError != null) ...[

@@ -1,4 +1,5 @@
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/screens/buffering.dart';
 import 'package:flick/screens/player_toast.dart';
 import 'package:flick/screens/settings.dart';
@@ -217,7 +218,8 @@ void main() {
     testWidgets('on TV, Continue takes focus and Select accepts', (tester) async {
       device.tv = true;
       final answers = await open(tester, size: tv);
-      for (final button in tester.widgetList<TvActionButton>(find.byType(TvActionButton))) {
+      expect(find.byType(FlickButton), findsWidgets);
+      for (final button in tester.widgetList<FlickButton>(find.byType(FlickButton))) {
         expect(tester.getSize(find.byWidget(button)).height, greaterThanOrEqualTo(FlickTokens.minTouchTarget));
       }
       await tester.sendKeyEvent(LogicalKeyboardKey.select);

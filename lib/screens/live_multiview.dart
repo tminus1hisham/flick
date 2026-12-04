@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../kit/focus.dart';
 import '../kit/live_loading.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/queue_controls.dart';
 import '../live.dart';
 import '../multiview.dart';
@@ -122,7 +124,7 @@ class _LiveMultiviewScreenState extends State<LiveMultiviewScreen> with WidgetsB
         Expanded(key: const ValueKey('multiview-body'), child: _view.tiles.isEmpty ? Column(children: [
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
             Expanded(child: Text('Choose 2–$_limit games', style: FlickText.body)),
-            QueueTextButton(onPressed: _chosen.length >= 2 ? _start : null, child: Text('Watch ${_chosen.length}')),
+            QueueTextButton(onPressed: _chosen.length >= 2 ? _start : null, kind: FlickButtonKind.primary, label: 'Watch ${_chosen.length}'),
           ])),
           Expanded(child: LiveTab(showHeading: false, client: widget.client, selectedEvents: List.of(_chosen), onSelect: (event) => setState(() {
             final index = _chosen.indexWhere((e) => e.id == event.id && e.sport == event.sport);
@@ -214,17 +216,19 @@ class _TileState extends State<_Tile> {
                 ])),
                 Expanded(child: Stack(fit: StackFit.expand, children: [
                   tile.player.video,
-                  Semantics(selected: widget.selected, child: QueueTextButton(onPressed: () {
-                    if (_shown) { widget.onSelect(); }
-                    _reveal();
-                  }, child: Semantics(label: 'Listen to ${tile.event.name}', onTap: widget.onSelect,
-                    child: const SizedBox.expand()))),
+                  Semantics(selected: widget.selected, child: FocusFrame(
+                    onActivate: () { if (_shown) { widget.onSelect(); } _reveal(); },
+                    child: Pressable(enabled: true, child: GestureDetector(behavior: HitTestBehavior.opaque,
+                      onTap: () { if (_shown) { widget.onSelect(); } _reveal(); },
+                      child: Semantics(label: 'Listen to ${tile.event.name}', onTap: widget.onSelect,
+                        child: const SizedBox.expand()))))),
                   if (tile.busy || tile.buffering) IgnorePointer(child: Center(child: LiveLoading(
                     sport: tile.event.sport, label: tile.busy ? 'Opening stream…' : 'Buffering…', compact: true))),
                   if (tile.error != null) Material(color: FlickTokens.background, child: SingleChildScrollView(
                     padding: const EdgeInsets.all(8), child: Column(children: [
-                      Semantics(liveRegion: true, child: Text(tile.error!, style: FlickText.metadata)),
-                      QueueTextButton(onPressed: tile.busy ? null : () => tile.start(), child: const Text('Retry')),
+                      FlickNotice(sentence: tile.error!, glyph: LedgerGlyph.source, layout: NoticeLayout.inline, actions: [
+                        FlickButton('Retry', kind: FlickButtonKind.secondary, notice: true,
+                          onPressed: tile.busy ? null : () => tile.start())]),
                     ]))),
                   Positioned(left: 0, right: 0, bottom: 0, child: IgnorePointer(ignoring: !_shown,
                     child: AnimatedOpacity(opacity: _shown ? 1 : 0, alwaysIncludeSemantics: true,
@@ -260,10 +264,10 @@ class _TileState extends State<_Tile> {
                 ])),
                 Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [
                   for (final channel in tile.channels) Semantics(selected: channel == tile.channel,
-                    child: QueueTextButton(onPressed: !channel.available || tile.busy ? null : () {
-                      _servers?.remove(); tile.start(channel);
-                    }, child: Text('${channel.name}${channel.available ? '' : ' · Unavailable'}',
-                      style: context.tv ? FlickTv.body : FlickText.body))),
+                    child: FlickButton('${channel.name}${channel.available ? '' : ' · Unavailable'}',
+                      onPressed: !channel.available || tile.busy ? null : () {
+                        _servers?.remove(); tile.start(channel);
+                      })),
                 ])),
               ])),
             )),

@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../kit/cached_image.dart';
-import '../kit/hover_icon.dart';
 import '../kit/focus.dart';
 import '../kit/choice.dart';
 import '../kit/refresh.dart';
 import '../kit/live_loading.dart';
-import '../kit/queue_controls.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../live.dart';
 import '../playback.dart';
 import '../theme.dart';
@@ -190,11 +190,9 @@ class _LiveTabState extends State<LiveTab> {
     final header = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (widget.showHeading) Row(children: [
         Expanded(child: Text('Live', style: context.tv ? FlickTv.page : FlickText.detailTitle)),
-        if (widget.onSelect == null) QueueTextButton(
-          onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const LiveMultiviewScreen())),
-          child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.grid_view_rounded, size: 20), SizedBox(width: 8), Text('Multiview')])),
-        HoverIcon(child: IconButton(tooltip: 'Refresh events', onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh))),
+        if (widget.onSelect == null) FlickButton('Multiview', icon: Icons.grid_view_rounded,
+          onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const LiveMultiviewScreen()))),
+        FlickButton.icon(Icons.refresh, label: 'Refresh events', tooltip: 'Refresh events', onPressed: _busy ? null : _load),
       ]),
       const SizedBox(height: 8),
       SingleChildScrollView(scrollDirection: Axis.horizontal,
@@ -227,8 +225,8 @@ class _LiveTabState extends State<LiveTab> {
           labelText: 'Search games',
           hintText: 'Team, game or league',
           prefixIcon: const Icon(Icons.search),
-          suffixIcon: _search.text.isEmpty ? null : HoverIcon(child: IconButton(
-            tooltip: 'Clear search', onPressed: _clearSearch, icon: const Icon(Icons.close))),
+          suffixIcon: _search.text.isEmpty ? null : FlickButton.icon(Icons.close,
+            label: 'Clear search', tooltip: 'Clear search', onPressed: _clearSearch),
         ),
       ),
       const SizedBox(height: 12),
@@ -243,9 +241,9 @@ class _LiveTabState extends State<LiveTab> {
             Expanded(child: FlickRefresh(onRefresh: () => _load(refresh: true),
               feedback: _busy ? const SizedBox.shrink() : LiveLoading(sport: _sport, label: 'Refreshing events…', compact: true),
               child: _busy && _events.isEmpty ? ListView(children: [LiveLoading(sport: _sport, label: 'Loading events…')])
-              : _error != null ? _LiveNotice(_error!, retry: _load)
-              : _events.isEmpty && _preset == null && query.isEmpty ? _LiveNotice('No events for ${liveSports[_sport]}.', retry: _load)
-              : events.isEmpty ? _LiveNotice('No games match your filters.', retry: _clearFilters, actionLabel: 'Clear filters')
+              : _error != null ? _pageNotice(_error!, LedgerGlyph.source, _load)
+              : _events.isEmpty && _preset == null && query.isEmpty ? _pageNotice('No events for ${liveSports[_sport]}.', LedgerGlyph.empty, _load)
+              : events.isEmpty ? _pageNotice('No games match your filters.', null, _clearFilters, label: 'Clear filters')
               : ListView.separated(
                 itemCount: events.length, separatorBuilder: (_, _) => const SizedBox(height: 8),
                 padding: EdgeInsets.fromLTRB(context.tv ? 6 : 0, 6, context.tv ? 6 : 0, 24),
@@ -418,17 +416,15 @@ class _ChannelsState extends State<_Channels> {
         scrollable: !_busy && _resolving == null,
         child: _busy || _resolving != null ? LiveLoading(sport: widget.event.sport,
           label: _busy ? 'Loading servers…' : 'Opening live stream…')
-        : _error != null ? _LiveNotice(_error!, retry: _load)
-        : _channels.isEmpty ? _LiveNotice('No channels are available for this event yet.', retry: _load)
+        : _error != null ? _pageNotice(_error!, LedgerGlyph.source, _load)
+        : _channels.isEmpty ? _pageNotice('No channels are available for this event yet.', LedgerGlyph.noStreams, _load)
         : ListView(padding: EdgeInsets.all(context.tv ? FlickTv.insetV : FlickTokens.pageGutter), children: [
           if (_notice != null) Padding(padding: const EdgeInsets.only(bottom: 16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Semantics(liveRegion: true, child: Text(_notice!, style: FlickText.body)),
-              TextButton(onPressed: () => _play(_failedChannel!),
-                child: const Text('Retry')),
-            ])),
+            child: FlickNotice(sentence: _notice!, glyph: LedgerGlyph.playback, layout: NoticeLayout.inline,
+              actions: [FlickButton('Retry', kind: FlickButtonKind.secondary, notice: true, onPressed: () => _play(_failedChannel!))])),
           if (!_channels.any((channel) => channel.available))
-            _LiveNotice('No servers are available for this event yet.', retry: _load),
+            FlickNotice(sentence: 'No servers are available for this event yet.', glyph: LedgerGlyph.noStreams,
+              layout: NoticeLayout.inline, actions: [_tryAgain(_load)]),
           for (final (i, channel) in _channels.indexed) Padding(padding: const EdgeInsets.only(bottom: 8),
             child: InitialFocus(child: _LiveRow(title: channel.name,
               detail: !channel.available ? 'Unavailable' : _resolving == channel.id ? 'Opening live stream…' : 'Watch live',
@@ -457,16 +453,10 @@ class _LiveRow extends StatelessWidget {
   ));
 }
 
-class _LiveNotice extends StatelessWidget {
-  const _LiveNotice(this.message, {required this.retry, this.actionLabel = 'Try again'});
-  final String message, actionLabel;
-  final VoidCallback retry;
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(child: Padding(padding: const EdgeInsets.all(24),
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Semantics(liveRegion: true, child: Text(message, style: context.tv ? FlickTv.body : FlickText.body)),
-      const SizedBox(height: 16),
-      InitialFocus(child: TextButton(onPressed: retry, child: Text(actionLabel))),
-    ]),
-  ));
-}
+FlickButton _tryAgain(VoidCallback onPressed, {String label = 'Retry', FlickButtonKind kind = FlickButtonKind.secondary}) =>
+  FlickButton(label, kind: kind, notice: true, onPressed: onPressed);
+
+/// A page-area notice that scrolls, so pull-to-refresh still works. No glyph means a zero-result search.
+Widget _pageNotice(String sentence, LedgerGlyph? glyph, VoidCallback onPressed, {String label = 'Retry'}) =>
+  SingleChildScrollView(padding: const EdgeInsets.all(24), child: FlickNotice(sentence: sentence, glyph: glyph,
+    resultCount: glyph == null ? 0 : null, actions: [_tryAgain(onPressed, label: label, kind: FlickButtonKind.primary)]));

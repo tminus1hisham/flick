@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../kit/focus.dart';
+import '../kit/pressable.dart' show FlickButton;
 import '../kit/calibration.dart';
 import '../kit/choice.dart';
 import '../subtitles.dart';
@@ -60,13 +61,7 @@ class _SubtitleAdjustmentsState extends State<SubtitleAdjustments> {
       return FlickChoice(label: Text(label), selected: selected,
       onSelected: enabled == null ? null : (_) => enabled());
     }
-    final text = Text(label, style: context.tv ? FlickTv.body : FlickText.button);
-    final child = context.tv ? ExcludeFocus(excluding: enabled == null, child: RevealArea(
-      child: FocusFrame.button(semanticLabel: label, onActivate: enabled,
-        child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Padding(padding: const EdgeInsets.all(12), child: text))))) : TextButton(
-        onPressed: enabled, style: TextButton.styleFrom(minimumSize: const Size(48, 48)), child: text);
-    return Semantics(button: true, enabled: enabled != null, selected: selected, child: child);
+    return FlickButton(label, onPressed: enabled);
   }
 
   @override

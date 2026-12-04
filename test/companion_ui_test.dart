@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flick/kit/notice.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/companion.dart';
 import 'package:flick/addons.dart';
 import 'package:flick/history.dart';
@@ -61,6 +63,10 @@ class _TitleAddons extends Addons {
   List<Addon> streamSources(String type, String videoId) => [];
 }
 
+
+/// FlickButton shows its Tooltip only on desktop; elsewhere the tooltip text is a property.
+Finder _tip(String tip) => find.byWidgetPredicate((w) => w is FlickButton && w.tooltip == tip);
+
 void main() {
   late Companion original;
   late ViewingHistory originalHistory;
@@ -111,7 +117,7 @@ void main() {
 
   testWidgets('small phone sheet has an empty state, labelled address and inline validation', (tester) async {
     final key = await app(tester, scale: 1.3);
-    await tester.tap(find.byTooltip('Play on a screen')); await tester.pumpAndSettle();
+    await tester.tap(_tip('Play on a screen')); await tester.pumpAndSettle();
     expect(find.textContaining('No screens found.'), findsOneWidget);
     await export(tester, key, 'phone-empty-1.3x');
     await tester.tap(find.text('Enter local address')); await tester.pumpAndSettle();
@@ -132,7 +138,7 @@ void main() {
     final key = await app(tester, scale: 1.3);
     await tester.tap(find.textContaining('Living Room TV ·')); await tester.pumpAndSettle();
     await export(tester, key, 'phone-controls-1.3x');
-    await tester.tap(find.byTooltip('Pause on screen').last); await tester.pumpAndSettle();
+    await tester.tap(_tip('Pause on screen').last); await tester.pumpAndSettle();
     expect(fake.commands, ['pause']);
     expect(find.text('Stop playback').hitTestable(), findsOneWidget);
     expect(find.text('English · File 0'), findsNothing);
@@ -156,6 +162,24 @@ void main() {
     expect(fake.commands.where((c) => c == 'stop').length, 1);
     expect(tester.takeException(), isNull);
   });
+
+  for (final inSheet in [false, true]) {
+    testWidgets('a failed remote command shows one notice without overflow at 360 dp (${inSheet ? 'sheet' : 'strip'})', (tester) async {
+      fake.connected = true;
+      fake.state({'session': 's1', 'title': 'The Kid', 'canControl': true, 'playing': true,
+        'canSeek': true, 'canNext': true, 'position': 20000, 'duration': 3600000, 'volume': 50});
+      await app(tester);
+      if (inSheet) { await tester.tap(find.textContaining('Living Room TV ·')); await tester.pumpAndSettle(); }
+      fake.fail = true;
+      await tester.tap(_tip('Pause on screen').last); await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(FlickNotice), findsOneWidget);
+      expect(find.text('Could not pause on screen.'), findsOneWidget);
+      fake.fail = false;
+      await tester.tap(_tip('Pause on screen').last); await tester.pumpAndSettle();
+      expect(find.byType(FlickNotice), findsNothing);
+    });
+  }
 
   testWidgets('handoff pauses only after matching receiver progress; failure leaves phone playing', (tester) async {
     fake.connected = true;

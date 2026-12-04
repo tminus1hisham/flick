@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flick/desktop_fullscreen.dart';
 
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/addons.dart';
 import 'package:flick/companion.dart';
 import 'package:flick/companion_playback.dart';
@@ -1426,7 +1427,7 @@ void main() {
     for (var i = 0; i < 5; i++) { await tester.pump(const Duration(milliseconds: 50)); }
     expect(failed, findsOneWidget);
     starter.gate = Completer();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Retry'));
+    await tester.tap(find.widgetWithText(FlickButton, 'Retry'));
     await tester.pump();
     engine.position(const Duration(seconds: 2)); // a stale report while the fresh link resolves
     starter.gate!.complete();

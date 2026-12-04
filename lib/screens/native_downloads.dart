@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../kit/hover_icon.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../downloads.dart';
 import '../kit/sheet.dart';
 import '../kit/task_panel.dart';
@@ -93,9 +94,17 @@ class NativeDownloadsScreen extends StatelessWidget {
                     ],
                   )
                 else if (items.isEmpty)
-                  const SliverFillRemaining(
+                  SliverFillRemaining(
                     hasScrollBody: false,
-                    child: _EmptyDownloads(),
+                    child: Center(
+                      child: FlickNotice(
+                        sentence: 'Nothing downloaded yet.',
+                        cause: context.tv
+                            ? 'Choose Download on a source to watch it offline.'
+                            : 'Tap Download on a torrent to keep it on your phone.',
+                        glyph: LedgerGlyph.empty,
+                      ),
+                    ),
                   )
                 else
                   SliverPadding(
@@ -181,9 +190,9 @@ class _DownloadRowState extends State<DownloadRow> {
     final d = widget.download;
     final remove = await showFlickPopover<bool>(anchor, (panel) => FlickTaskPanel(
       title: d.playback.title, details: const [], actions: [
-        TvControl(child: TextButton(autofocus: true, onPressed: () => Navigator.pop(panel, false), child: const Text('Cancel'))),
-        TvControl(child: TextButton.icon(onPressed: () => Navigator.pop(panel, true),
-          icon: const Icon(Icons.delete_outline_rounded, size: 20), label: const Text('Delete download'))),
+        FlickButton('Cancel', kind: FlickButtonKind.quiet, autofocus: true, onPressed: () => Navigator.pop(panel, false)),
+        FlickButton('Delete download', kind: FlickButtonKind.danger, icon: Icons.delete_outline_rounded,
+          onPressed: () => Navigator.pop(panel, true)),
       ]));
     if (remove != true || !mounted) return;
     final confirmed = await showFlickSheet<bool>(context, (panel) => FlickTaskPanel(
@@ -193,9 +202,8 @@ class _DownloadRowState extends State<DownloadRow> {
         Text('Frees ${_size(_storedBytes(d))} on this device. You’ll need to download it again to watch offline.',
           style: FlickText.body.copyWith(color: FlickTokens.textSecondary)),
       ], actions: [
-        TvControl(child: TextButton(autofocus: true, onPressed: () => Navigator.pop(panel, false), child: const Text('Cancel'))),
-        TvControl(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: FlickTokens.danger, foregroundColor: FlickTokens.background),
-          onPressed: () => Navigator.pop(panel, true), child: const Text('Delete download'))),
+        FlickButton('Cancel', kind: FlickButtonKind.quiet, autofocus: true, onPressed: () => Navigator.pop(panel, false)),
+        FlickButton('Delete download', kind: FlickButtonKind.danger, onPressed: () => Navigator.pop(panel, true)),
       ]));
     if (confirmed != true || !mounted) return;
     await _run(() => downloads.delete(d), failure: 'Couldn’t delete this download. Try again from its menu.');
@@ -274,7 +282,7 @@ class _DownloadRowState extends State<DownloadRow> {
                     ].join(', '),
                     onTap: ready ? () => widget.onPlay(d) : null,
                     excludeSemantics: true,
-                    child: TvControl(outline: true, child: InkWell(
+                    child: TvControl(outline: true, child: InkWell( // stock:allow poster/row ripple, follow-up
                       borderRadius: BorderRadius.circular(
                         FlickTokens.artworkRadius,
                       ),
@@ -328,14 +336,12 @@ class _DownloadRowState extends State<DownloadRow> {
                     )),
                   ),
                 ),
-                Builder(builder: (anchor) => TvControl(child: HoverIcon(child: IconButton(
+                Builder(builder: (anchor) => FlickButton.icon(
+                  Icons.more_horiz_rounded,
+                  label: 'More actions for ${d.playback.title}',
                   tooltip: 'More actions for ${d.playback.title}',
-                  style: IconButton.styleFrom(
-                    animationDuration: _duration(context),
-                  ),
                   onPressed: _busy ? null : () => _more(anchor),
-                  icon: const Icon(Icons.more_horiz_rounded),
-                )))),
+                )),
               ],
             ),
             const SizedBox(height: FlickTokens.railGap),
@@ -381,13 +387,27 @@ class _DownloadRowState extends State<DownloadRow> {
               const SizedBox(height: FlickTokens.grid * 2),
               Align(
                 alignment: Alignment.centerLeft,
-                child: TvControl(child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: failed
-                        ? context.flick.danger
-                        : FlickTokens.textPrimary,
-                    animationDuration: _duration(context),
-                  ),
+                child: FlickButton(
+                  _busy
+                      ? 'Working…'
+                      : active
+                          ? 'Pause download'
+                          : failed
+                              ? 'Retry'
+                              : 'Resume download',
+                  kind: failed ? FlickButtonKind.secondary : FlickButtonKind.quiet,
+                  icon: active
+                      ? Icons.pause_rounded
+                      : failed
+                          ? Icons.refresh_rounded
+                          : Icons.play_arrow_rounded,
+                  semanticsLabel: _busy
+                      ? 'Updating download'
+                      : active
+                          ? 'Pause download'
+                          : failed
+                              ? 'Retry download'
+                              : 'Resume download',
                   onPressed: _busy
                       ? null
                       : () => _run(
@@ -399,36 +419,7 @@ class _DownloadRowState extends State<DownloadRow> {
                                 : 'Couldn’t resume. Try again.',
                             haptic: true,
                           ),
-                  icon: AnimatedSwitcher(
-                    duration: _duration(context),
-                    switchInCurve: FlickTokens.curveIn,
-                    switchOutCurve: FlickTokens.curveOut,
-                    child: Icon(
-                      active
-                          ? Icons.pause_rounded
-                          : failed
-                              ? Icons.refresh_rounded
-                              : Icons.play_arrow_rounded,
-                      key: ValueKey(d.state),
-                    ),
-                  ),
-                  label: Text(
-                    _busy
-                        ? 'Working…'
-                        : active
-                            ? 'Pause download'
-                            : failed
-                                ? 'Retry'
-                                : 'Resume download',
-                    semanticsLabel: _busy
-                        ? 'Updating download'
-                        : active
-                            ? 'Pause download'
-                            : failed
-                                ? 'Retry download'
-                                : 'Resume download',
-                  ),
-                )),
+                ),
               ),
             ],
             if (_actionError != null) ...[
@@ -502,57 +493,6 @@ class _Poster extends StatelessWidget {
       ),
     );
   }
-}
-
-class _EmptyDownloads extends StatelessWidget {
-  const _EmptyDownloads();
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(FlickTokens.pageGutter),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: FlickTokens.grid * 20,
-                height: FlickTokens.grid * 20,
-                decoration: BoxDecoration(
-                  color: FlickTokens.surface1,
-                  borderRadius: BorderRadius.circular(
-                    FlickTokens.modalRadius,
-                  ),
-                  border: Border.all(color: FlickTokens.outline),
-                ),
-                child: const Icon(
-                  Icons.download_for_offline_outlined,
-                  size: FlickTokens.grid * 8,
-                  color: FlickTokens.textSecondary,
-                ),
-              ),
-              const SizedBox(height: FlickTokens.sectionGap),
-              Semantics(
-                header: true,
-                child: const Text(
-                  'Nothing downloaded yet.',
-                  textAlign: TextAlign.center,
-                  style: FlickText.railHeading,
-                ),
-              ),
-              const SizedBox(height: FlickTokens.grid * 2),
-              Text(
-                context.tv ? 'Choose Download on a source to watch it offline.' : 'Tap ⤓ on a torrent to keep it on your phone.',
-                semanticsLabel:
-                    context.tv ? 'Choose Download on a source to watch it offline.' : 'Tap Download on a torrent to keep it on your phone.',
-                textAlign: TextAlign.center,
-                style: FlickText.body.copyWith(
-                  color: FlickTokens.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
 }
 
 /// Static skeletons also prevent shimmer implementations from animating.
@@ -651,11 +591,6 @@ class _DownloadSkeleton extends StatelessWidget {
         ),
       );
 }
-
-Duration _duration(BuildContext context) =>
-    MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : FlickTokens.stateDuration;
 
 int _storedBytes(Download d) => d.bytes > 0
     ? d.bytes

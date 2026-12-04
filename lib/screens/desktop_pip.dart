@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../kit/hover_icon.dart';
+import '../kit/pressable.dart';
 import '../theme.dart';
 
 /// Win32 hit-test codes the native side resizes from.
@@ -74,15 +74,14 @@ class _DesktopPipControlsState extends State<DesktopPipControls> {
     return KeyEventResult.ignored;
   }
 
-  Widget _button(IconData icon, String label, VoidCallback onPressed) => HoverIcon(
-    child: IconButton(
-      tooltip: label,
-      onPressed: () {
-        onPressed();
-        _reveal();
-      },
-      icon: Icon(icon, size: 20, color: FlickTokens.textPrimary),
-    ),
+  Widget _button(IconData icon, String label, VoidCallback onPressed) => FlickButton.icon(
+    icon,
+    label: label,
+    tooltip: label,
+    onPressed: () {
+      onPressed();
+      _reveal();
+    },
   );
 
   Widget _resizer(int edge, MouseCursor cursor) => MouseRegion(

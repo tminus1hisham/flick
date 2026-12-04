@@ -103,14 +103,31 @@ class FocusRing extends CustomPainter {
 
 /// Quiet feedback painted over controls so opaque button surfaces cannot hide it.
 class FocusTint extends CustomPainter {
-  const FocusTint({this.radius = FlickTokens.controlRadius});
+  const FocusTint({this.radius = FlickTokens.controlRadius, this.tint});
+
   final double radius;
+
+  /// Override for light surfaces; otherwise uses the standard focus fill.
+  final Color? tint;
+
   @override
   void paint(Canvas canvas, Size size) => canvas.drawRRect(
     RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
-    Paint()..color = FlickTokens.textPrimary.withValues(alpha: 0.08));
+    Paint()..color = tint ?? FlickTokens.focusFill);
   @override
-  bool shouldRepaint(FocusTint oldDelegate) => oldDelegate.radius != radius;
+  bool shouldRepaint(FocusTint oldDelegate) => oldDelegate.radius != radius || oldDelegate.tint != tint;
+}
+
+class _FocusPlate extends CustomPainter {
+  const _FocusPlate(this.radius);
+  static const _outset = 6.0;
+  final double radius;
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius((Offset.zero & size).inflate(_outset), Radius.circular(radius + _outset)),
+    Paint()..color = FlickTokens.surface2);
+  @override
+  bool shouldRepaint(_FocusPlate oldDelegate) => oldDelegate.radius != radius;
 }
 
 /// The single focus owner for a TV control: one focus node, Select / Enter → [onActivate], and the
@@ -123,6 +140,8 @@ class FocusFrame extends StatefulWidget {
     required this.child,
     this.onActivate,
     this.radius = FlickTokens.artworkRadius,
+    this.tint,
+    this.plate = false,
     this.lift = false,
     this.outline = false,
     this.focusNode,
@@ -136,17 +155,19 @@ class FocusFrame extends StatefulWidget {
     required Widget child,
     required this.onActivate,
     this.radius = FlickTokens.controlRadius,
+    this.tint,
     this.focusNode,
     this.autofocus = false,
     this.semanticLabel,
     this.compact = true,
+    this.plate = false,
     this.outline = false,
     this.iconOnly = false,
     super.key,
   })  : lift = false, _button = true,
         child = Material(
           type: MaterialType.transparency,
-          child: InkWell(
+          child: InkWell( // stock:allow poster/row ripple, follow-up
             canRequestFocus: false,
             excludeFromSemantics: true,
             borderRadius: BorderRadius.circular(radius),
@@ -161,6 +182,13 @@ class FocusFrame extends StatefulWidget {
   final Widget child;
   final VoidCallback? onActivate;
   final double radius;
+
+  /// Optional focus/hover fill for light controls.
+  final Color? tint;
+
+  /// Filled buttons: a surface2 plate 6 dp around the control while focused or hovered, because an 8% tint over
+  /// accent or lilac is nearly invisible and Windows has no lift.
+  final bool plate;
 
   /// Posters and cards only: scale 1.03 with a soft shadow while focused. Never with reduced motion.
   final bool lift;
@@ -255,8 +283,9 @@ class _FocusFrameState extends State<FocusFrame> {
             duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTv.liftDuration,
             curve: FlickTokens.curveIn,
             child: CustomPaint(
+              painter: ring && widget.plate ? _FocusPlate(widget.radius) : null,
               foregroundPainter: ring ? widget.outline
-                ? FocusRing(radius: widget.radius) : FocusTint(radius: widget.radius) : null,
+                ? FocusRing(radius: widget.radius) : FocusTint(radius: widget.radius, tint: widget.tint) : null,
               child: AnimatedContainer(
                 duration: FlickTv.liftDuration,
                 curve: FlickTokens.curveIn,
@@ -290,40 +319,6 @@ class SlashMarker extends StatelessWidget {
       child: const CustomPaint(painter: _SlashPainter()),
     ));
   }
-}
-
-/// The TV action button: filled when [primary], outlined otherwise, never under 48 dp. Sizes to its label unless the
-/// parent stretches it.
-class TvActionButton extends StatelessWidget {
-  const TvActionButton(this.label, {required this.onActivate, this.primary = false, this.autofocus = false, super.key});
-
-  final String label;
-  final VoidCallback onActivate;
-  final bool primary, autofocus;
-
-  @override
-  Widget build(BuildContext context) => FocusFrame.button(
-        semanticLabel: label,
-        autofocus: autofocus,
-        onActivate: onActivate,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: primary ? FlickTokens.accent : FlickTokens.surface2,
-            borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-            border: primary ? null : Border.all(color: FlickTokens.outline),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FlickTokens.railGap, vertical: FlickTokens.grid * 2),
-              child: Center(widthFactor: 1, heightFactor: 1, child: ExcludeSemantics(child: Text(
-                label,
-                style: FlickTv.body.copyWith(color: primary ? FlickTokens.onAccent : FlickTokens.textPrimary),
-              ))),
-            ),
-          ),
-        ),
-      );
 }
 
 class _SlashPainter extends CustomPainter {

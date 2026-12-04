@@ -7,6 +7,8 @@ import '../diagnostics.dart';
 import '../kit/dial.dart';
 import '../kit/choice.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/sheet.dart';
 import '../kit/tv_surface.dart';
 import '../state.dart';
@@ -121,15 +123,13 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   Widget? _failureAt(String slot) {
     final failure = _failure;
     if (failure == null || failure.slot != slot) return null;
-    return InlineFailure(key: _failureKey, message: failure.message, semanticLabel: '${failure.message} Retry available.',
-      action: TvControl(child: TextButton(
-      // Cleared first, so a repeated failure builds a new live region and is announced again.
-      onPressed: () {
-        setState(() => _failure = null);
-        _save(slot, failure.write, failure.describe);
-      },
-      child: const Text('Retry'),
-    )));
+    return FlickNotice(key: _failureKey, layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: failure.message,
+      actions: [FlickButton('Retry',
+        // Cleared first, so a repeated failure builds a new live region and is announced again.
+        onPressed: () {
+          setState(() => _failure = null);
+          _save(slot, failure.write, failure.describe);
+        })]);
   }
 
   /// One list slot for a control and its failure, so the failure appearing or clearing never shifts the rows below
@@ -183,7 +183,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   String _subtitleName() => _language(settings.subtitleLanguage, _defaultSubtitles);
 
   Widget _link(String title, {String? value, IconData? icon, FocusNode? focusNode, required VoidCallback onTap}) => MergeSemantics(
-    child: TvControl(child: InkWell(focusNode: focusNode, onTap: onTap, child: LedgerRow(
+    child: TvControl(child: InkWell( // stock:allow poster/row ripple, follow-up
+        focusNode: focusNode, onTap: onTap, child: LedgerRow(
       title: title, subtitle: value,
       leading: icon == null ? null : Icon(icon, color: FlickTokens.textSecondary),
       // The chevron's glyph sits 8 dp inside its 24 dp box; moved out by that, its point meets the column's one right
@@ -232,7 +233,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     }
     final radius = BorderRadius.circular(FlickTokens.controlRadius);
     return Material(color: FlickTokens.surface2, borderRadius: radius,
-      child: InkWell(borderRadius: radius, onTap: onTap, child: glyph));
+      child: InkWell( // stock:allow poster/row ripple, follow-up
+          borderRadius: radius, onTap: onTap, child: glyph));
   }
 
   Widget _languagePanel() {
@@ -413,10 +415,11 @@ class _SubtitleOptionsState extends State<_SubtitleOptions> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       ToggleRow(title: title, subtitle: subtitle, on: on, onTap: () => _set(title, !on, save)),
       if (failure != null && failure.title == title)
-        InlineFailure(
-          message: 'Could not save $title. Still ${on ? 'On' : 'Off'}.',
-          semanticLabel: 'Could not save $title. Still ${on ? 'On' : 'Off'}. Retry available.',
-          action: TvControl(child: TextButton(onPressed: () => _set(title, failure.on, save), child: const Text('Retry'))),
+        FlickNotice(
+          layout: NoticeLayout.inline,
+          glyph: LedgerGlyph.source,
+          sentence: 'Could not save $title. Still ${on ? 'On' : 'Off'}.',
+          actions: [FlickButton('Retry', onPressed: () => _set(title, failure.on, save))],
         ),
     ]);
   }
@@ -558,14 +561,15 @@ class _DiagnosticsRowState extends State<_DiagnosticsRow> {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-    MergeSemantics(child: Semantics(liveRegion: true, child: TvControl(child: InkWell(
-      onTap: _copy,
+    MergeSemantics(child: Semantics(liveRegion: true, child: FocusFrame.button(
+      onActivate: _copy,
+      compact: false,
       child: LedgerRow(title: 'Copy diagnostics', subtitle: _line, crossfade: true,
         leading: const Icon(Icons.content_copy, color: FlickTokens.textSecondary)),
-    )))),
+    ))),
     if (_failed)
-      InlineFailure(message: 'Could not copy the diagnostics.', semanticLabel: 'Could not copy the diagnostics. Retry available.',
-        action: TvControl(child: TextButton(onPressed: _copy, child: const Text('Retry')))),
+      FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: 'Could not copy the diagnostics.',
+        actions: [FlickButton('Retry', onPressed: _copy)]),
   ]);
 }
 

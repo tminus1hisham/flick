@@ -43,6 +43,24 @@ abstract final class FlickTokens {
 
   static final modalBarrier = Colors.black.withValues(alpha: 0.56);
 
+  // Reel Ledger kit (design/stock-spec.md). Exits are shorter, never ease-in.
+  static const pressDuration = Duration(milliseconds: 120);
+  static const releaseDuration = Duration(milliseconds: 90);
+  static const noticeExit = Duration(milliseconds: 120);
+  static const cardEnter = Duration(milliseconds: 200);
+  static const cardExit = Duration(milliseconds: 150);
+  static const busyStep = Duration(milliseconds: 180);
+  static const pressScale = 0.97;
+  static const curveEmphasis = Cubic(0.23, 1, 0.32, 1);
+  static const curveMove = Cubic(0.77, 0, 0.175, 1);
+  static const ledgerRadius = 0.0;
+  static const buttonRadius = 8.0;
+  static const ledgerGutter = 40.0;
+  static const ledgerGutterTv = 56.0;
+  static final focusFill = textPrimary.withValues(alpha: 0.08);
+  static final focusFillOnLight = playFg.withValues(alpha: 0.12);
+  static final failureScrim = background.withValues(alpha: 0.72);
+
   static const sheetAnimationStyle = AnimationStyle(
     duration: sheetDuration,
     reverseDuration: sheetDuration,

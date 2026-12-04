@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../backup.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../theme.dart';
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -42,7 +43,7 @@ class BackupSheet extends StatelessWidget {
         if (counts.isEmpty) const _Quiet('Only settings') else _CountGrid(counts),
         if (s.sources.isNotEmpty) _Quiet('Sources you added: ${s.sources.join(', ')}', maxLines: 2),
       ],
-      actions: [('Cancel', () => Navigator.pop(context), false), ('Restore', onRestore, true)],
+      actions: [('Cancel', () => Navigator.pop(context), FlickButtonKind.quiet), ('Restore', onRestore, FlickButtonKind.primary)],
       focusLast: true,
     );
   }
@@ -60,7 +61,7 @@ class BackupSourcesSheet extends StatelessWidget {
     lead: 'Their links can contain private keys. Anyone with this file can use them.',
     body: [for (final (name, link) in sources) _Source(name, maskedLink(link))],
     // Neither answer is wrong, so neither button leads.
-    actions: [('Leave out', () => Navigator.pop(context, false), false), ('Include', () => Navigator.pop(context, true), false)],
+    actions: [('Leave out', () => Navigator.pop(context, false), FlickButtonKind.secondary), ('Include', () => Navigator.pop(context, true), FlickButtonKind.secondary)],
     focusLast: false,
   );
 }
@@ -73,7 +74,7 @@ class _Sheet extends StatelessWidget {
   final (String, String)? aside;
   final String lead;
   final List<Widget> body;
-  final List<(String, VoidCallback, bool)> actions;
+  final List<(String, VoidCallback, FlickButtonKind)> actions;
 
   /// On TV, which action starts focused: the last (Restore, the choice just made by picking a file) or the first.
   final bool focusLast;
@@ -112,13 +113,10 @@ class _Sheet extends StatelessWidget {
       Padding(
         padding: EdgeInsets.fromLTRB(gutter, FlickTokens.railGap * 2, gutter, tv ? FlickTv.insetV : gutter),
         child: Row(children: [
-          for (final (i, (label, onPressed, primary)) in actions.indexed) ...[
+          for (final (i, (label, onPressed, kind)) in actions.indexed) ...[
             if (i > 0) const SizedBox(width: FlickTokens.railGap),
-            Expanded(child: tv
-              ? TvActionButton(label, onActivate: onPressed, primary: primary, autofocus: focusLast == (i == actions.length - 1))
-              : primary
-                  ? FilledButton(onPressed: onPressed, style: _phoneButton, child: Text(label))
-                  : OutlinedButton(onPressed: onPressed, style: _phoneButton, child: Text(label))),
+            Expanded(child: FlickButton(label, kind: kind, onPressed: onPressed,
+              autofocus: tv && focusLast == (i == actions.length - 1))),
           ],
         ]),
       ),
@@ -126,7 +124,6 @@ class _Sheet extends StatelessWidget {
   }
 }
 
-final _phoneButton = ButtonStyle(minimumSize: WidgetStateProperty.all(const Size(FlickTokens.minTouchTarget, FlickTokens.minTouchTarget)));
 final _tvFigures = monoStyle.copyWith(fontSize: FlickTv.meta.fontSize, height: FlickTv.meta.height);
 
 /// What the file holds, as a ledger of figures: the number reads first, the label under it.

@@ -1320,7 +1320,7 @@ class _PosterPressState extends State<PosterPress> {
     final still = MediaQuery.disableAnimationsOf(context);
     return AnimatedScale(scale: _down && !still ? 0.97 : 1,
       duration: still ? Duration.zero : FlickTokens.stateDuration, curve: FlickTokens.curveIn,
-      child: InkWell(onTap: widget.onTap, canRequestFocus: false, excludeFromSemantics: true,
+      child: InkWell(onTap: widget.onTap, canRequestFocus: false, excludeFromSemantics: true, // stock:allow poster/row ripple, follow-up
         borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
         onTapDown: widget.onTap == null ? null : (_) { _set(true); widget.onDown?.call(); },
         onTapUp: widget.onTap == null ? null : (_) => _set(false),
