@@ -86,7 +86,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   void _arm() {
     _timer?.cancel();
     if (widget.modal || !_bar || !widget.playing || widget.panel || _scrub != null || _card.hasFocus || widget.error != null) return;
-    _timer = Timer(const Duration(milliseconds: 2500), _hide);
+    _timer = Timer(const Duration(seconds: 1), _hide);
   }
 
   void _show({bool focus = true}) {
@@ -113,7 +113,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     _timer?.cancel();
     if (!mounted || widget.modal || widget.panel || widget.error != null) return;
     setState(() => _bar = false);
-    _keys.requestFocus();
+    // A popover (the Refresh menu) keeps its focus.
+    if (ModalRoute.of(context)?.isCurrent ?? true) _keys.requestFocus();
   }
 
   void _panelFocus() {
@@ -484,6 +485,9 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       if (!didPop) { widget.panel ? widget.onCloseTracks() : _hide(); }
     },
     child: MouseRegion(onHover: device.desktop ? (_) => _pointerShow() : null,
+      // The pointer leaves with the toolbar.
+      cursor: device.desktop && !_bar && !widget.modal && !widget.panel && widget.error == null
+          ? SystemMouseCursors.none : MouseCursor.defer,
       child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: device.desktop ? _pointerTap : null,
       onSecondaryTapDown: device.desktop ? _refreshMenu : null,
       child: Focus(focusNode: _keys, autofocus: true, skipTraversal: true, onKeyEvent: _key,

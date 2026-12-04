@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -250,7 +251,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('desktop shortcuts act without revealing, Tab reveals and activity restarts 2.5 seconds', (tester) async {
+  testWidgets('desktop shortcuts act without revealing, Tab reveals and activity restarts 1 second', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final h = await pump(tester);
     h.currentState!.enableAll();
@@ -262,12 +263,12 @@ void main() {
     expect(h.currentState!.captionCalls, 1);
     expect(find.byIcon(Icons.pause), findsNothing);
     await key(tester, LogicalKeyboardKey.tab);
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.byIcon(Icons.pause), findsOneWidget);
     await key(tester, LogicalKeyboardKey.arrowRight);
-    await tester.pump(const Duration(seconds: 2));
-    expect(find.byIcon(Icons.pause), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byIcon(Icons.pause), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.byIcon(Icons.pause).hitTestable(), findsNothing);
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'Player keys');
     await tester.pumpAndSettle();
@@ -322,7 +323,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     await pump(tester);
     await key(tester, LogicalKeyboardKey.tab);
-    await tester.pump(const Duration(milliseconds: 2500));
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
@@ -397,7 +398,7 @@ void main() {
     expect(h.currentState!.seeks, hasLength(1));
     expect(h.currentState!.seeks.single.inSeconds, closeTo(450, 5));
     await mouse.moveTo(tester.getCenter(find.byIcon(Icons.skip_next).last));
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.byIcon(Icons.skip_next), findsWidgets);
     await tester.tap(find.byIcon(Icons.skip_next).last);
     await tester.pump();
@@ -433,7 +434,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('desktop Back fades after 2.5 seconds even while hovered and reveals on motion', (tester) async {
+  testWidgets('desktop Back and the cursor fade after 1 second even while hovered and reveals on motion', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final h = await pump(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -443,15 +444,18 @@ void main() {
     final button = find.byTooltip('Back');
     expect(tester.getSize(button), const Size(48, 48));
     await mouse.moveTo(tester.getCenter(button));
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 900));
     expect(button.hitTestable(), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 500));
+    expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), isNot(SystemMouseCursors.none));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(button.hitTestable(), findsNothing);
     await tester.pumpAndSettle();
     expect(button, findsNothing);
+    expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.none);
     await mouse.moveTo(const Offset(401, 250));
     await tester.pumpAndSettle();
     expect(button, findsOneWidget);
+    expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), isNot(SystemMouseCursors.none));
     await tester.tap(button);
     await tester.pump();
     expect(h.currentState!.exits, 1);

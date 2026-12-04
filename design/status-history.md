@@ -1,5 +1,11 @@
 # Flick: work history
 
+## Player controls hide after 1 s; Windows cursor hides with them (2026-12-04, `main`, uncommitted)
+
+- **Built:** phone media_kit `controlsHoverDuration` and the shared Windows/TV toolbar timer (`TvPlayerControls._arm`) go from 2.5 s to 1 s. On desktop the player's `MouseRegion` sets `SystemMouseCursors.none` while the toolbar is hidden (not over a panel, modal or error); mouse motion brings both back. `_hide` no longer pulls focus from a popover above the player (the Refresh menu lost Enter once the shorter timer fired while it was open).
+- **Checks:** `flutter analyze lib test` clean; `tv_player_test` + `player_screen_test` 112 pass; timings in `tv_player_test` updated to the 1 s spec and a cursor assertion added (fails with the cursor change set aside).
+- **Not verified:** real Windows mouse/cursor and phone swipe feel; full suite not run; no installation.
+
 ## December improvements (2026-12-04, `main`)
 
 - **Merged:** `improvements-dec` into `main` (1f6f747), built from eight branches `imp/*` (one worktree each, Sonnet builders, orchestrator review and integration). The uncommitted Live league chips work on `main` was left untouched; this entry alone was committed.

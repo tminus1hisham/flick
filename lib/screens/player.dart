@@ -4252,7 +4252,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
     );
     final theme = MaterialVideoControlsThemeData(
-      controlsHoverDuration: const Duration(milliseconds: 2500),
+      controlsHoverDuration: const Duration(seconds: 1),
       displaySeekBar: !widget.live,
       topButtonBar: bar,
       topButtonBarMargin: EdgeInsets.zero,
