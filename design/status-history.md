@@ -1,5 +1,11 @@
 # Flick: work history
 
+## Windows installation with the Live league chips (2026-12-04, `main` 0c8af7f)
+
+- **Committed:** the Live league chips with badges (0c8af7f) after `flutter analyze lib test` (clean) and `live_test` + `multiview_test` (56 pass).
+- **Installed:** release built from the main checkout (`build/release-chips-windows-build.log`; the first attempt failed on missing `windows/flutter/ephemeral/cpp_client_wrapper` sources and passed on retry after `flutter pub get`), copied by `build/install-desktop-chips.ps1` (backup `build/desktop-before-chips-20261204-230041/`, receipt `build/desktop-update-receipt.json`; 36 files and `app.so` hash matched, responsive window). Contains the 1 s controls and `lang-audio-retry` too.
+- **Not verified:** badges loading from TheSportsDB in the running app; full suite not run.
+
 ## Windows installation of the 1 s controls and `lang-audio-retry` (2026-12-04, `main` b62802d)
 
 - **Merged:** the 1 s player-controls change (bc72001) and `lang-audio-retry` (one conflict each in `player.dart` dispose and this file, both sides kept) into `main`; analysis clean, 175 affected player/companion/settings tests pass. The other unmerged branches (`stock-*` design experiments, `build/quicklook-gpu`'s merge commit) were left alone; the main checkout's uncommitted Live league chips were left out of the commit and the build.
