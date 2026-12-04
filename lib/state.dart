@@ -38,8 +38,12 @@ Addons addons = Addons();
 
 class Settings {
   late SharedPreferences _prefs;
+  var _loaded = false;
 
-  Future<void> load() async => _prefs = await SharedPreferences.getInstance();
+  Future<void> load() async {
+    _prefs = await SharedPreferences.getInstance();
+    _loaded = true;
+  }
 
   /// Up Next counts down and plays the next episode on its own; off, it waits for a tap.
   bool get autoplayNext => _prefs.getBool('autoplayNext') ?? true;
@@ -149,6 +153,13 @@ class Settings {
   bool get dialogueBoost => _prefs.getBool('dialogueBoost') ?? false;
   Future<void> saveDialogueBoost(bool on) async {
     if (!await _prefs.setBool('dialogueBoost', on)) throw StateError('Could not save dialogue boost preference');
+  }
+
+  /// Blurs the pictures of episodes not yet watched.
+  /// Off until [load] has run: episode rows read it, and Title screens are built in tests without Settings.
+  bool get hideSpoilers => _loaded && (_prefs.getBool('hideSpoilers') ?? false);
+  Future<void> saveHideSpoilers(bool on) async {
+    if (!await _prefs.setBool('hideSpoilers', on)) throw StateError('Could not save spoiler preference');
   }
 
   /// Smarter subtitles (Settings > Language > Subtitle options). Spec: design/player-preferences.md.
