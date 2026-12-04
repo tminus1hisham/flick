@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../kit/cached_image.dart';
 import '../kit/hover_icon.dart';
 import '../kit/focus.dart';
 import '../kit/choice.dart';
@@ -20,10 +21,22 @@ typedef LivePlayerLauncher = Future<void> Function(BuildContext context, String 
 enum _PresetField { league, name, either }
 
 class _LivePreset {
-  const _LivePreset(this.label, {this.aliases = const [], this.field = _PresetField.league});
+  const _LivePreset(this.label, {this.aliases = const [], this.field = _PresetField.league, this.logo, this.onLight = false});
   final String label;
   final List<String> aliases;
   final _PresetField field;
+
+  /// TheSportsDB badge (`league/badge/<file>` or `team/badge/<file>`), pinned 2026-11-30 from its lookup API.
+  final String? logo;
+  /// The badge is drawn for white paper (dark marks), so it sits on the light disc instead of the dark one.
+  final bool onLight;
+  String? get logoUrl => logo == null ? null : 'https://r2.thesportsdb.com/images/media/$logo.png/small';
+
+  /// Shown while the badge loads, offline, or when there is none: the label's capitals (EPL, F1, TF) or its first letter.
+  String get monogram {
+    final caps = label.replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    return caps.length > 4 ? caps.substring(0, 3) : caps.length > 1 ? caps : label[0].toUpperCase();
+  }
 
   static String _normalize(String text) => text.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
 
@@ -39,31 +52,42 @@ class _LivePreset {
 }
 
 const _livePresets = <int, List<_LivePreset>>{
-  1: [_LivePreset('EPL', aliases: ['Premier League', 'English Premier League']),
-    _LivePreset('La Liga', aliases: ['LaLiga']), _LivePreset('Champions League'),
-    _LivePreset('Man United', aliases: ['Manchester United', 'Man Utd'], field: _PresetField.name),
-    _LivePreset('Arsenal', field: _PresetField.name), _LivePreset('Liverpool', field: _PresetField.name)],
-  2: [_LivePreset('NBA'), _LivePreset('WNBA'), _LivePreset('EuroLeague', aliases: ['Euro League'])],
-  3: [_LivePreset('ATP'), _LivePreset('WTA'), _LivePreset('Wimbledon', field: _PresetField.either)],
-  4: [_LivePreset('MLB'), _LivePreset('NPB')],
-  6: [_LivePreset('IPL', aliases: ['Indian Premier League']), _LivePreset('Test', aliases: ['Tests'], field: _PresetField.either),
+  1: [_LivePreset('EPL', aliases: ['Premier League', 'English Premier League'], logo: 'league/badge/gasy9d1737743125', onLight: true),
+    _LivePreset('La Liga', aliases: ['LaLiga'], logo: 'league/badge/ja4it51687628717'),
+    _LivePreset('Champions League', logo: 'league/badge/facv1u1742998896'),
+    _LivePreset('Man United', aliases: ['Manchester United', 'Man Utd'], field: _PresetField.name, logo: 'team/badge/xzqdr11517660252'),
+    _LivePreset('Arsenal', field: _PresetField.name, logo: 'team/badge/uyhbfe1612467038'),
+    _LivePreset('Liverpool', field: _PresetField.name, logo: 'team/badge/kfaher1737969724')],
+  2: [_LivePreset('NBA', logo: 'league/badge/frdjqy1536585083'), _LivePreset('WNBA', logo: 'league/badge/47llb31573154455'),
+    _LivePreset('EuroLeague', aliases: ['Euro League'], logo: 'league/badge/7xjtuy1554397263')],
+  3: [_LivePreset('ATP', logo: 'league/badge/q7aej51769857150'), _LivePreset('WTA', logo: 'league/badge/bddhun1768230678', onLight: true),
+    _LivePreset('Wimbledon', field: _PresetField.either)],
+  4: [_LivePreset('MLB', logo: 'league/badge/c5r83j1521893739'), _LivePreset('NPB', logo: 'league/badge/lk85rg1575038781')],
+  6: [_LivePreset('IPL', aliases: ['Indian Premier League'], logo: 'league/badge/gaiti11741709844', onLight: true),
+    _LivePreset('Test', aliases: ['Tests'], field: _PresetField.either),
     _LivePreset('ODI', aliases: ['One Day International'], field: _PresetField.either),
     _LivePreset('T20', aliases: ['Twenty20', 'T20I'], field: _PresetField.either)],
-  7: [_LivePreset('Formula 1', aliases: ['Formula One', 'F1'], field: _PresetField.either),
-    _LivePreset('MotoGP', aliases: ['Moto GP'], field: _PresetField.either), _LivePreset('NASCAR', field: _PresetField.either)],
-  8: [_LivePreset('Six Nations', aliases: ['6 Nations']), _LivePreset('Premiership'), _LivePreset('NRL')],
-  9: [_LivePreset('NFL'), _LivePreset('College football', aliases: ['NCAA'])],
-  10: [_LivePreset('AFL'), _LivePreset('AFLW')],
-  11: [_LivePreset('NHL'), _LivePreset('KHL')],
+  7: [_LivePreset('Formula 1', aliases: ['Formula One', 'F1'], field: _PresetField.either, logo: 'league/badge/g8cofl1513623681'),
+    _LivePreset('MotoGP', aliases: ['Moto GP'], field: _PresetField.either, logo: 'league/badge/gg3c201768486075'),
+    _LivePreset('NASCAR', field: _PresetField.either, logo: 'league/badge/spqryk1581101437')],
+  8: [_LivePreset('Six Nations', aliases: ['6 Nations'], logo: 'league/badge/7h1wr91738670253'),
+    _LivePreset('Premiership', logo: 'league/badge/r59qxy1755025703'), _LivePreset('NRL', logo: 'league/badge/g5ocbs1777721333')],
+  9: [_LivePreset('NFL', logo: 'league/badge/0z0j131793688031'),
+    _LivePreset('College football', aliases: ['NCAA'], logo: 'league/badge/hm3cyr1758455622')],
+  10: [_LivePreset('AFL', logo: 'league/badge/wvx4721525519372'), _LivePreset('AFLW', logo: 'league/badge/4grr341659039857')],
+  11: [_LivePreset('NHL', logo: 'league/badge/4cem2k1619616539'), _LivePreset('KHL', logo: 'league/badge/tfmf8l1615492008')],
   12: [_LivePreset('BWF'), _LivePreset('All England', field: _PresetField.either)],
-  13: [_LivePreset('Nations League', aliases: ['VNL']), _LivePreset('SuperLega', aliases: ['Super Lega'])],
-  14: [_LivePreset('UFC', field: _PresetField.either), _LivePreset('Boxing', field: _PresetField.either),
-    _LivePreset('WWE', field: _PresetField.either)],
+  13: [_LivePreset('Nations League', aliases: ['VNL']), _LivePreset('SuperLega', aliases: ['Super Lega'], logo: 'league/badge/vydgs81785498499')],
+  14: [_LivePreset('UFC', field: _PresetField.either, logo: 'league/badge/bewnz31717531281'),
+    _LivePreset('Boxing', field: _PresetField.either, logo: 'league/badge/j14hx41784791003'),
+    _LivePreset('WWE', field: _PresetField.either, logo: 'league/badge/ywtxyv1453504109')],
   15: [_LivePreset('Tour de France', field: _PresetField.either), _LivePreset('Giro', field: _PresetField.either),
     _LivePreset('Vuelta', field: _PresetField.either)],
+  // Handball: these are not the football competitions, so they keep monograms.
   16: [_LivePreset('Bundesliga'), _LivePreset('Champions League')],
-  17: [_LivePreset('PGA Tour'), _LivePreset('LPGA'), _LivePreset('DP World Tour')],
-  18: [_LivePreset('PDC'), _LivePreset('Premier League')],
+  17: [_LivePreset('PGA Tour', logo: 'league/badge/quvqqr1423564787'), _LivePreset('LPGA'),
+    _LivePreset('DP World Tour', logo: 'league/badge/3cj95h1778512316')],
+  18: [_LivePreset('PDC', logo: 'league/badge/isf07m1555602216'), _LivePreset('Premier League')],
   19: [_LivePreset('Diamond League'), _LivePreset('World Championships', field: _PresetField.either)],
   90: [_LivePreset('Snooker', field: _PresetField.either), _LivePreset('Table tennis', field: _PresetField.either),
     _LivePreset('Esports', aliases: ['E sports'], field: _PresetField.either)],
@@ -187,8 +211,8 @@ class _LiveTabState extends State<LiveTab> {
         padding: EdgeInsets.symmetric(vertical: 6, horizontal: context.tv ? 6 : 0),
         child: Row(children: [for (final preset in <_LivePreset?>[null, ..._livePresets[_sport]!]) Padding(
           padding: const EdgeInsets.only(right: 8),
-          child: FlickChoice(label: Text(preset?.label ?? 'All'), selected: _preset == preset,
-            onSelected: (_) => setState(() => _preset = preset)),
+          child: LeagueChip(label: preset?.label ?? 'All', mark: _LeagueMark(preset), selected: _preset == preset,
+            onSelected: () => setState(() => _preset = preset)),
         )]),
       ),
       const SizedBox(height: 12),
@@ -236,6 +260,66 @@ class _LiveTabState extends State<LiveTab> {
         ),
       ),
     )));
+  }
+}
+
+/// A league or club shortcut under the sport row: a pill with its badge and name. Selection fills the pill and adds
+/// the house slash; the 48 dp target includes the space above and below the pill.
+class LeagueChip extends StatelessWidget {
+  const LeagueChip({required this.label, required this.mark, required this.selected, required this.onSelected, super.key});
+  final String label;
+  final Widget mark;
+  final bool selected;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected, inMutuallyExclusiveGroup: true,
+    child: RevealArea(child: FocusFrame.button(compact: false, radius: FlickTokens.pillRadius, onActivate: onSelected,
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.stateDuration,
+        curve: FlickTokens.curveIn,
+        constraints: const BoxConstraints(minHeight: 36),
+        padding: const EdgeInsetsDirectional.fromSTEB(5, 5, 14, 5),
+        decoration: BoxDecoration(
+          color: selected ? FlickTokens.surface2 : FlickTokens.surface1,
+          border: Border.all(color: selected ? FlickTokens.outline : FlickTokens.surface1),
+          borderRadius: BorderRadius.circular(FlickTokens.pillRadius)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          mark, const SizedBox(width: 8),
+          if (selected) ...[const SlashMarker(), const SizedBox(width: 6)],
+          Text(label, style: (context.tv ? FlickTv.body : FlickText.button).copyWith(
+            color: selected ? FlickTokens.textPrimary : FlickTokens.textSecondary)),
+        ]),
+      )),
+    )),
+  );
+}
+
+/// The round badge in a [LeagueChip]: the league's logo on a dark disc (light for [_LivePreset.onLight]), its
+/// monogram until that loads or when offline, or a grid for All.
+class _LeagueMark extends StatelessWidget {
+  const _LeagueMark(this.preset);
+  final _LivePreset? preset;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.textScalerOf(context).scale(context.tv ? 30 : 26);
+    final preset = this.preset, url = preset?.logoUrl;
+    final light = url != null && preset!.onLight;
+    Widget monogram() => Padding(padding: EdgeInsets.all(size * .18), child: Center(child: FittedBox(fit: BoxFit.scaleDown,
+      // RichText, so the chip's own label stays the only Text reading "NBA".
+      child: RichText(text: TextSpan(text: preset!.monogram,
+        style: FlickText.smallLabel.copyWith(fontWeight: FontWeight.w800, height: 1, color: light ? FlickTokens.background : FlickTokens.textPrimary))))));
+    return ExcludeSemantics(child: Container(width: size, height: size,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: preset == null ? FlickTokens.surface2 : light ? FlickTokens.logoTile : FlickTokens.background),
+      child: preset == null ? Icon(Icons.apps_rounded, size: size * .58, color: FlickTokens.textSecondary)
+        : url == null ? monogram()
+        : Image(image: CachedImage(url), fit: BoxFit.contain,
+          frameBuilder: (_, image, frame, sync) => frame == null && !sync ? monogram()
+            : Padding(padding: EdgeInsets.all(size * .13), child: image),
+          errorBuilder: (_, _, _) => monogram()),
+    ));
   }
 }
 

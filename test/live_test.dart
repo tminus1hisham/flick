@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flick/kit/focus.dart';
-import 'package:flick/kit/choice.dart';
 import 'package:flick/kit/refresh.dart';
 import 'package:flick/live.dart';
 import 'package:flick/playback.dart';
@@ -143,7 +142,7 @@ void main() {
       client.pending[1]!.complete([event('Arsenal vs Liverpool'), event('City vs Town', league: 'La Liga')]);
       await refresh; await tester.pumpAndSettle();
       expect(find.text('Arsenal vs Liverpool'), findsOneWidget);
-      expect(tester.widget<FlickChoice>(find.ancestor(of: find.text('EPL'), matching: find.byType(FlickChoice))).selected, true);
+      expect(tester.widget<LeagueChip>(find.ancestor(of: find.text('EPL'), matching: find.byType(LeagueChip))).selected, true);
       await choose(tester, 'La Liga');
       expect(find.text('No games match your filters.'), findsOneWidget);
       expect(find.text('EPL'), findsOneWidget);
@@ -161,7 +160,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('City basketball'), findsOneWidget);
       expect(find.text('EPL'), findsNothing);
-      expect(tester.widget<FlickChoice>(find.ancestor(of: find.text('All'), matching: find.byType(FlickChoice))).selected, true);
+      expect(tester.widget<LeagueChip>(find.ancestor(of: find.text('All'), matching: find.byType(LeagueChip))).selected, true);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'City');
       expect(client.requests, [1, 1, 2]);
       expect(tester.takeException(), isNull);
@@ -175,8 +174,8 @@ void main() {
       await pump(tester, client, tv: tv);
       client.pending[1]!.complete([event('Liverpool vs Town')]);
       await tester.pumpAndSettle();
-      final last = find.ancestor(of: find.text('Liverpool'), matching: find.byType(FlickChoice));
-      final first = find.ancestor(of: find.text('All'), matching: find.byType(FlickChoice));
+      final last = find.ancestor(of: find.text('Liverpool'), matching: find.byType(LeagueChip));
+      final first = find.ancestor(of: find.text('All'), matching: find.byType(LeagueChip));
       final frame = find.descendant(of: first, matching: find.byType(FocusableActionDetector)).first;
       tester.widget<FocusableActionDetector>(frame).focusNode!.requestFocus();
       await tester.pumpAndSettle();
@@ -189,7 +188,7 @@ void main() {
       expect(tester.getSize(last).height, greaterThanOrEqualTo(48));
       await tester.sendKeyEvent(tv ? LogicalKeyboardKey.select : LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(tester.widget<FlickChoice>(last).selected, true);
+      expect(tester.widget<LeagueChip>(last).selected, true);
       expect(tester.getSemantics(last).getSemanticsData().flagsCollection.isSelected.toBoolOrNull(), true);
       expect(find.text('Liverpool vs Town'), findsOneWidget);
       expect(client.requests, [1]);

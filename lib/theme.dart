@@ -18,6 +18,8 @@ abstract final class FlickTokens {
   static const danger = Color(0xFFD6B3FF);
   static const activeMarker = accent;
   static const flickMark = accent;
+  /// The light disc behind the league badges drawn for white paper (dark marks that vanish on [background]).
+  static const logoTile = textPrimary;
 
   static const grid = 4.0;
   static const pageGutter = 20.0;
@@ -25,6 +27,8 @@ abstract final class FlickTokens {
   static const sectionGap = 28.0;
   static const artworkRadius = 8.0;
   static const controlRadius = 12.0;
+  /// Half the 48 dp target: any control up to that height reads as a pill.
+  static const pillRadius = 24.0;
   static const modalRadius = 24.0;
   static const minTouchTarget = 48.0;
   static const streamQualityWidth = 60.0;
