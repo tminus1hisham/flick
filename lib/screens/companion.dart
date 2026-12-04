@@ -122,15 +122,16 @@ class _CompanionSheetState extends State<_CompanionSheet> {
     finally { if (mounted) setState(() => _busy = false); }
   }
 
-  Future<void> _subtitles() async {
+  /// [key] is the state's track list and the command that picks from it: 'captions' or 'audio'.
+  Future<void> _tracks(String key) async {
     final session = companion.current['session'];
     final id = await showFlickSheet<String>(context, (sheet) => ListenableBuilder(listenable: companion, builder: (_, _) =>
-      InitialFocus(child: FlickTaskPanel(title: 'Subtitles', details: [
-        for (final caption in companion.current['captions'] as List? ?? const [])
+      InitialFocus(child: FlickTaskPanel(title: key == 'audio' ? 'Audio' : 'Subtitles', details: [
+        for (final caption in companion.current[key] as List? ?? const [])
           FlickChoice(label: Text(caption['label'] as String), selected: caption['selected'] == true,
             autofocus: caption['selected'] == true, onSelected: (_) => Navigator.pop(sheet, caption['id'] as String)),
       ], actions: [TextButton(onPressed: () => Navigator.pop(sheet), child: const Text('Close'))]))));
-    if (id != null && mounted) await _run(() async { await companion.send('subtitle', args: {'id': id}, session: session); });
+    if (id != null && mounted) await _run(() async { await companion.send(key == 'audio' ? 'audio' : 'subtitle', args: {'id': id}, session: session); });
   }
 
   @override
@@ -169,8 +170,12 @@ class _CompanionSheetState extends State<_CompanionSheet> {
           if (s['canControl'] == true) Row(children: [const Expanded(child: Text('Player volume')), Text('${(s['volume'] as num? ?? 100).round()}%', style: monoStyle),
             _RemoteButton(action: 'volume', args: {'volume': ((s['volume'] as num? ?? 100) - 5).clamp(0, 100)}, icon: Icons.remove, label: 'Decrease player volume'),
             _RemoteButton(action: 'volume', args: {'volume': ((s['volume'] as num? ?? 100) + 5).clamp(0, 100)}, icon: Icons.add, label: 'Increase player volume')]),
+          // One track is no choice.
+          if (s['audio'] case final List audio when audio.length > 1)
+            TextButton(onPressed: _busy ? null : () => _tracks('audio'),
+              child: Text('Audio · ${audio.where((c) => c['selected'] == true).firstOrNull?['label'] ?? 'Choose'}')),
           if (s['captions'] case final List captions when captions.isNotEmpty)
-            TextButton(onPressed: _busy ? null : _subtitles,
+            TextButton(onPressed: _busy ? null : () => _tracks('captions'),
               child: Text('Subtitles · ${captions.where((c) => c['selected'] == true).firstOrNull?['label'] ?? 'Choose'}')),
         ],
         if (playback != null) Text([playback.title, ?playback.subtitle].join(' · '), style: FlickText.cardTitle),

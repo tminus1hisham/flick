@@ -140,7 +140,7 @@ class Settings {
     return _prefs.setString('streamMarks', jsonEncode(marks));
   }
 
-  /// A language code, 'original' for the release's own default track, or null for the engine's choice.
+  /// A language code, or 'original' for the release's own default track. Null means English (defaultLanguage).
   String? get audioLanguage => _prefs.getString('audioLanguage');
 
   /// Two-channel output, for boxes that play surround video without sound. Applies from the next video.
@@ -179,7 +179,7 @@ class Settings {
     if (!await _prefs.setBool(key, on)) throw StateError('Could not save subtitle option');
   }
 
-  /// A language code, 'off', or null to use the device-language default.
+  /// A language code, 'off', or null for English captions when the audio isn't English.
   String? get subtitleLanguage => _prefs.getString('subtitleLanguage');
 
   /// A null [language] returns to the default.

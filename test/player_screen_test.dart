@@ -639,9 +639,18 @@ void main() {
     await refreshKey(tester);
     expect(engine.opened.length, 2);
     engine.failOpen = true;
+    engine.idle = true; // as mpv is after a failed load
     engine.openHold!.complete();
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 5; i++) { await tester.pump(const Duration(milliseconds: 50)); }
+    // A reload that can't connect is retried silently first, from the same position.
+    for (final wait in [2, 4, 6]) {
+      expect(failed, findsNothing);
+      await tester.pump(Duration(seconds: wait));
+      for (var i = 0; i < 5; i++) { await tester.pump(const Duration(milliseconds: 50)); }
+    }
     expect(failed, findsOneWidget);
+    expect(engine.opened.length, 5);
+    expect(engine.opened.last.start, const Duration(minutes: 10));
     expect(history.position(_film.type, _film.videoId), const Duration(minutes: 10));
     await close(tester);
     debugDefaultTargetPlatformOverride = null;
@@ -818,6 +827,25 @@ void main() {
     expect(companionPlayback.snapshot.toString(), isNot(contains('https://example.test/film.mp4')));
     await close(tester);
     await expectLater(command('pause'), throwsA(isA<CompanionException>()));
+  });
+
+  testWidgets('phone audio command picks a track by its published id', (tester) async {
+    device.tv = true;
+    engine.state = engine.state.copyWith(
+      tracks: Tracks(audio: [AudioTrack.auto(), const AudioTrack('1', 'English', 'en'), const AudioTrack('2', 'Japanese', 'ja')]),
+      track: const Track(audio: AudioTrack('1', 'English', 'en')),
+    );
+    await open(tester);
+    await playTo(tester, const Duration(seconds: 20));
+    final session = companionPlayback.session;
+    final audio = companionPlayback.snapshot['audio'] as List;
+    expect([for (final a in audio) a['label']], ['English', 'Japanese']);
+    expect([for (final a in audio) a['selected']], [true, false]);
+    await companionPlayback.handle({'session': session, 'action': 'audio', 'args': {'id': audio.last['id']}});
+    expect(engine.audioChanges.last, '2');
+    await expectLater(companionPlayback.handle({'session': session, 'action': 'audio', 'args': {'id': 'stale'}}),
+      throwsA(isA<CompanionException>()));
+    await close(tester);
   });
 
   testWidgets('handoff state waits for advancing playback and keeps the start request', (tester) async {
@@ -1348,6 +1376,34 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a title that never connects retries silently three times, then offers Retry', (tester) async {
+    final starter = _Starter()..failFirst = 99;
+    await open(tester, starter: starter);
+    expect(starter.starts, 1);
+    for (final (wait, starts) in [(2, 2), (4, 3), (6, 4)]) {
+      expect(failed, findsNothing, reason: 'still retrying silently before start $starts');
+      await tester.pump(Duration(seconds: wait));
+      await tester.pump();
+      expect(starter.starts, starts);
+    }
+    expect(failed, findsOneWidget);
+    expect(engine.opened, isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('a silent retry that connects plays without ever showing the failure', (tester) async {
+    final starter = _Starter()..failFirst = 2;
+    await open(tester, starter: starter);
+    for (final wait in [2, 4]) {
+      expect(failed, findsNothing);
+      await tester.pump(Duration(seconds: wait));
+      await tester.pump();
+    }
+    expect(failed, findsNothing);
+    expect(engine.opened.single.url, 'https://example.test/3.mp4');
+    await close(tester);
+  });
+
   testWidgets('an end of file that has cleared a second later is not a failure', (tester) async {
     await open(tester);
     await playTo(tester, const Duration(minutes: 10));
@@ -1403,6 +1459,7 @@ class _Starter extends StreamStarter {
   Completer<void>? gate;
   final chosen = <String>[];
   bool chosenWorks = true;
+  int failFirst = 0;
 
   @override
   Future<List<String>> qualities({Duration? duration}) async => ['1080p', '720p'];
@@ -1412,6 +1469,7 @@ class _Starter extends StreamStarter {
     final n = ++starts;
     if (quality != null) chosen.add(quality);
     await gate?.future;
+    if (n <= failFirst) return null;
     if (quality != null ? !chosenWorks : n == 2) return null;
     const AddonStream stream = (name: null, title: null, infoHash: null, fileIdx: null, url: 'x', externalUrl: null,
         trackers: [], filename: null, headers: {}, subtitles: [], videoSize: null, videoHash: null, bingeGroup: null);

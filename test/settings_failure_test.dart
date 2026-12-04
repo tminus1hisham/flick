@@ -157,11 +157,13 @@ void main() {
     await _pump(tester);
     await _stop(tester, 'Language');
     expect(find.text('Japanese'), findsOneWidget);
-    expect(find.text('Device language'), findsOneWidget);
+    expect(find.text('Automatic (English)'), findsOneWidget);
 
     await tester.tap(find.text('Audio language')); await tester.pumpAndSettle();
-    await tester.tap(find.text('Automatic')); await tester.pumpAndSettle();
+    expect(find.text('Automatic'), findsNothing, reason: 'English is the default; the engine never picks');
+    await tester.tap(find.text('English')); await tester.pumpAndSettle();
     expect(settings.audioLanguage, isNull);
+    expect(find.text('English'), findsOneWidget, reason: 'the row shows the default');
 
     await tester.tap(find.text('Subtitle language')); await tester.pumpAndSettle();
     // The sheet's Off, built last: Stereo audio's row also reads Off.

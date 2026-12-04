@@ -16,7 +16,7 @@ import '../theme.dart';
 import 'backup.dart';
 import 'companion.dart';
 import 'history.dart';
-import 'player.dart' show originalAudio, subtitleLanguageChoices, subtitleLanguageName;
+import 'player.dart' show defaultLanguage, originalAudio, subtitleLanguageChoices, subtitleLanguageName;
 import 'sources.dart';
 import 'subtitle_adjustments.dart' show subtitleView;
 
@@ -155,12 +155,14 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
         onChoose: (value) => Navigator.pop(sheet, (value,))));
 
   Future<void> _pickLanguage({required bool audio}) async {
-    final current = audio ? settings.audioLanguage : settings.subtitleLanguage;
+    // English is the audio default, so a saved 'en' is the same choice.
+    final current = audio ? (settings.audioLanguage == defaultLanguage ? null : settings.audioLanguage) : settings.subtitleLanguage;
     final picked = await _choose<String>(audio ? 'Audio language' : 'Subtitle language', [
-      (null, audio ? 'Automatic' : 'Device language'),
+      (null, audio ? _defaultAudio : _defaultSubtitles),
       if (audio) (originalAudio, 'Original'),
       if (!audio) ('off', 'Off'),
-      for (final (code, name) in subtitleLanguageChoices) (code, name),
+      for (final (code, name) in subtitleLanguageChoices)
+        if (!audio || code != defaultLanguage) (code, name),
     ], current);
     if (picked == null) return;
     await _save(audio ? 'audio' : 'subtitles',
@@ -176,8 +178,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
 
   String _language(String? code, String fallback) =>
       code == null ? fallback : code == 'off' ? 'Off' : code == originalAudio ? 'Original' : subtitleLanguageName(code);
-  String _audioName() => _language(settings.audioLanguage, 'Automatic');
-  String _subtitleName() => _language(settings.subtitleLanguage, 'Device language');
+  static const _defaultAudio = 'English', _defaultSubtitles = 'Automatic (English)';
+  String _audioName() => _language(settings.audioLanguage, _defaultAudio);
+  String _subtitleName() => _language(settings.subtitleLanguage, _defaultSubtitles);
 
   Widget _link(String title, {String? value, IconData? icon, FocusNode? focusNode, required VoidCallback onTap}) => MergeSemantics(
     child: TvControl(child: InkWell(focusNode: focusNode, onTap: onTap, child: LedgerRow(
