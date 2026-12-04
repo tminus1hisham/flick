@@ -1480,11 +1480,18 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _leaveDesktopPip() async {
-    await _pip.exit();
-    if (_pipFromFullscreen) {
-      _pipFromFullscreen = false;
-      await setDesktopFullscreen(true);
+    final restored = await _pip.exit();
+    final fullscreen = _pipFromFullscreen;
+    _pipFromFullscreen = false;
+    if (!restored) {
+      // Fullscreen from a window that never came back would hide the problem.
+      if (mounted) {
+        _controlNotice.value =
+            'The full window didn’t come back. Drag its edge or maximise it.';
+      }
+      return;
     }
+    if (fullscreen) await setDesktopFullscreen(true);
   }
 
   /// Close in the mini player: the full window returns without the player.

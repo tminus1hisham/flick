@@ -1,5 +1,13 @@
 # Flick: work history
 
+## Windows unfocused buffering and PiP return (2026-12-04, `main`)
+
+- **Merged:** `desktop-pip` into `main` (dd01033, no code conflicts; the user's uncommitted Live chips history entry was set aside as a patch and re-applied).
+- **Unfocused playback:** `windows/runner/main.cpp` opts the app process out of Windows power throttling (execution speed and timer resolution, looked up at run time; older systems ignore it). Hypothesis for improvements.md item 33, not yet measured on the laptop.
+- **PiP return:** `DesktopPip::Exit` sanitises the saved placement (never minimized; centred 75% window when the saved one is off-screen or under 480 dp), resizes the Flutter child to the restored client area and returns whether the window came back; `flick-pip` enter/exit state lines go to `flick.log`. `PictureInPicture.exit()` returns that answer; `_leaveDesktopPip` skips fullscreen and shows a notice when it is false.
+- **Checks:** full suite on the merge 1,613 pass / 1 fail: `settings_dial_test` "rows pass behind the curve" (481.5 > 476), which fails identically on the pre-merge `desktop-pip` tree, so it predates this work (`build/pip-merge-full.log`). New regression `a mini window that does not come back...` fails with the Dart fix set aside and passes with it; PiP/player tests 67/67; `flutter analyze lib test` no issues; design gates pass; Windows release builds with no warnings in the changed native files (`build/pip-fix-windows-build.log`).
+- **Not verified:** the real-app PiP return and unfocused playback; the installed copy was open and was left untouched.
+
 ## Windows picture-in-picture (2026-12-03, branch `desktop-pip`)
 
 - **What:** the Windows player gains a Picture-in-picture button beside Fullscreen and a `P` shortcut. The main window becomes a frameless, always-on-top mini player in the bottom-right of its monitor, sized from the work area and shaped to the video. Hover shows Back to full window / Close player / Play-Pause; drag moves, edges and corners resize with the aspect kept; double-click or Esc returns; Space plays/pauses. Return restores the saved placement (including maximized) and fullscreen if it was on; Close returns to the full window without the player; a player leaving while small gives the window back before fullscreen restoration; Auto Next opens the next episode inside the mini window. The mini window's position is remembered for the session. Android PiP is unchanged and shares the `flick/pip` channel.

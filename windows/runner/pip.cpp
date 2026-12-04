@@ -4,6 +4,8 @@
 #include <flutter/standard_method_codec.h>
 
 #include <algorithm>
+#include <cstdarg>
+#include <cstdio>
 #include <string>
 
 using flutter::EncodableMap;
@@ -20,6 +22,29 @@ int Scale(int dp, UINT dpi) { return MulDiv(dp, dpi, 96); }
 
 bool OnSomeMonitor(const RECT& rect) {
   return MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) != nullptr;
+}
+
+// The supervisor copies the engine's stderr into flick.log.
+void Log(const char* format, ...) {
+  char text[256];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(text, sizeof(text), format, args);
+  va_end(args);
+  fprintf(stderr, "flick-pip %s\n", text);
+  fflush(stderr);
+  OutputDebugStringA(text);
+}
+
+std::string Describe(HWND window) {
+  RECT rect{};
+  GetWindowRect(window, &rect);
+  char text[160];
+  snprintf(text, sizeof(text), "rect=%ld,%ld %ldx%ld style=0x%lx zoomed=%d iconic=%d",
+           rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+           static_cast<unsigned long>(GetWindowLong(window, GWL_STYLE)),
+           IsZoomed(window) ? 1 : 0, IsIconic(window) ? 1 : 0);
+  return text;
 }
 
 }  // namespace
@@ -76,6 +101,9 @@ bool DesktopPip::Enter(double aspect) {
   placement_.length = sizeof(WINDOWPLACEMENT);
   if (!GetWindowPlacement(window_, &placement_)) return false;
   style_ = GetWindowLong(window_, GWL_STYLE);
+  Log("enter from %s saved showCmd=%u normal=%ldx%ld", Describe(window_).c_str(),
+      placement_.showCmd, placement_.rcNormalPosition.right - placement_.rcNormalPosition.left,
+      placement_.rcNormalPosition.bottom - placement_.rcNormalPosition.top);
   if (IsZoomed(window_)) ShowWindow(window_, SW_RESTORE);
 
   const UINT dpi = GetDpiForWindow(window_);
@@ -118,15 +146,50 @@ bool DesktopPip::Exit() {
   if (!active_) return true;
   RECT rect;
   if (GetWindowRect(window_, &rect)) last_ = rect;
+  Log("exit from %s", Describe(window_).c_str());
   active_ = false;
   SetWindowLong(window_, GWL_STYLE, style_);
   SetWindowPos(window_, HWND_NOTOPMOST, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
   DwmSetWindowAttribute(window_, kCornerPreference, &kCornerDefault, sizeof(kCornerDefault));
-  SetWindowPlacement(window_, &placement_);
+
+  // Never restore to a minimized state, to a window that is itself mini-player
+  // sized, or to a place no monitor shows (a monitor unplugged meanwhile).
+  WINDOWPLACEMENT restore = placement_;
+  restore.length = sizeof(WINDOWPLACEMENT);
+  if (restore.showCmd != SW_SHOWMAXIMIZED) restore.showCmd = SW_SHOWNORMAL;
+  const UINT dpi = GetDpiForWindow(window_);
+  const RECT& normal = restore.rcNormalPosition;
+  if (!OnSomeMonitor(normal) || normal.right - normal.left < Scale(480, dpi)) {
+    MONITORINFO monitor{sizeof(MONITORINFO)};
+    GetMonitorInfo(MonitorFromWindow(window_, MONITOR_DEFAULTTONEAREST), &monitor);
+    const RECT& work = monitor.rcWork;
+    const int width = (work.right - work.left) * 3 / 4;
+    const int height = (work.bottom - work.top) * 3 / 4;
+    restore.rcNormalPosition = {work.left + ((work.right - work.left) - width) / 2,
+                                work.top + ((work.bottom - work.top) - height) / 2,
+                                work.left + ((work.right - work.left) + width) / 2,
+                                work.top + ((work.bottom - work.top) + height) / 2};
+    restore.showCmd = SW_SHOWNORMAL;
+    Log("exit: saved placement unusable, centring");
+  }
+  SetWindowPlacement(window_, &restore);
+  if (IsIconic(window_)) ShowWindow(window_, SW_RESTORE);
+
+  // The Flutter view is a child window: make sure it fills the restored frame
+  // even if no size message reached it while the frame was changing.
+  RECT client;
+  if (HWND view = GetWindow(window_, GW_CHILD); view && GetClientRect(window_, &client)) {
+    MoveWindow(view, client.left, client.top, client.right - client.left,
+               client.bottom - client.top, TRUE);
+  }
   SetForegroundWindow(window_);
   Notify(false);
-  return true;
+
+  GetWindowRect(window_, &rect);
+  const bool restored = !IsIconic(window_) && rect.right - rect.left >= Scale(480, dpi);
+  Log("exit to %s restored=%d", Describe(window_).c_str(), restored ? 1 : 0);
+  return restored;
 }
 
 void DesktopPip::Notify(bool active) {

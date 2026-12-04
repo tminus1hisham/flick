@@ -47,8 +47,9 @@ class PictureInPicture extends ChangeNotifier {
       await _invoke<bool>('enter', aspect == null ? null : {'aspect': aspect}) ??
       false;
 
-  /// Desktop only: back to the full window.
-  Future<void> exit() async => _invoke<void>('exit');
+  /// Desktop only: back to the full window. False only when the native side
+  /// answers that the window did not come back to a usable size.
+  Future<bool> exit() async => await _invoke<bool>('exit') ?? true;
 
   /// Desktop only: moves the mini window with the pointer that is down.
   Future<void> drag() async => _invoke<void>('drag');

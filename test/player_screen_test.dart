@@ -311,7 +311,8 @@ void main() {
       await tester.pump();
     }
 
-    Future<GlobalKey<NavigatorState>> open(WidgetTester tester, {bool fullscreen = false, bool active = false}) async {
+    Future<GlobalKey<NavigatorState>> open(WidgetTester tester, {bool fullscreen = false, bool active = false,
+        bool? restored}) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       device.tv = true;
       tester.view.physicalSize = const Size(960, 540);
@@ -322,7 +323,7 @@ void main() {
       messenger.setMockMethodCallHandler(pipChannel, (call) async {
         calls.add('pip.${call.method}');
         if (call.method == 'enter') entered = call.arguments;
-        return switch (call.method) { 'supported' || 'enter' => true, 'active' => active, _ => null };
+        return switch (call.method) { 'supported' || 'enter' => true, 'active' => active, 'exit' => restored, _ => null };
       });
       messenger.setMockMethodCallHandler(videoChannel, (call) async { calls.add(call.method); return null; });
       addTearDown(() {
@@ -367,6 +368,23 @@ void main() {
       await native(tester, false);
       expect(find.byType(TvPlayerControls), findsOneWidget);
       expect(desktopFullscreen.value, isTrue);
+      navigator.currentState!.pop();
+      await tester.pump(); await tester.pump(const Duration(seconds: 1));
+      await finish(tester);
+    });
+
+    testWidgets('a mini window that does not come back stays out of fullscreen and says so', (tester) async {
+      final navigator = await open(tester, fullscreen: true, restored: false);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await tester.pump();
+      await native(tester, true);
+      calls.clear();
+      await tester.tap(find.byTooltip('Back to full window'));
+      await tester.pump();
+      await native(tester, false);
+      expect(calls, ['pip.exit']);
+      expect(desktopFullscreen.value, isFalse);
+      expect(find.textContaining('full window didn’t come back'), findsOneWidget);
       navigator.currentState!.pop();
       await tester.pump(); await tester.pump(const Duration(seconds: 1));
       await finish(tester);
