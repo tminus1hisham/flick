@@ -29,11 +29,12 @@ class MediaControls {
     required int positionMs,
     required int durationMs,
     required bool canNext,
+    double rate = 1,
   }) {
     if (_owner != owner) return;
     _send('update', {
       'title': title, 'subtitle': subtitle, 'artwork': artwork, 'playing': playing,
-      'positionMs': positionMs, 'durationMs': durationMs, 'canNext': canNext,
+      'positionMs': positionMs, 'durationMs': durationMs, 'canNext': canNext, 'rate': rate,
     });
   }
 

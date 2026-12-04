@@ -3803,6 +3803,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       positionMs: _pos.inMilliseconds,
       durationMs: state.duration.inMilliseconds,
       canNext: _next != null && !_resolving && !_committed,
+      rate: state.rate,
     );
   }
 

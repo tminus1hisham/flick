@@ -212,6 +212,11 @@ void main() {
     await tester.pump();
     u = lastUpdate();
     expect(u['playing'], isFalse);
+    expect(u['rate'], 1.0);
+    await engine.setRate(2);
+    engine.playing(true);
+    await tester.pump();
+    expect(lastUpdate()['rate'], 2.0);
   });
 
   testWidgets('toggle pauses and seekForward seeks ten seconds on', (tester) async {

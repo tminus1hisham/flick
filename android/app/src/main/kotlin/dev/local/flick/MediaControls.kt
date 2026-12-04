@@ -48,6 +48,7 @@ internal class MediaControls(private val activity: Activity, messenger: BinaryMe
     private var positionMs = 0L
     private var durationMs = 0L
     private var canNext = false
+    private var rate = 1f
     private var receiverRegistered = false
 
     private val receiver = object : BroadcastReceiver() {
@@ -95,6 +96,7 @@ internal class MediaControls(private val activity: Activity, messenger: BinaryMe
         positionMs = (args["positionMs"] as? Number)?.toLong() ?: 0L
         durationMs = (args["durationMs"] as? Number)?.toLong() ?: 0L
         canNext = args["canNext"] == true
+        rate = (args["rate"] as? Number)?.toFloat()?.takeIf { it > 0f } ?: 1f
         val url = (args["artwork"] as? String)?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
         if (url != artworkUrl) {
             artworkUrl = url
@@ -121,7 +123,7 @@ internal class MediaControls(private val activity: Activity, messenger: BinaryMe
                 .setActions(actions)
                 .setState(
                     if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                    positionMs, if (playing) 1f else 0f, SystemClock.elapsedRealtime(),
+                    positionMs, if (playing) rate else 0f, SystemClock.elapsedRealtime(),
                 ).build(),
         )
         notifyPhone(s)
