@@ -234,7 +234,11 @@ class ViewingHistory extends ChangeNotifier {
       changed = changed || fresh;
       if (changed && next != null) _entries[next.key] = _entries.remove(next.key) ?? next;
     } else if (progress.position > Duration.zero) {
-      _entries[progress.key] = progress;
+      // A checkpoint without artwork (a download, the queue, Anime) keeps what an earlier one saved.
+      _entries[progress.key] = previous == null || (progress.poster != null && progress.artwork != null) ? progress
+        : WatchProgress(type: progress.type, videoId: progress.videoId, title: progress.title, subtitle: progress.subtitle,
+            poster: progress.poster ?? previous.poster, artwork: progress.artwork ?? previous.artwork, scope: progress.scope,
+            source: progress.source, position: progress.position, duration: progress.duration, isNext: progress.isNext);
       changed = true;
     }
     // Checkpoints past the end arrive every few seconds, and each would rewrite every mark.
