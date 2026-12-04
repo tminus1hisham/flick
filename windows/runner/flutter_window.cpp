@@ -27,6 +27,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   torrents_ = std::make_unique<Torrents>(flutter_controller_->engine()->messenger());
   pip_ = std::make_unique<DesktopPip>(flutter_controller_->engine()->messenger(), GetHandle());
+  media_ = std::make_unique<MediaControls>(flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -44,6 +45,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   torrents_ = nullptr;
   pip_ = nullptr;
+  media_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -58,6 +60,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // The mini player's frame, minimum size and aspect ratio come first.
   if (pip_) {
     if (auto result = pip_->HandleMessage(hwnd, message, wparam, lparam)) {
+      return *result;
+    }
+  }
+
+  if (media_) {
+    if (auto result = media_->HandleMessage(hwnd, message, wparam, lparam)) {
       return *result;
     }
   }

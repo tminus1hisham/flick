@@ -57,5 +57,15 @@ target_link_libraries(flick_torrents PRIVATE flutter flutter_wrapper_app Libtorr
 target_include_directories(flick_torrents PRIVATE "${CMAKE_SOURCE_DIR}")
 target_link_libraries(${BINARY_NAME} PRIVATE flick_torrents)
 
+# System Media Transport Controls (C++/WinRT from the Windows SDK). Its own library like
+# flick_torrents: C++/WinRT throws exceptions, which apply_standard_settings turns off.
+add_library(flick_media STATIC "media.cpp")
+target_compile_features(flick_media PUBLIC cxx_std_17)
+target_compile_options(flick_media PRIVATE /EHsc /W4)
+target_compile_definitions(flick_media PRIVATE "NOMINMAX" "WIN32_LEAN_AND_MEAN")
+target_link_libraries(flick_media PRIVATE flutter flutter_wrapper_app "windowsapp.lib")
+target_include_directories(flick_media PRIVATE "${CMAKE_SOURCE_DIR}")
+target_link_libraries(${BINARY_NAME} PRIVATE flick_media)
+
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
