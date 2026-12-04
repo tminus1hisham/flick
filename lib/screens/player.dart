@@ -24,6 +24,7 @@ import 'audio_sync_row.dart';
 import '../playback.dart';
 import '../companion.dart';
 import '../companion_playback.dart';
+import '../media_controls.dart';
 import 'companion.dart';
 import '../player_engine.dart';
 import '../desktop_fullscreen.dart';
@@ -830,6 +831,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     companionPlayback.attach(this, _companionState, _companionCommand);
+    if (_mediaOwner) {
+      mediaControls.attach(this, _mediaCommand);
+      _mediaUpdate();
+    }
     final playback = widget.playback;
     _knownMeta =
         playback?.meta ??
@@ -1052,6 +1057,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           if (playing) _openedPaused = false;
           _syncSkip();
           if (_androidPip) _pip.playing(playing);
+          _mediaUpdate();
           if (device.tv) _tvRefresh.value++;
           if (!playing && _lastPlaybackError != null) _checkStopped();
         }),
@@ -1065,6 +1071,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         _player.stream.duration.listen((d) {
           if (d > Duration.zero) _duration = d;
           if (device.tv) _tvRefresh.value++;
+          _mediaUpdate();
           _upNext();
           final t = _torrent, size = _size;
           if (_bitrateSent || t == null || size == null || d.inSeconds <= 0) {
@@ -1086,6 +1093,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           if (mounted && _since != null) setState(() {});
         }),
       )
+      ..add(_player.stream.rate.listen((_) => _mediaUpdate()))
       ..add(_player.stream.error.listen(_showError));
     _init().catchError(_showError);
     if (widget.playback != null && widget.starter == null) _fetchSubtitles();
@@ -1093,6 +1101,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       (next) {
         if (!mounted) return;
         setState(() => _next = next);
+        _mediaUpdate();
         _nextReady = true;
         _nextBar.value++;
         _upNext();
@@ -2999,6 +3008,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void dispose() {
     companionPlayback.detach(this);
+    mediaControls.detach(this);
     _earlyEnd.cancel();
     if (_downloadPriority) {
       _downloadManager
@@ -3745,6 +3755,57 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     _pos = target;
     await _player.seek(target).catchError(_showError);
+    _mediaUpdate();
+  }
+
+  /// Single videos only; Live and the DramaWave feed own their own transport.
+  bool get _mediaOwner => !widget.live && widget.onFeedNext == null;
+
+  /// The system session needs the state, not every position tick: it extrapolates from the last position.
+  void _mediaUpdate() {
+    if (!_mediaOwner || !mounted) return;
+    final p = widget.playback, state = _player.state, poster = p?.poster;
+    mediaControls.update(
+      this,
+      title: p?.title ?? widget.title,
+      subtitle: p?.subtitle,
+      artwork: poster != null && poster.startsWith(RegExp('https?://'))
+          ? poster
+          : null,
+      playing: state.playing,
+      positionMs: _pos.inMilliseconds,
+      durationMs: state.duration.inMilliseconds,
+      canNext: _next != null && !_resolving && !_committed,
+    );
+  }
+
+  Future<void> _mediaCommand(String action, int? positionMs) async {
+    if (!mounted) return;
+    final playing = _player.state.playing, duration = _player.state.duration;
+    switch (action) {
+      case 'play':
+        if (!playing) await _player.playOrPause();
+      case 'pause' || 'stop':
+        if (playing) await _player.pause();
+      case 'toggle':
+        await _player.playOrPause();
+      case 'seekForward':
+        _nudge(10);
+      case 'seekBackward':
+        _nudge(-10);
+      case 'seekTo':
+        if (positionMs != null && duration > Duration.zero) {
+          await _seekTo(
+            Duration(
+              milliseconds: positionMs.clamp(0, duration.inMilliseconds),
+            ),
+          );
+        }
+      case 'next':
+        if (_next != null && !_resolving && !_committed) {
+          await _commit(forced: true);
+        }
+    }
   }
 
   /// media_kit's controls with the double-tap seek layer on top, in the page

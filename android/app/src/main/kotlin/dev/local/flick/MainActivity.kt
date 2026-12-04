@@ -32,6 +32,7 @@ class MainActivity : FlutterActivity() {
     private var moviepireBrowser: MoviepireBrowser? = null
     private var fctv: Fctv? = null
     private var backupFiles: BackupFiles? = null
+    private var mediaControls: MediaControls? = null
     private var trailers: TrailerViewFactory? = null
     private var intro: IntroSound? = null
     private var pip: MethodChannel? = null
@@ -112,6 +113,7 @@ class MainActivity : FlutterActivity() {
         moviepireBrowser = MoviepireBrowser(this, flutterEngine.dartExecutor.binaryMessenger)
         fctv = Fctv(flutterEngine.dartExecutor.binaryMessenger)
         backupFiles = BackupFiles(this, flutterEngine.dartExecutor.binaryMessenger)
+        mediaControls = MediaControls(this, flutterEngine.dartExecutor.binaryMessenger)
         pip = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flick/pip").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -202,6 +204,8 @@ class MainActivity : FlutterActivity() {
         fctv = null
         backupFiles?.dispose()
         backupFiles = null
+        mediaControls?.dispose()
+        mediaControls = null
         super.onDestroy()
     }
 
