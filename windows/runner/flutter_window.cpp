@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "placement.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -27,6 +28,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   torrents_ = std::make_unique<Torrents>(flutter_controller_->engine()->messenger());
   pip_ = std::make_unique<DesktopPip>(flutter_controller_->engine()->messenger(), GetHandle());
+  media_ = std::make_unique<MediaControls>(flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -44,6 +46,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   torrents_ = nullptr;
   pip_ = nullptr;
+  media_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -59,6 +62,26 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (pip_) {
     if (auto result = pip_->HandleMessage(hwnd, message, wparam, lparam)) {
       return *result;
+    }
+  }
+
+  if (media_) {
+    if (auto result = media_->HandleMessage(hwnd, message, wparam, lparam)) {
+      return *result;
+    }
+  }
+
+  // Remember where the user leaves the window (not while it is the mini player
+  // or fullscreen: SaveWindowPlacement skips those).
+  if (!pip_ || !pip_->InMiniMode()) {
+    switch (message) {
+      case WM_EXITSIZEMOVE:
+      case WM_CLOSE:
+        SaveWindowPlacement(hwnd);
+        break;
+      case WM_SIZE:
+        if (wparam == SIZE_MAXIMIZED || wparam == SIZE_RESTORED) SaveWindowPlacement(hwnd);
+        break;
     }
   }
 

@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "media.h"
 #include "pip.h"
 #include "torrents.h"
 #include "win32_window.h"
@@ -36,6 +37,9 @@ class FlutterWindow : public Win32Window {
 
   // Desktop picture-in-picture: the window as a small always-on-top player.
   std::unique_ptr<DesktopPip> pip_;
+
+  // Windows media flyout, media keys and headset buttons.
+  std::unique_ptr<MediaControls> media_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

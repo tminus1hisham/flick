@@ -1,5 +1,6 @@
 // PlayerScreen's own wiring, driven through a fake engine: libmpv can't load in a widget test.
 import 'dart:async';
+import 'dart:io';
 import 'package:flick/desktop_fullscreen.dart';
 
 import 'package:flick/addons.dart';
@@ -32,6 +33,15 @@ class _Downloads extends Downloads {
   Future<void> beginPlayback(Object owner, {int? torrentId}) async {}
   @override
   Future<void> endPlayback(Object owner) async {}
+}
+
+class _SubtitleCalls extends Addons {
+  final calls = <({String? hash, int? size, String? filename})>[];
+  @override
+  Future<List<Subtitle>> subtitles(String type, String videoId, {String? hash, int? size, String? filename}) async {
+    calls.add((hash: hash, size: size, filename: filename));
+    return const [];
+  }
 }
 
 class _CaptionFile extends OfflineSubtitle {
@@ -71,6 +81,9 @@ class FakeEngine implements PlayerEngine {
   int externalAdds = 0;
   bool failSubtitle = false;
   bool failOpen = false;
+
+  /// Property names setProperty throws for, as an mpv build lacking the option or filter would.
+  final failingProperties = <String>{};
   Completer<void>? openHold;
   Map<String, String>? lastHeaders;
   bool? pauseInBackground;
@@ -137,7 +150,10 @@ class FakeEngine implements PlayerEngine {
   Future<String> getProperty(String name) async =>
       name == 'idle-active' || name == 'eof-reached' ? (idle ? 'yes' : 'no') : properties[name] ?? '';
   @override
-  Future<void> setProperty(String name, String value) async => properties[name] = value;
+  Future<void> setProperty(String name, String value) async {
+    if (failingProperties.contains(name)) throw StateError('no such option: $name');
+    properties[name] = value;
+  }
   @override
   Future<void> observeProperty(String name, Future<void> Function(String) listener) async {
     observers[name] = listener;
@@ -191,6 +207,43 @@ void main() {
   });
 
   final failed = find.text("Couldn't play this video");
+
+  group('subtitle file hash', () {
+    late Addons real;
+    late _SubtitleCalls recorder;
+    late Directory dir;
+    setUp(() {
+      real = addons;
+      addons = recorder = _SubtitleCalls();
+      dir = Directory.systemTemp.createTempSync('playerhash');
+    });
+    tearDown(() {
+      addons = real;
+      dir.deleteSync(recursive: true);
+    });
+
+    Future<void> open(WidgetTester tester, String source, {String? downloadId}) async {
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: PlayerScreen(
+        title: 'The Kid', source: source, playback: _film, downloadId: downloadId)));
+      // File reads finish on the real clock, each step needing a pump to continue.
+      for (var i = 0; i < 20 && recorder.calls.isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+    }
+
+    testWidgets('a download sends its hash, size and file name', (tester) async {
+      final file = File('${dir.path}/The Kid.mkv')
+        ..writeAsBytesSync(Uint8List.fromList([for (var i = 0; i < 200000; i++) (i * 31 + 7) & 0xFF]));
+      await open(tester, file.path, downloadId: 'task');
+      expect(recorder.calls, [(hash: '5f9fe02060a3cd40', size: 200000, filename: 'The Kid.mkv')]);
+    });
+
+    testWidgets('a remote stream is not hashed', (tester) async {
+      await open(tester, 'https://example.test/episode.mkv');
+      expect(recorder.calls, [(hash: null, size: null, filename: null)]);
+    });
+  });
 
   testWidgets('DramaWave starts portrait and fit-to-frame, returns to portrait after fullscreen and restores on exit', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -969,6 +1022,76 @@ void main() {
     expect(find.text('Player tools'), findsNothing);
     expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).modal, isFalse);
     await close(tester);
+  });
+
+  group('Dialogue boost', () {
+    const filter = 'lavfi=[dynaudnorm=f=250:g=31:p=0.5:m=10]';
+
+    Future<void> tools(WidgetTester tester) async {
+      device.tv = true;
+      tester.view.physicalSize = const Size(960, 540); tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await open(tester);
+      await playTo(tester, const Duration(minutes: 1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Player tools')); await tester.pumpAndSettle();
+    }
+
+    /// The word beside the row's name, not another row's.
+    Finder state(String word) => find.descendant(
+      of: find.ancestor(of: find.text('Dialogue boost'), matching: find.byType(Row)).first, matching: find.text(word));
+
+    testWidgets('on in settings: opening a video sets the loudness filter', (tester) async {
+      await settings.saveDialogueBoost(true);
+      await open(tester);
+      expect(engine.properties['af'], filter);
+      await close(tester);
+    });
+
+    testWidgets('off in settings: opening a video leaves the audio chain alone', (tester) async {
+      await open(tester);
+      expect(engine.properties.containsKey('af'), isFalse);
+      await close(tester);
+    });
+
+    testWidgets('the Player tools row switches it on and off while playing, and remembers the choice', (tester) async {
+      await tools(tester);
+      expect(find.text('Dialogue boost'), findsOneWidget);
+      await tester.tap(find.text('Dialogue boost')); await tester.pumpAndSettle();
+      expect(engine.properties['af'], filter);
+      expect(settings.dialogueBoost, isTrue);
+      expect(state('On'), findsOneWidget);
+      expect(engine.state.playing, isTrue);
+      await tester.tap(find.text('Dialogue boost')); await tester.pumpAndSettle();
+      expect(engine.properties['af'], '');
+      expect(settings.dialogueBoost, isFalse);
+      expect(state('Off'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape); await tester.pumpAndSettle();
+      await close(tester);
+    });
+
+    testWidgets('a build without the filter keeps playing, reads Off and says so in the row', (tester) async {
+      engine.failingProperties.add('af');
+      await tools(tester);
+      await tester.tap(find.text('Dialogue boost')); await tester.pumpAndSettle();
+      expect(find.text('Dialogue boost is not available on this device.'), findsOneWidget);
+      expect(state('Off'), findsOneWidget);
+      expect(settings.dialogueBoost, isFalse, reason: 'a failed switch-on is not saved');
+      expect(engine.state.playing, isTrue);
+      expect(find.text("Couldn't play this video"), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape); await tester.pumpAndSettle();
+      await close(tester);
+    });
+
+    testWidgets('a saved On that this build refuses reads Off for the session without stopping the video', (tester) async {
+      await settings.saveDialogueBoost(true);
+      engine.failingProperties.add('af');
+      await tools(tester);
+      expect(engine.state.playing, isTrue);
+      expect(state('Off'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape); await tester.pumpAndSettle();
+      await close(tester);
+    });
   });
 
   group('choosing a quality in Player tools', () {

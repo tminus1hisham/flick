@@ -2,10 +2,15 @@
 
 #include <flutter/standard_method_codec.h>
 
+#include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include <windows.h>
+#include <shlobj.h>
 
 #include <flutter/encodable_value.h>
 #include <flutter/method_channel.h>
@@ -17,6 +22,7 @@
 #include <libtorrent/download_priority.hpp>
 #include <libtorrent/magnet_uri.hpp>
 #include <libtorrent/session.hpp>
+#include <libtorrent/session_params.hpp>
 #include <libtorrent/settings_pack.hpp>
 #include <libtorrent/torrent_flags.hpp>
 #include <libtorrent/torrent_handle.hpp>
@@ -34,6 +40,17 @@ struct ChannelError : std::runtime_error {
   ChannelError(std::string code, const std::string& message) : std::runtime_error(message), code(std::move(code)) {}
   std::string code;
 };
+
+// Where the DHT routing table is kept between launches: the app's roaming folder, beside shared_preferences.
+std::filesystem::path DhtFile() {
+  PWSTR roaming = nullptr;
+  std::filesystem::path file;
+  if (SUCCEEDED(::SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &roaming))) {
+    file = std::filesystem::path(roaming) / L"dev.local" / L"flick" / L"torrent-dht.dat";
+  }
+  ::CoTaskMemFree(roaming);
+  return file;
+}
 
 const EncodableValue& Arg(const EncodableMap& args, const char* key) {
   auto it = args.find(EncodableValue(key));
@@ -63,6 +80,12 @@ struct Torrents::Impl {
   // Started on the first add, so the firewall prompt and the listen sockets wait until a torrent is played.
   std::unique_ptr<lt::session> session_;
   std::map<int, lt::torrent_handle> torrents_;
+
+  // Only the DHT routing table is kept (no torrents, settings or peer ids), so the first torrent after a
+  // launch needn't bootstrap from nothing. Saved on shutdown and, from Handle(), every 10 minutes.
+  void SaveDht();
+  std::filesystem::path dht_file_ = DhtFile();
+  std::chrono::steady_clock::time_point last_dht_save_ = std::chrono::steady_clock::now();
   int next_id_ = 1;
 };
 
@@ -89,6 +112,7 @@ Torrents::Impl::~Impl() {
   channel_->SetMethodCallHandler(nullptr);
   // Quits without waiting for trackers to acknowledge the stop, so closing the window is not held up.
   if (session_) {
+    SaveDht();
     lt::session_proxy proxy = session_->abort();
     session_.reset();
   }
@@ -101,9 +125,37 @@ lt::session& Torrents::Impl::Session() {
     // A stopped torrent counts as finished, and libtorrent then drops its seeds and won't redial them for 60 s.
     // Keeping them makes a reopen, or the next episode of a season pack, start at once (Torrents.kt engine()).
     pack.set_bool(lt::settings_pack::close_redundant_connections, false);
-    session_ = std::make_unique<lt::session>(lt::session_params(std::move(pack)));
+    lt::session_params params(std::move(pack));
+    // Only the DHT state is loaded; the pack above stays in charge. A missing or corrupt file reads as empty.
+    std::ifstream in(dht_file_, std::ios::binary);
+    if (in) {
+      const std::vector<char> buf((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      params.dht_state = lt::read_session_params(buf, lt::session_handle::save_dht_state).dht_state;
+    }
+    session_ = std::make_unique<lt::session>(std::move(params));
+    last_dht_save_ = std::chrono::steady_clock::now();
   }
   return *session_;
+}
+
+void Torrents::Impl::SaveDht() {
+  last_dht_save_ = std::chrono::steady_clock::now();
+  if (!session_ || dht_file_.empty()) return;
+  try {
+    const auto flags = lt::session_handle::save_dht_state;
+    const auto buf = lt::write_session_params_buf(session_->session_state(flags), flags);
+    auto tmp = dht_file_;
+    tmp += L".tmp";
+    std::filesystem::create_directories(dht_file_.parent_path());
+    {
+      std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+      out.write(buf.data(), static_cast<std::streamsize>(buf.size()));
+      if (!out.good()) return;
+    }
+    std::filesystem::rename(tmp, dht_file_);  // replaces the old file in one step
+  } catch (const std::exception&) {
+    // Best effort: the next save tries again.
+  }
 }
 
 lt::torrent_handle& Torrents::Impl::Find(const EncodableMap& args) {
@@ -113,6 +165,7 @@ lt::torrent_handle& Torrents::Impl::Find(const EncodableMap& args) {
 }
 
 EncodableValue Torrents::Impl::Handle(const std::string& method, const EncodableMap& args) {
+  if (session_ && std::chrono::steady_clock::now() - last_dht_save_ > std::chrono::minutes(10)) SaveDht();
   if (method == "add") {
     lt::error_code ec;
     lt::add_torrent_params p = lt::parse_magnet_uri(std::get<std::string>(Arg(args, "magnet")), ec);

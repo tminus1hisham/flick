@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../diagnostics.dart';
 import '../kit/dial.dart';
 import '../kit/choice.dart';
 import '../kit/focus.dart';
@@ -319,6 +322,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       if (device.android) BackupRows(onRestored: () { if (mounted) setState(() {}); }),
       if (device.tv) _link('Phone control', icon: Icons.phonelink,
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CompanionSettingsScreen()))),
+      // Only the Windows release writes flick.log, the part of the report worth copying.
+      if (device.desktop) const _DiagnosticsRow(),
     ]),
   ];
 
@@ -510,6 +515,55 @@ class _Choice extends StatelessWidget {
       ),
     )),
   ));
+}
+
+/// Builds the diagnostics report and puts it on the clipboard; the row's own line says how it went.
+class _DiagnosticsRow extends StatefulWidget {
+  const _DiagnosticsRow();
+
+  @override
+  State<_DiagnosticsRow> createState() => _DiagnosticsRowState();
+}
+
+class _DiagnosticsRowState extends State<_DiagnosticsRow> {
+  static const _idle = 'App version, device and recent logs, for reporting a problem';
+  String _line = _idle;
+  bool _busy = false, _failed = false;
+  Timer? _reset;
+
+  Future<void> _copy() async {
+    if (_busy) return;
+    _reset?.cancel();
+    setState(() { _busy = true; _failed = false; _line = 'Gathering…'; });
+    try {
+      await Clipboard.setData(ClipboardData(text: await diagnosticsReport()));
+      if (!mounted) return;
+      setState(() => _line = 'Copied');
+      _reset = Timer(const Duration(seconds: 3), () { if (mounted) setState(() => _line = _idle); });
+    } catch (_) {
+      if (mounted) setState(() { _failed = true; _line = _idle; });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+    MergeSemantics(child: Semantics(liveRegion: true, child: TvControl(child: InkWell(
+      onTap: _copy,
+      child: LedgerRow(title: 'Copy diagnostics', subtitle: _line, crossfade: true,
+        leading: const Icon(Icons.content_copy, color: FlickTokens.textSecondary)),
+    )))),
+    if (_failed)
+      InlineFailure(message: 'Could not copy the diagnostics.', semanticLabel: 'Could not copy the diagnostics. Retry available.',
+        action: TvControl(child: TextButton(onPressed: _copy, child: const Text('Retry')))),
+  ]);
 }
 
 /// A kept-alive page of rows. Always scrollable: normal text fits, and larger text or an error line may not.

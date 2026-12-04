@@ -24,6 +24,7 @@ import 'audio_sync_row.dart';
 import '../playback.dart';
 import '../companion.dart';
 import '../companion_playback.dart';
+import '../media_controls.dart';
 import 'companion.dart';
 import '../player_engine.dart';
 import '../desktop_fullscreen.dart';
@@ -50,6 +51,7 @@ import '../stall.dart';
 import '../state.dart';
 import '../stream_pick.dart';
 import '../stream_start.dart';
+import '../subtitle_hash.dart';
 import '../subtitles.dart';
 import '../swipe_controls.dart';
 import '../offline_subtitles.dart';
@@ -830,6 +832,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     companionPlayback.attach(this, _companionState, _companionCommand);
+    if (_mediaOwner) {
+      mediaControls.attach(this, _mediaCommand);
+      _mediaUpdate();
+    }
     final playback = widget.playback;
     _knownMeta =
         playback?.meta ??
@@ -1052,6 +1058,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           if (playing) _openedPaused = false;
           _syncSkip();
           if (_androidPip) _pip.playing(playing);
+          _mediaUpdate();
           if (device.tv) _tvRefresh.value++;
           if (!playing && _lastPlaybackError != null) _checkStopped();
         }),
@@ -1065,6 +1072,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         _player.stream.duration.listen((d) {
           if (d > Duration.zero) _duration = d;
           if (device.tv) _tvRefresh.value++;
+          _mediaUpdate();
           _upNext();
           final t = _torrent, size = _size;
           if (_bitrateSent || t == null || size == null || d.inSeconds <= 0) {
@@ -1086,6 +1094,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           if (mounted && _since != null) setState(() {});
         }),
       )
+      ..add(_player.stream.rate.listen((_) => _mediaUpdate()))
       ..add(_player.stream.error.listen(_showError));
     _init().catchError(_showError);
     if (widget.playback != null && widget.starter == null) _fetchSubtitles();
@@ -1093,6 +1102,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       (next) {
         if (!mounted) return;
         setState(() => _next = next);
+        _mediaUpdate();
         _nextReady = true;
         _nextBar.value++;
         _upNext();
@@ -2233,6 +2243,31 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// Only a downloaded file or the torrent engine's own stream is hashed, never a remote server.
+  bool get _hashable =>
+      _torrent != null ||
+      widget.downloadId != null && !_source.url.startsWith('http');
+
+  String? get _localName => _torrent == null && _hashable
+      ? _source.url.split(RegExp(r'[\\/]')).last
+      : null;
+
+  // The last successful hash, so Retry and "find online" don't read the file again.
+  ({String url, FileHash file})? _hashed;
+
+  /// Null when an addon already gave a hash, for any other source, or when hashing fails or takes over 15 s.
+  Future<FileHash?> _fileHash() async {
+    final url = _source.url;
+    if (_hash != null || url.isEmpty || !_hashable) return null;
+    final known = _hashed;
+    if (known != null && known.url == url) return known.file;
+    final file = _torrent != null
+        ? await hashUrl(Uri.parse(url), size: _size)
+        : await hashFile(url);
+    if (file != null) _hashed = (url: url, file: file);
+    return file;
+  }
+
   Future<void> _fetchSubtitles({bool force = false}) async {
     if (widget.live) return;
     if (_offlineSubtitle != null && !force) return;
@@ -2244,12 +2279,13 @@ class _PlayerScreenState extends State<PlayerScreen>
       _catalogueError = null;
     });
     try {
+      final file = await _fileHash();
       final entries = await addons.subtitles(
         p.type,
         p.videoId,
-        hash: _hash,
-        size: _size,
-        filename: _filename,
+        hash: _hash ?? file?.hash,
+        size: _size ?? file?.size,
+        filename: _filename ?? _localName,
       );
       if (!mounted) return;
       setState(() {
@@ -2875,6 +2911,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       await mpv.setProperty(k, v);
     }
     if (!mounted) return;
+    if (settings.dialogueBoost) await _setDialogue(true);
+    if (!mounted) return;
     if (widget.prepared && widget.starter?.current != null) {
       final source = widget.starter!.current!;
       await _adopt(source);
@@ -2999,6 +3037,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void dispose() {
     companionPlayback.detach(this);
+    mediaControls.detach(this);
     _earlyEnd.cancel();
     if (_downloadPriority) {
       _downloadManager
@@ -3036,6 +3075,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     _token++;
     _nextBar.dispose();
     _tvRefresh.dispose();
+    _dialogueFailure.dispose();
+    _dialogueTick.dispose();
     _skipOffer.dispose();
     _fit.dispose();
     _controlNotice.dispose();
@@ -3392,6 +3433,65 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// mpv's dynamic loudness normaliser. Nothing else in the app sets `af`, so off is an empty chain.
+  static const _dialogueFilter = 'lavfi=[dynaudnorm=f=250:g=31:p=0.5:m=10]';
+
+  /// Set when this mpv build refuses the filter: dialogue boost then reads Off for the rest of the session.
+  bool _dialogueUnavailable = false;
+  final _dialogueFailure = ValueNotifier<String?>(null);
+  final _dialogueTick = ValueNotifier(0);
+
+  Future<bool> _setDialogue(bool on) async {
+    try {
+      await _player.setProperty('af', on ? _dialogueFilter : '');
+      return true;
+    } catch (e) {
+      debugPrint('dialogue boost: $e');
+      if (on && mounted) {
+        _dialogueUnavailable = true;
+        _dialogueFailure.value =
+            'Dialogue boost is not available on this device.';
+        try {
+          await _player.setProperty('af', '');
+        } catch (_) {}
+      }
+      return false;
+    }
+  }
+
+  Future<void> _toggleDialogue() async {
+    final want = !(settings.dialogueBoost && !_dialogueUnavailable);
+    _dialogueFailure.value = null;
+    if (want) {
+      _dialogueUnavailable = false;
+      if (!await _setDialogue(true)) return;
+    } else if (!await _setDialogue(false)) {
+      return;
+    }
+    try {
+      await settings.saveDialogueBoost(want);
+      if (mounted) _dialogueTick.value++;
+    } catch (_) {
+      await settings.restoreSaved();
+      await _setDialogue(settings.dialogueBoost && !_dialogueUnavailable);
+      if (!mounted) return;
+      _dialogueFailure.value =
+          'Could not save Dialogue boost. Still ${settings.dialogueBoost ? 'On' : 'Off'}.';
+      _dialogueTick.value++;
+    }
+  }
+
+  Widget _dialogueRow() => ListenableBuilder(
+    listenable: Listenable.merge([_dialogueFailure, _dialogueTick]),
+    builder: (_, _) => ToolRow(
+      icon: Icons.record_voice_over,
+      label: 'Dialogue boost',
+      value: settings.dialogueBoost && !_dialogueUnavailable ? 'On' : 'Off',
+      failure: _dialogueFailure.value,
+      onTap: _toggleDialogue,
+    ),
+  );
+
   Future<void> _showTools(BuildContext context) => _sheet<void>(
     context,
     (sheetContext) => PlayerToolsPanel(
@@ -3445,6 +3545,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               },
             ),
           ),
+        _dialogueRow(),
         ?_qualityRow(),
         ?_fitRow(),
         ?_sleepRow(),
@@ -3745,6 +3846,58 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     _pos = target;
     await _player.seek(target).catchError(_showError);
+    _mediaUpdate();
+  }
+
+  /// Single videos only; Live and the DramaWave feed own their own transport.
+  bool get _mediaOwner => !widget.live && widget.onFeedNext == null;
+
+  /// The system session needs the state, not every position tick: it extrapolates from the last position.
+  void _mediaUpdate() {
+    if (!_mediaOwner || !mounted) return;
+    final p = widget.playback, state = _player.state, poster = p?.poster;
+    mediaControls.update(
+      this,
+      title: p?.title ?? widget.title,
+      subtitle: p?.subtitle,
+      artwork: poster != null && poster.startsWith(RegExp('https?://'))
+          ? poster
+          : null,
+      playing: state.playing,
+      positionMs: _pos.inMilliseconds,
+      durationMs: state.duration.inMilliseconds,
+      canNext: _next != null && !_resolving && !_committed,
+      rate: state.rate,
+    );
+  }
+
+  Future<void> _mediaCommand(String action, int? positionMs) async {
+    if (!mounted) return;
+    final playing = _player.state.playing, duration = _player.state.duration;
+    switch (action) {
+      case 'play':
+        if (!playing) await _player.playOrPause();
+      case 'pause' || 'stop':
+        if (playing) await _player.pause();
+      case 'toggle':
+        await _player.playOrPause();
+      case 'seekForward':
+        _nudge(10);
+      case 'seekBackward':
+        _nudge(-10);
+      case 'seekTo':
+        if (positionMs != null && duration > Duration.zero) {
+          await _seekTo(
+            Duration(
+              milliseconds: positionMs.clamp(0, duration.inMilliseconds),
+            ),
+          );
+        }
+      case 'next':
+        if (_next != null && !_resolving && !_committed) {
+          await _commit(forced: true);
+        }
+    }
   }
 
   /// media_kit's controls with the double-tap seek layer on top, in the page

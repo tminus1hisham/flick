@@ -7,6 +7,7 @@ import '../kit/calibration.dart';
 import '../player_keys.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'sources.dart' show InlineFailure;
 
 /// How long the lock chip must be held. A threshold, not a transition.
 const unlockHold = Duration(milliseconds: 800);
@@ -127,11 +128,14 @@ class _ToolsScope extends InheritedWidget {
 /// One tool: icon, label and value, with its controls underneath.
 /// [onTap] makes the heading a button; [child] holds choices or a stepper.
 class ToolRow extends StatelessWidget {
-  const ToolRow({required this.icon, required this.label, this.value, this.onTap, this.child, super.key});
+  const ToolRow({required this.icon, required this.label, this.value, this.onTap, this.child, this.failure, super.key});
 
   final IconData icon;
   final String label;
   final String? value;
+
+  /// Why the row's change didn't happen, shown under it.
+  final String? failure;
   final VoidCallback? onTap;
   final Widget? child;
 
@@ -167,6 +171,7 @@ class ToolRow extends StatelessWidget {
               // The label already says it; the text would be read a second time.
               child: ExcludeSemantics(child: heading),
             )),
+      if (failure != null) InlineFailure(message: failure!, action: const SizedBox.shrink()),
       if (child != null && scope == null) ...[
         Padding(
           padding: const EdgeInsets.only(left: 24 + FlickTokens.railGap, bottom: FlickTokens.railGap),

@@ -1,5 +1,6 @@
 
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -420,7 +421,26 @@ class _TitleScreenState extends State<TitleScreen> {
     return [
       SliverToBoxAdapter(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const _Heading('Episodes', style: FlickText.railHeading),
+          // Settings has no room left at 360x640, so the spoiler switch sits beside the episodes it hides.
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            const Expanded(child: _Heading('Episodes', style: FlickText.railHeading)),
+            Padding(padding: const EdgeInsets.only(right: FlickTokens.pageGutter - 8),
+              child: HoverIcon(child: IconButton(
+                tooltip: 'Hide spoilers',
+                isSelected: settings.hideSpoilers,
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(Icons.visibility_outlined),
+                selectedIcon: const Icon(Icons.visibility_off_outlined),
+                onPressed: () async {
+                  try {
+                    await settings.saveHideSpoilers(!settings.hideSpoilers);
+                  } on StateError {
+                    // Unsaved: the button keeps showing the stored value.
+                  }
+                  if (mounted) setState(() {});
+                },
+              ))),
+          ]),
           _Chips([for (final n in seasons) (n, n == 0 ? 'Specials' : 'S$n')], season,
               (n) => setState(() => _season = n)),
         ]),
@@ -1345,13 +1365,16 @@ class _EpisodeRowState extends State<_EpisodeRow> {
     final status = playing != null
         ? ['in progress', if (left != null) '${playerTime(playing.position)} of ${playerTime(playing.duration)}'].join(', ')
         : next ? 'next episode' : seen ? 'watched' : null;
+    // Episode pictures can give the story away, so unwatched ones are blurred on request. The title stays (a decision:
+    // titles can spoil too, but the row needs a name). Static filter, so reduced motion changes nothing.
+    final hidden = settings.hideSpoilers && !watched && playing == null;
     final style = (tv ? FlickTv.meta : FlickText.metadata).merge(_muted);
     final ep = episodeLabel(v.season, v.episode);
     final still = MediaQuery.disableAnimationsOf(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
         Expanded(child: _Press(
-          outline: true, label: [name, ?date, ?status].join(', '),
+          outline: true, label: [name, ?date, ?status, if (hidden) 'Hidden to avoid spoilers'].join(', '),
           onTap: future
               ? null
               : widget.onSelect ?? () => Navigator.push(context, MaterialPageRoute(builder: (_) => StreamsScreen(meta, v))),
@@ -1370,7 +1393,7 @@ class _EpisodeRowState extends State<_EpisodeRow> {
                       opacity: seen ? 0.55 : 1,
                       duration: still ? Duration.zero : FlickTokens.stateDuration,
                       curve: FlickTokens.curveIn,
-                      child: v.thumbnail == null ? const Skeleton(radius: 0) : NetImage(v.thumbnail!),
+                      child: _blurred(hidden, v.thumbnail == null ? const Skeleton(radius: 0) : NetImage(v.thumbnail!)),
                     ),
                     if (playing != null && left != null)
                       ThumbnailProgress(value: playing.position.inMilliseconds / playing.duration.inMilliseconds)
@@ -1408,6 +1431,9 @@ class _EpisodeRowState extends State<_EpisodeRow> {
     ]);
   }
 }
+
+Widget _blurred(bool on, Widget picture) =>
+    on ? ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16), child: picture) : picture;
 
 /// Scale 0.97 while pressed (not under reduced motion); one semantics node with [label].
 class _Press extends StatefulWidget {
