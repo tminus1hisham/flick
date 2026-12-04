@@ -1,5 +1,11 @@
 # Flick: work history
 
+## Windows installation of the 1 s controls and `lang-audio-retry` (2026-12-04, `main` b62802d)
+
+- **Merged:** the 1 s player-controls change (bc72001) and `lang-audio-retry` (one conflict each in `player.dart` dispose and this file, both sides kept) into `main`; analysis clean, 175 affected player/companion/settings tests pass. The other unmerged branches (`stock-*` design experiments, `build/quicklook-gpu`'s merge commit) were left alone; the main checkout's uncommitted Live league chips were left out of the commit and the build.
+- **Installed:** built in a temporary clean worktree of b62802d (`build/release-main-windows-build.log`), copied to `%LOCALAPPDATA%/Flick` by `build/install-desktop-main-merge.ps1` (backup `build/desktop-before-main-merge-20261204-224450/`, receipt `build/desktop-update-receipt.json`; 36 files matched by SHA-256, responsive window). A first run of the script used the stale main-checkout bundle by mistake (backup `-224408`); it was caught by comparing `app.so` hashes and redone. The installed app therefore does not include the Live league chips that the 2026-12-03 install did; they return when that work is committed.
+- **Not verified:** real mouse/cursor hiding and the English-audio default in the running app.
+
 ## Player controls hide after 1 s; Windows cursor hides with them (2026-12-04, `main`)
 
 - **Built:** phone media_kit `controlsHoverDuration` and the shared Windows/TV toolbar timer (`TvPlayerControls._arm`) go from 2.5 s to 1 s. On desktop the player's `MouseRegion` sets `SystemMouseCursors.none` while the toolbar is hidden (not over a panel, modal or error); mouse motion brings both back. `_hide` no longer pulls focus from a popover above the player (the Refresh menu lost Enter once the shorter timer fired while it was open).
