@@ -1,5 +1,13 @@
 # Flick: work history
 
+## December improvements (2026-12-04, `main`)
+
+- **Merged:** `improvements-dec` into `main` (1f6f747), built from eight branches `imp/*` (one worktree each, Sonnet builders, orchestrator review and integration). The uncommitted Live league chips work on `main` was left untouched; this entry alone was committed.
+- **Built:** system media controls (`lib/media_controls.dart` on channel `flick/media`; Android framework MediaSession + phone MediaStyle notification in `MediaControls.kt`; Windows SMTC in `windows/runner/media.cpp`; the playback rate is sent so the system position keeps pace); Windows window placement memory (`windows/runner/placement.cpp`, `%APPDATA%/dev.local/flick/window.txt`, applied before the Flutter view exists, skipped in PiP/fullscreen); the OpenSubtitles file hash for local downloads and torrent streams (`lib/subtitle_hash.dart`); saved DHT state on Android (`DhtState.kt`) and Windows (`torrents.cpp`); Dialogue boost in Player tools (mpv dynaudnorm); Copy diagnostics in Settings → App on Windows (`lib/diagnostics.dart`, URL queries and IPv4 addresses redacted, version from the exe); Hide spoilers beside the Title page's Episodes heading on phone/desktop (blurs unwatched, not-in-progress thumbnails). Both new preferences are backed up.
+- **Placement changes during integration:** Dialogue boost and Hide spoilers left Settings because Playback and App no longer fit 360x640 (and App lost its last row on TV); Copy diagnostics is Windows-only for the same reason and because only the Windows release writes `flick.log`.
+- **Checks on `improvements-dec`:** full suite 1,642 pass / 1 fail, the pre-existing `settings_dial_test` "rows pass behind the curve" (`build/imp-full-suite-2.log` in `../imp`); `flutter analyze lib test` no issues; design gates 0 violations; Kotlin unit tests 81/81; debug APK and Windows release build; the built release starts (supervisor + app) and closes gracefully. Each new behaviour has a test that fails with its fix set aside (media commands, rate, hash wiring, Dialogue boost, diagnostics row, spoiler blur). The window builder verified real save/restore on both monitors, maximized and off-screen fallback with the built release.
+- **Not verified:** everything in `improvements.md` item 37 (device controls, flyout/keys, hash-matched results, first-peer timing, dynaudnorm availability, a real `flick.log` copy, TV spoiler switch). No installation; the installed copy was left running.
+
 ## Windows unfocused buffering and PiP return (2026-12-04, `main`)
 
 - **Merged:** `desktop-pip` into `main` (dd01033, no code conflicts; the user's uncommitted Live chips history entry was set aside as a patch and re-applied).
