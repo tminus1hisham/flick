@@ -50,6 +50,7 @@ import '../stall.dart';
 import '../state.dart';
 import '../stream_pick.dart';
 import '../stream_start.dart';
+import '../subtitle_hash.dart';
 import '../subtitles.dart';
 import '../swipe_controls.dart';
 import '../offline_subtitles.dart';
@@ -2233,6 +2234,31 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// Only a downloaded file or the torrent engine's own stream is hashed, never a remote server.
+  bool get _hashable =>
+      _torrent != null ||
+      widget.downloadId != null && !_source.url.startsWith('http');
+
+  String? get _localName => _torrent == null && _hashable
+      ? _source.url.split(RegExp(r'[\\/]')).last
+      : null;
+
+  // The last successful hash, so Retry and "find online" don't read the file again.
+  ({String url, FileHash file})? _hashed;
+
+  /// Null when an addon already gave a hash, for any other source, or when hashing fails or takes over 15 s.
+  Future<FileHash?> _fileHash() async {
+    final url = _source.url;
+    if (_hash != null || url.isEmpty || !_hashable) return null;
+    final known = _hashed;
+    if (known != null && known.url == url) return known.file;
+    final file = _torrent != null
+        ? await hashUrl(Uri.parse(url), size: _size)
+        : await hashFile(url);
+    if (file != null) _hashed = (url: url, file: file);
+    return file;
+  }
+
   Future<void> _fetchSubtitles({bool force = false}) async {
     if (widget.live) return;
     if (_offlineSubtitle != null && !force) return;
@@ -2244,12 +2270,13 @@ class _PlayerScreenState extends State<PlayerScreen>
       _catalogueError = null;
     });
     try {
+      final file = await _fileHash();
       final entries = await addons.subtitles(
         p.type,
         p.videoId,
-        hash: _hash,
-        size: _size,
-        filename: _filename,
+        hash: _hash ?? file?.hash,
+        size: _size ?? file?.size,
+        filename: _filename ?? _localName,
       );
       if (!mounted) return;
       setState(() {
