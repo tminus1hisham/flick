@@ -4819,6 +4819,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 onEpisodes: widget.resolveEpisode == null
                     ? null
                     : () => _showEpisodes(context),
+                episodesOpen: _episodesShowing,
                 onFullscreen: device.desktop
                     ? () => Actions.invoke(context, const FullscreenIntent())
                     : null,
