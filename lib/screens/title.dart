@@ -421,7 +421,26 @@ class _TitleScreenState extends State<TitleScreen> {
     return [
       SliverToBoxAdapter(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const _Heading('Episodes', style: FlickText.railHeading),
+          // Settings has no room left at 360x640, so the spoiler switch sits beside the episodes it hides.
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            const Expanded(child: _Heading('Episodes', style: FlickText.railHeading)),
+            Padding(padding: const EdgeInsets.only(right: FlickTokens.pageGutter - 8),
+              child: HoverIcon(child: IconButton(
+                tooltip: 'Hide spoilers',
+                isSelected: settings.hideSpoilers,
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(Icons.visibility_outlined),
+                selectedIcon: const Icon(Icons.visibility_off_outlined),
+                onPressed: () async {
+                  try {
+                    await settings.saveHideSpoilers(!settings.hideSpoilers);
+                  } on StateError {
+                    // Unsaved: the button keeps showing the stored value.
+                  }
+                  if (mounted) setState(() {});
+                },
+              ))),
+          ]),
           _Chips([for (final n in seasons) (n, n == 0 ? 'Specials' : 'S$n')], season,
               (n) => setState(() => _season = n)),
         ]),

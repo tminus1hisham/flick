@@ -317,14 +317,13 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       _qualityRow(),
       _link('Viewing history', icon: Icons.history,
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
-      _toggle('Hide spoilers', () => settings.hideSpoilers, settings.saveHideSpoilers,
-        subtitle: "Blur pictures and descriptions of episodes you haven't watched"),
       if (device.android) const UpdateRow(),
       // The file picker is native Android, like the updater.
       if (device.android) BackupRows(onRestored: () { if (mounted) setState(() {}); }),
       if (device.tv) _link('Phone control', icon: Icons.phonelink,
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CompanionSettingsScreen()))),
-      const _DiagnosticsRow(),
+      // Only the Windows release writes flick.log, the part of the report worth copying.
+      if (device.desktop) const _DiagnosticsRow(),
     ]),
   ];
 

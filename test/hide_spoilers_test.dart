@@ -81,6 +81,19 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('the Hide spoilers button beside Episodes turns the blur on and off, and saves it', (tester) async {
+    await pump(tester);
+    expect(find.byType(ImageFiltered), findsNothing);
+    await tester.tap(find.byTooltip('Hide spoilers'));
+    await tester.pumpAndSettle();
+    expect(settings.hideSpoilers, isTrue);
+    expect(find.byType(ImageFiltered), findsNWidgets(4));
+    await tester.tap(find.byTooltip('Hide spoilers'));
+    await tester.pumpAndSettle();
+    expect(settings.hideSpoilers, isFalse);
+    expect(find.byType(ImageFiltered), findsNothing);
+  });
+
   testWidgets('off: nothing is blurred', (tester) async {
     await watch();
     await pump(tester);

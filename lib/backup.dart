@@ -36,6 +36,8 @@ const backupKeys = <String, Type>{
   'subtitlesForeignOnly': bool,
   'forcedSubtitles': bool,
   'cleanSubtitles': bool,
+  'dialogueBoost': bool,
+  'hideSpoilers': bool,
 };
 
 /// Left out on purpose: they describe this device, its files or its network, or a one-time notice a new install repeats.

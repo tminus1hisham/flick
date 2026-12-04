@@ -20,10 +20,13 @@ Future<void> _openApp(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+final _windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
 void main() {
   const idle = 'App version, device and recent logs, for reporting a problem';
 
-  testWidgets('Copy diagnostics puts the report on the clipboard and says Copied', (tester) async {
+  // The row is Windows-only: only the Windows release writes flick.log.
+  testWidgets('Copy diagnostics puts the report on the clipboard and says Copied', variant: _windows, (tester) async {
     appVersion = () async => '9.9.9-test';
     diagnosticsLogDir = () => null;
     String? copied;
@@ -43,7 +46,7 @@ void main() {
     expect(find.text(idle), findsOneWidget);
   });
 
-  testWidgets('a failed copy shows the inline failure with Retry', (tester) async {
+  testWidgets('a failed copy shows the inline failure with Retry', variant: _windows, (tester) async {
     appVersion = () async => '9.9.9-test';
     diagnosticsLogDir = () => null;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {

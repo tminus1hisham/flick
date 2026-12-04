@@ -104,6 +104,8 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
+- December improvements (2026-12-04, merged into `main`): system media controls (Android MediaSession, Windows SMTC), Windows window placement memory, OpenSubtitles file hash for torrents/downloads, saved DHT state, Dialogue boost, Copy diagnostics and Hide spoilers. Owed: the device checks in `improvements.md` item 37. No installation.
+
 - Windows picture-in-picture: merged into `main` 2026-12-04 with a hardened return to the full window and a power-throttling opt-out for unfocused playback (items 33 and 36). Owed: the user's real-app check (return from windowed/maximized/fullscreen; `flick-pip` and `flick-metric stall` lines in `flick.log` while unfocused), then installation if they ask. Pre-existing failure: `settings_dial_test` "rows pass behind the curve". See the newest work-history entry.
 
 - DramaWave (`feature/dramawave`, isolated `.worktrees/dramawave`): built-in Discover source and free-episode playback through the shared series/player flow; phone portrait/full-frame fit, end-only autoplay, locked-episode enforcement and deferred downloads. Official anonymous web catalog/HLS/subtitles pass the live probe. Installed in place on the Redmi: portrait video and fullscreen/return checked; reported toolbar overflow fixed with wrapped actions, safe margins and aligned seek/gesture areas. Final 87 affected tests, app/test analysis, design gates and debug APK pass; earlier provider/shared-screen regressions also pass. Details and verification limits: `design/dramawave.md`; remaining device acceptance is in `improvements.md` item 35. Main checkout's uncommitted player work is excluded.

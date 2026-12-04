@@ -22,18 +22,19 @@ String? subtitleHash(int size, Uint8List head, Uint8List tail) {
 }
 
 /// Hash of a local file; null when it is missing, too small or unreadable.
+/// Two 64 KiB reads take well under a millisecond, so they run synchronously: no handle outlives the call.
 Future<FileHash?> hashFile(String path) async {
   try {
-    final file = await File(path).open();
+    final file = File(path).openSync();
     try {
-      final size = await file.length();
+      final size = file.lengthSync();
       if (size < _chunk) return null;
-      final head = await file.read(_chunk);
-      await file.setPosition(size - _chunk);
-      final hash = subtitleHash(size, head, await file.read(_chunk));
+      final head = file.readSync(_chunk);
+      file.setPositionSync(size - _chunk);
+      final hash = subtitleHash(size, head, file.readSync(_chunk));
       return hash == null ? null : (hash: hash, size: size);
     } finally {
-      await file.close();
+      file.closeSync();
     }
   } catch (_) {
     return null;
