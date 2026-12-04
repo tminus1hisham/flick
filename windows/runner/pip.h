@@ -17,6 +17,10 @@ class DesktopPip {
   DesktopPip(flutter::BinaryMessenger* messenger, HWND window);
   ~DesktopPip();
 
+  // True from the start of Enter until Exit finishes: the window is, or is
+  // becoming, the frameless mini player.
+  bool InMiniMode() const { return active_ || entering_; }
+
   // Window messages the mini window changes: no frame, a smaller minimum
   // size and the video's aspect ratio while resizing.
   std::optional<LRESULT> HandleMessage(HWND hwnd, UINT message, WPARAM wparam,
@@ -30,6 +34,7 @@ class DesktopPip {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   HWND window_;
   bool active_ = false;
+  bool entering_ = false;
   double aspect_ = 16.0 / 9.0;
   LONG style_ = 0;
   WINDOWPLACEMENT placement_{sizeof(WINDOWPLACEMENT)};

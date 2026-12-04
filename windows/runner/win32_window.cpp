@@ -146,11 +146,22 @@ bool Win32Window::Create(const std::wstring& title,
 
   UpdateTheme(window);
 
+  // Move to the final monitor and size before the Flutter view exists, so it
+  // is created at that DPI. Twice: the first move may change the DPI, which
+  // rescales the window.
+  if (initial_placement_) {
+    for (int i = 0; i < 2; ++i) {
+      WINDOWPLACEMENT hidden = *initial_placement_;
+      hidden.showCmd = SW_HIDE;
+      SetWindowPlacement(window, &hidden);
+    }
+  }
+
   return OnCreate();
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_, show_command_);
 }
 
 // static

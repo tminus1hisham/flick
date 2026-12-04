@@ -104,6 +104,8 @@ bool DesktopPip::Enter(double aspect) {
   Log("enter from %s saved showCmd=%u normal=%ldx%ld", Describe(window_).c_str(),
       placement_.showCmd, placement_.rcNormalPosition.right - placement_.rcNormalPosition.left,
       placement_.rcNormalPosition.bottom - placement_.rcNormalPosition.top);
+  // Leaving a maximized window sends a size message that is not a user choice.
+  entering_ = true;
   if (IsZoomed(window_)) ShowWindow(window_, SW_RESTORE);
 
   const UINT dpi = GetDpiForWindow(window_);
@@ -138,6 +140,7 @@ bool DesktopPip::Enter(double aspect) {
   SetWindowPos(window_, HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left,
                rect.bottom - rect.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
   DwmSetWindowAttribute(window_, kCornerPreference, &kCornerRound, sizeof(kCornerRound));
+  entering_ = false;
   Notify(true);
   return true;
 }
