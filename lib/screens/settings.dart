@@ -200,7 +200,6 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     // One slot either way, so the rows below keep their state when this one goes.
     _autoSkipRow(),
     if (!context.tv) _toggle('Swipe for brightness and volume', () => settings.swipeControls, settings.saveSwipeControls),
-    _toggle('Dialogue boost', () => settings.dialogueBoost, settings.saveDialogueBoost, subtitle: 'Evens out loud and quiet sounds'),
     Padding(
       padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, FlickTokens.railGap, FlickTokens.pageGutter, 0),
       child: Text('Intro data provided by IntroDB (introdb.app)',
