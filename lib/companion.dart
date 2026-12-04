@@ -80,10 +80,11 @@ Map<String, dynamic> _state(Map<String, dynamic> value) {
     if (value[key] is bool) { clean[key] = value[key]; }
     else if (value[key] != null) { throw const CompanionException('Invalid playback state.'); }
   }
-  final captions = value['captions'];
-  if (captions != null) {
-    if (captions is! List) throw const CompanionException('Invalid playback state.');
-    clean['captions'] = [for (final c in captions.take(100))
+  for (final key in const ['captions', 'audio']) {
+    final tracks = value[key];
+    if (tracks == null) continue;
+    if (tracks is! List) throw const CompanionException('Invalid playback state.');
+    clean[key] = [for (final c in tracks.take(100))
       if (c is Map && c['id'] is String && (c['id'] as String).length <= 80 && c['label'] is String)
         {'id': c['id'], 'label': (c['label'] as String).substring(0, min((c['label'] as String).length, 120)), 'selected': c['selected'] == true},
     ];

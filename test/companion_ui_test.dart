@@ -126,6 +126,7 @@ void main() {
     fake.connected = true;
     fake.state({'session': 's1', 'title': 'The Kid', 'canControl': true, 'playing': true,
       'canSeek': true, 'position': 20000, 'duration': 3600000, 'volume': 50,
+      'audio': [{'id': 'a0', 'label': 'Hindi', 'selected': true}, {'id': 'a1', 'label': 'English', 'selected': false}],
       'captions': [{'id': 'off', 'label': 'Off', 'selected': true},
         for (var i = 0; i < 80; i++) {'id': '$i', 'label': 'English · File $i', 'selected': false}]});
     final key = await app(tester, scale: 1.3);
@@ -142,6 +143,11 @@ void main() {
     expect(fake.commands.last, 'subtitle');
     expect(fake.arguments.last, {'id': '79'});
     expect(fake.sessions.last, 's1');
+    await tester.ensureVisible(find.text('Audio · Hindi'));
+    await tester.tap(find.text('Audio · Hindi')); await tester.pumpAndSettle();
+    await tester.tap(find.text('English')); await tester.pumpAndSettle();
+    expect(fake.commands.last, 'audio');
+    expect(fake.arguments.last, {'id': 'a1'});
     expect(find.text('English · File 0'), findsNothing);
     await tester.tap(find.text('Stop playback')); await tester.pumpAndSettle();
     expect(fake.commands.last, 'stop');

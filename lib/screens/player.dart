@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
@@ -160,6 +159,12 @@ String subtitleLanguageName(String code) {
 /// The saved audio preference that asks for the release's own track rather than a language.
 const originalAudio = 'original';
 
+/// Audio and captions are English until Settings > Language says otherwise.
+const defaultLanguage = 'en';
+
+/// Silent Retries before a title that never started shows Retry. A test seam.
+int silentStartRetries = 3;
+
 /// Match language rather than a track ID, which can change between files/opens.
 /// [originalAudio] takes the track the file marks default, which is usually the original, else the first.
 AudioTrack? preferredAudioTrack(
@@ -173,7 +178,7 @@ AudioTrack? preferredAudioTrack(
         audio.firstOrNull;
   }
   final language = subtitleLanguage(
-    (choice == null ? preference : choice.language) ?? 'und',
+    (choice == null ? preference ?? defaultLanguage : choice.language) ?? 'und',
   );
   if (choice != null) {
     final exact = audio
@@ -925,6 +930,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             _lastSource = widget.starter?.checkpointSource;
             // Errors before playback started weren't fatal after all.
             _started = true;
+            _silentRetries = 0;
             if (_queueProgress.started()) {
               widget.onStarted?.call();
               if (widget.onStarted == null &&
@@ -1814,7 +1820,24 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// Silent Retries a title gets before its first frame, before the viewer is asked.
+  int _silentRetries = 0;
+  Timer? _silentRetry;
+
   void _showFailure() {
+    // One attempt can report its failure twice (a failed open, then mpv idle).
+    if (_silentRetry?.isActive == true) return;
+    if (mounted &&
+        !widget.live &&
+        !_started &&
+        _silentRetries < silentStartRetries) {
+      final attempt = ++_silentRetries;
+      // Backs off 2, 4, 6 s.
+      _silentRetry = Timer(Duration(seconds: 2 * attempt), () {
+        if (mounted && !_started && !_retrying && _error == null) _retry();
+      });
+      return;
+    }
     if (mounted) {
       if (widget.resumingExact && _player.state.playing) {
         unawaited(
@@ -2426,7 +2449,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     final preference = settings.subtitleLanguage;
     final choice = _captionChoice;
-    final locale = PlatformDispatcher.instance.locale.languageCode;
+    const locale = defaultLanguage;
     final caption = preferredCaption(
       _captions,
       preference: preference,
@@ -2999,6 +3022,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void dispose() {
     companionPlayback.detach(this);
+    _silentRetry?.cancel();
     _earlyEnd.cancel();
     if (_downloadPriority) {
       _downloadManager
@@ -3133,8 +3157,21 @@ class _PlayerScreenState extends State<PlayerScreen>
                   c.url != null && _added[c.url] == selected.id,
             },
         ],
+      if (_companionSupported)
+        'audio': [
+          for (final (i, t) in _audioTracks.indexed)
+            {
+              'id': '$_trackGeneration:$i',
+              'label': t.title ?? subtitleLanguageName(t.language ?? 'und'),
+              'selected': t.id == state.track.audio.id,
+            },
+        ],
     };
   }
+
+  List<AudioTrack> get _audioTracks => _player.state.tracks.audio
+      .where((t) => t.id != 'no' && t.id != 'auto')
+      .toList();
 
   Future<Map<String, dynamic>> _companionCommand(
     Map<String, dynamic> message,
@@ -3206,6 +3243,22 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (_subtitleError != null || _applicationError != null) {
           throw const CompanionException(
             'The subtitle could not load. Try another.',
+          );
+        }
+      case 'audio':
+        if (_audioPending) {
+          throw const CompanionException('Wait for the current audio change.');
+        }
+        final track = _audioTracks.indexed
+            .where((e) => '$_trackGeneration:${e.$1}' == args['id'])
+            .firstOrNull;
+        if (track == null) {
+          throw const CompanionException('Audio tracks changed. Choose again.');
+        }
+        await _chooseAudio(track.$2);
+        if (_audioFailure != null) {
+          throw const CompanionException(
+            'That audio track could not load. Try another.',
           );
         }
       case 'next':
@@ -4706,9 +4759,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     final languages = captions.map((c) => c.lang).toSet();
     final language = _language ?? languages.firstOrNull;
     final active = _selected ?? _player.state.track.subtitle;
-    final audio = _player.state.tracks.audio.where(
-      (track) => track.id != 'no' && track.id != 'auto',
-    );
+    final audio = _audioTracks;
     Widget row(
       String label,
       VoidCallback? onTap, {

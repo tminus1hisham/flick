@@ -1,5 +1,13 @@
 # Flick: work history
 
+## English default, phone audio tracks and silent start retries (2026-12-04, branch `lang-audio-retry`)
+
+- **English default:** with no saved preference, audio picks the English track over a dub the file marks default (no English track: the engine's choice, as before), and captions use English rather than the device language (`defaultLanguage` in `lib/screens/player.dart`). Settings > Audio language lists English (default), Original, then other languages; "Automatic" is gone. Subtitle language's default reads "Automatic (English)". Saved choices are unchanged.
+- **Phone remote audio:** the player publishes `audio` tracks (opaque `generation:index` ids, sanitised like captions in `lib/companion.dart`) and accepts an `audio` command; the phone shows "Audio · <track>" when there are two or more tracks. A phone pick saves the language like a pick in the player.
+- **Silent retries:** `_showFailure` retries a non-live title that has not shown a frame up to `silentStartRetries` (3) times, after 2, 4 and 6 s, before showing Retry; one pending timer absorbs a doubled failure report and is cancelled on dispose. The count resets at the first frame. Desktop Refresh failures follow the same path.
+- **Checks:** `flutter analyze lib test` no issues; full suite 1,618 pass / 1 fail, the known Settings rim test (481.5 > 476, already failing on `main`) (`build/lang-audio-retry-full.log`). New tests: English over a default dub, silent retries then Retry, recovery on the third attempt, phone audio command and picker. With the retry and English default set aside, their tests fail. Design gates clean.
+- **Not verified:** phone/TV/Windows playback with a real multi-audio release, a real slow/dead source, and the phone Audio picker against a real receiver. No installation, no merge.
+
 ## Windows unfocused buffering and PiP return (2026-12-04, `main`)
 
 - **Merged:** `desktop-pip` into `main` (dd01033, no code conflicts; the user's uncommitted Live chips history entry was set aside as a patch and re-applied).

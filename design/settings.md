@@ -18,9 +18,9 @@ Delta to `design/brief.md` and `design/spec.md`. Decided 2026-11-05 by Claude an
 | | Auto-skip intros and recaps | switch, indented, only while the row above is on | Off | `saveAutoSkip` |
 | | Swipe for brightness and volume | switch, phone only | On | `saveSwipeControls` |
 | | Intro data provided by IntroDB (introdb.app) | text | | |
-| Language | Audio language | opens option sheet; Automatic, Original, then languages | Automatic | `saveAudioLanguage` |
+| Language | Audio language | opens option sheet; English, Original, then other languages | English | `saveAudioLanguage` |
 | | Stereo audio (For TV boxes that play video without sound) | switch | Off | `saveStereoAudio` |
-| | Subtitle language | opens option sheet | Device language | `saveSubtitleLanguage` |
+| | Subtitle language | opens option sheet | Automatic (English) | `saveSubtitleLanguage` |
 | | Subtitle options | opens a sheet of three switches: Only when the audio is foreign (Off), Forced subtitles (On), Remove sound descriptions (Off); the row summarises what is on | Forced | `saveSubtitlesForeignOnly`, `saveForcedSubtitles`, `saveCleanSubtitles` |
 | | Subtitle sample | live preview | | |
 | | Text size | stepper, 75 to 200 by 25 | 100% | `saveSubtitleAppearance` |

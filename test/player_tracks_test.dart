@@ -55,9 +55,13 @@ void main() {
       expect(preferredAudioTrack([AudioTrack.auto(), AudioTrack.no()], originalAudio), isNull);
       expect(preferredAudioTrack([dub, original], originalAudio, choice: dub), dub, reason: 'a choice in this video still wins');
     });
-    test('missing language or no preference leaves the engine fallback alone', () {
+    test('no preference means English, ahead of a dub the file marks default', () {
+      final dub = AudioTrack('1', 'Hindi', 'hin', isDefault: true);
+      expect(preferredAudioTrack([AudioTrack.auto(), dub, english], null), english);
+      expect(preferredAudioTrack([dub, japanese], null), isNull, reason: 'no English: the engine keeps its choice');
+    });
+    test('missing language leaves the engine fallback alone', () {
       expect(preferredAudioTrack([english], 'fr'), isNull);
-      expect(preferredAudioTrack([english], null), isNull);
       expect(preferredAudioTrack([AudioTrack.auto(), AudioTrack.no()], 'en'), isNull);
     });
     test('the current video choice wins on Retry, including an unknown language', () {
