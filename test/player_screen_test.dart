@@ -1,5 +1,6 @@
 // PlayerScreen's own wiring, driven through a fake engine: libmpv can't load in a widget test.
 import 'dart:async';
+import 'dart:io';
 import 'package:flick/desktop_fullscreen.dart';
 
 import 'package:flick/addons.dart';
@@ -32,6 +33,15 @@ class _Downloads extends Downloads {
   Future<void> beginPlayback(Object owner, {int? torrentId}) async {}
   @override
   Future<void> endPlayback(Object owner) async {}
+}
+
+class _SubtitleCalls extends Addons {
+  final calls = <({String? hash, int? size, String? filename})>[];
+  @override
+  Future<List<Subtitle>> subtitles(String type, String videoId, {String? hash, int? size, String? filename}) async {
+    calls.add((hash: hash, size: size, filename: filename));
+    return const [];
+  }
 }
 
 class _CaptionFile extends OfflineSubtitle {
@@ -191,6 +201,43 @@ void main() {
   });
 
   final failed = find.text("Couldn't play this video");
+
+  group('subtitle file hash', () {
+    late Addons real;
+    late _SubtitleCalls recorder;
+    late Directory dir;
+    setUp(() {
+      real = addons;
+      addons = recorder = _SubtitleCalls();
+      dir = Directory.systemTemp.createTempSync('playerhash');
+    });
+    tearDown(() {
+      addons = real;
+      dir.deleteSync(recursive: true);
+    });
+
+    Future<void> open(WidgetTester tester, String source, {String? downloadId}) async {
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: PlayerScreen(
+        title: 'The Kid', source: source, playback: _film, downloadId: downloadId)));
+      // File reads finish on the real clock, each step needing a pump to continue.
+      for (var i = 0; i < 20 && recorder.calls.isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+    }
+
+    testWidgets('a download sends its hash, size and file name', (tester) async {
+      final file = File('${dir.path}/The Kid.mkv')
+        ..writeAsBytesSync(Uint8List.fromList([for (var i = 0; i < 200000; i++) (i * 31 + 7) & 0xFF]));
+      await open(tester, file.path, downloadId: 'task');
+      expect(recorder.calls, [(hash: '5f9fe02060a3cd40', size: 200000, filename: 'The Kid.mkv')]);
+    });
+
+    testWidgets('a remote stream is not hashed', (tester) async {
+      await open(tester, 'https://example.test/episode.mkv');
+      expect(recorder.calls, [(hash: null, size: null, filename: null)]);
+    });
+  });
 
   testWidgets('DramaWave starts portrait and fit-to-frame, returns to portrait after fullscreen and restores on exit', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
