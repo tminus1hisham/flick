@@ -39,6 +39,7 @@ import org.libtorrent4j.alerts.AlertType
 import org.libtorrent4j.alerts.TorrentCheckedAlert
 import org.libtorrent4j.SessionHandle
 import org.libtorrent4j.SessionManager
+import org.libtorrent4j.SessionParams
 import org.libtorrent4j.SettingsPack
 import org.libtorrent4j.Sha1Hash
 import org.libtorrent4j.TorrentFlags
@@ -208,6 +209,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         ctl.execute {
             server?.close()
             entries.keys.toList().forEach { remove(it, preserveKept = true) }
+            saveDht()
             session?.stop()
             if (serviceOn) context.stopService(Intent(context, DownloadService::class.java))
         }
@@ -367,13 +369,28 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         })
         // Only streaming sessions are disposable. Kept data is always under filesDir.
         File(context.cacheDir, "flick-torrents").listFiles()?.forEach { f -> f.deleteRecursively() }
-        it.start()
+        // Only the DHT routing table is restored; the settings below still apply on top.
+        val dht = DhtState.load(dhtFile) { b -> SessionParams(b) }
+        if (dht != null) it.start(dht) else it.start()
+        timer.scheduleWithFixedDelay({ ctl.execute(::saveDht) }, 10, 10, TimeUnit.MINUTES)
         // stop() ignores every piece, which makes a torrent "finished", and libtorrent then drops its seeds as
         // redundant and won't redial them for 60 s (min_reconnect_time). Keep them, so reusing the torrent (a
         // reopen, or the next episode of a season pack) starts at once instead of a minute later.
         it.applySettings(SettingsPack().setBoolean(settings_pack.bool_types.close_redundant_connections.swigValue(), false))
         session = it
         timer.scheduleWithFixedDelay({ ctl.execute(::tick) }, 1, 1, TimeUnit.SECONDS)
+    }
+
+    private val dhtFile get() = File(context.filesDir, "torrent-dht.dat")
+
+    /** On `ctl`. Only the DHT state, never torrents, settings or peer ids. */
+    private fun saveDht() {
+        val sm = session ?: return
+        runCatching {
+            val flags = org.libtorrent4j.swig.session_handle.save_dht_state
+            val buf = org.libtorrent4j.swig.session_params.write_session_params_buf(sm.swig().session_state(flags), flags)
+            DhtState.save(dhtFile, org.libtorrent4j.Vectors.byte_vector2bytes(buf))
+        }
     }
 
     private fun add(magnet: String, dir: String, downloadOnly: Boolean = false): Int {
