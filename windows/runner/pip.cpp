@@ -151,7 +151,9 @@ bool DesktopPip::Exit() {
   if (GetWindowRect(window_, &rect)) last_ = rect;
   Log("exit from %s", Describe(window_).c_str());
   active_ = false;
-  SetWindowLong(window_, GWL_STYLE, style_);
+  // Without WS_MAXIMIZE: a window that already reports itself maximized
+  // ignores SW_SHOWMAXIMIZED below and stays mini-player sized with a frame.
+  SetWindowLong(window_, GWL_STYLE, style_ & ~(WS_MAXIMIZE | WS_MINIMIZE));
   SetWindowPos(window_, HWND_NOTOPMOST, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
   DwmSetWindowAttribute(window_, kCornerPreference, &kCornerDefault, sizeof(kCornerDefault));
@@ -190,7 +192,10 @@ bool DesktopPip::Exit() {
   Notify(false);
 
   GetWindowRect(window_, &rect);
-  const bool restored = !IsIconic(window_) && rect.right - rect.left >= Scale(480, dpi);
+  // Restored means larger than the mini player it left (a 480 px mini window
+  // passed a fixed 480 px check while still small).
+  const bool restored = !IsIconic(window_) && last_ &&
+                        rect.right - rect.left > last_->right - last_->left;
   Log("exit to %s restored=%d", Describe(window_).c_str(), restored ? 1 : 0);
   return restored;
 }
