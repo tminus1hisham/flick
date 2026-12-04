@@ -8,8 +8,17 @@ import 'net_speed.dart';
 import 'state.dart';
 import 'torrent.dart';
 
-/// The installed version; a seam for tests. Only Android can say, elsewhere the report states it is unknown.
-Future<String> Function() appVersion = () => FlutterOtaUpdate(owner: 'tminus1hisham', repo: 'flick').getAppVersion();
+/// The installed version; a seam for tests. Android asks the package manager; Windows reads the exe's file version,
+/// which the build takes from pubspec.yaml. Elsewhere the report states it is unknown.
+Future<String> Function() appVersion = () async {
+  if (!Platform.isWindows) return FlutterOtaUpdate(owner: 'tminus1hisham', repo: 'flick').getAppVersion();
+  final exe = Platform.resolvedExecutable.replaceAll("'", "''");
+  final r = await Process.run('powershell', ['-NoProfile', '-Command', "(Get-Item -LiteralPath '$exe').VersionInfo.ProductVersion"])
+      .timeout(const Duration(seconds: 10));
+  final v = (r.stdout as String).trim();
+  if (r.exitCode != 0 || v.isEmpty) throw StateError('No version');
+  return v;
+};
 
 /// Where the Windows release supervisor writes `flick.log` (windows/runner/supervisor.cpp); a seam for tests.
 Directory? Function() diagnosticsLogDir = () {
