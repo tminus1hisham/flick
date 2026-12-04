@@ -104,11 +104,10 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
-<<<<<<< HEAD
 - December improvements (2026-12-04, merged into `main`): system media controls (Android MediaSession, Windows SMTC), Windows window placement memory, OpenSubtitles file hash for torrents/downloads, saved DHT state, Dialogue boost, Copy diagnostics and Hide spoilers. Owed: the device checks in `improvements.md` item 37. No installation.
-=======
 - English default / phone audio tracks / silent start retries (2026-12-04, branch `lang-audio-retry`, not merged): owed a real multi-audio title and a dead source on phone/TV/Windows, and the phone Audio picker against a real receiver. See the newest work-history entry.
->>>>>>> lang-audio-retry
+
+- Windows PiP return from a maximized window (2026-12-04, branch `pip-maximized-fix`, not merged): the window came back mini-sized with a frame; fixed and installed. Owed: the user's retry. See the newest work-history entry.
 
 - Windows picture-in-picture: merged into `main` 2026-12-04 with a hardened return to the full window and a power-throttling opt-out for unfocused playback (items 33 and 36). Owed: the user's real-app check (return from windowed/maximized/fullscreen; `flick-pip` and `flick-metric stall` lines in `flick.log` while unfocused), then installation if they ask. Pre-existing failure: `settings_dial_test` "rows pass behind the curve". See the newest work-history entry.
 
