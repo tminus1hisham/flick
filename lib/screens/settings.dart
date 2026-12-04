@@ -314,6 +314,8 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       _qualityRow(),
       _link('Viewing history', icon: Icons.history,
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
+      _toggle('Hide spoilers', () => settings.hideSpoilers, settings.saveHideSpoilers,
+        subtitle: "Blur pictures and descriptions of episodes you haven't watched"),
       if (device.android) const UpdateRow(),
       // The file picker is native Android, like the updater.
       if (device.android) BackupRows(onRestored: () { if (mounted) setState(() {}); }),

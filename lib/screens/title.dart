@@ -1,5 +1,6 @@
 
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1345,13 +1346,16 @@ class _EpisodeRowState extends State<_EpisodeRow> {
     final status = playing != null
         ? ['in progress', if (left != null) '${playerTime(playing.position)} of ${playerTime(playing.duration)}'].join(', ')
         : next ? 'next episode' : seen ? 'watched' : null;
+    // Episode pictures can give the story away, so unwatched ones are blurred on request. The title stays (a decision:
+    // titles can spoil too, but the row needs a name). Static filter, so reduced motion changes nothing.
+    final hidden = settings.hideSpoilers && !watched && playing == null;
     final style = (tv ? FlickTv.meta : FlickText.metadata).merge(_muted);
     final ep = episodeLabel(v.season, v.episode);
     final still = MediaQuery.disableAnimationsOf(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
         Expanded(child: _Press(
-          outline: true, label: [name, ?date, ?status].join(', '),
+          outline: true, label: [name, ?date, ?status, if (hidden) 'Hidden to avoid spoilers'].join(', '),
           onTap: future
               ? null
               : widget.onSelect ?? () => Navigator.push(context, MaterialPageRoute(builder: (_) => StreamsScreen(meta, v))),
@@ -1370,7 +1374,7 @@ class _EpisodeRowState extends State<_EpisodeRow> {
                       opacity: seen ? 0.55 : 1,
                       duration: still ? Duration.zero : FlickTokens.stateDuration,
                       curve: FlickTokens.curveIn,
-                      child: v.thumbnail == null ? const Skeleton(radius: 0) : NetImage(v.thumbnail!),
+                      child: _blurred(hidden, v.thumbnail == null ? const Skeleton(radius: 0) : NetImage(v.thumbnail!)),
                     ),
                     if (playing != null && left != null)
                       ThumbnailProgress(value: playing.position.inMilliseconds / playing.duration.inMilliseconds)
@@ -1408,6 +1412,9 @@ class _EpisodeRowState extends State<_EpisodeRow> {
     ]);
   }
 }
+
+Widget _blurred(bool on, Widget picture) =>
+    on ? ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16), child: picture) : picture;
 
 /// Scale 0.97 while pressed (not under reduced motion); one semantics node with [label].
 class _Press extends StatefulWidget {
