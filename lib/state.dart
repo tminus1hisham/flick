@@ -145,6 +145,12 @@ class Settings {
     if (!await _prefs.setBool('stereoAudio', on)) throw StateError('Could not save stereo preference');
   }
 
+  /// Evens out loud and quiet sounds so dialogue stays audible (mpv's dynaudnorm). Applies at once, including mid-video.
+  bool get dialogueBoost => _prefs.getBool('dialogueBoost') ?? false;
+  Future<void> saveDialogueBoost(bool on) async {
+    if (!await _prefs.setBool('dialogueBoost', on)) throw StateError('Could not save dialogue boost preference');
+  }
+
   /// Smarter subtitles (Settings > Language > Subtitle options). Spec: design/player-preferences.md.
   /// Captions stay off when the audio is already in their language.
   bool get subtitlesForeignOnly => _prefs.getBool('subtitlesForeignOnly') ?? false;

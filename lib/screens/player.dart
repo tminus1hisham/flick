@@ -2875,6 +2875,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       await mpv.setProperty(k, v);
     }
     if (!mounted) return;
+    if (settings.dialogueBoost) await _setDialogue(true);
+    if (!mounted) return;
     if (widget.prepared && widget.starter?.current != null) {
       final source = widget.starter!.current!;
       await _adopt(source);
@@ -3036,6 +3038,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     _token++;
     _nextBar.dispose();
     _tvRefresh.dispose();
+    _dialogueFailure.dispose();
+    _dialogueTick.dispose();
     _skipOffer.dispose();
     _fit.dispose();
     _controlNotice.dispose();
@@ -3392,6 +3396,65 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// mpv's dynamic loudness normaliser. Nothing else in the app sets `af`, so off is an empty chain.
+  static const _dialogueFilter = 'lavfi=[dynaudnorm=f=250:g=31:p=0.5:m=10]';
+
+  /// Set when this mpv build refuses the filter: dialogue boost then reads Off for the rest of the session.
+  bool _dialogueUnavailable = false;
+  final _dialogueFailure = ValueNotifier<String?>(null);
+  final _dialogueTick = ValueNotifier(0);
+
+  Future<bool> _setDialogue(bool on) async {
+    try {
+      await _player.setProperty('af', on ? _dialogueFilter : '');
+      return true;
+    } catch (e) {
+      debugPrint('dialogue boost: $e');
+      if (on && mounted) {
+        _dialogueUnavailable = true;
+        _dialogueFailure.value =
+            'Dialogue boost is not available on this device.';
+        try {
+          await _player.setProperty('af', '');
+        } catch (_) {}
+      }
+      return false;
+    }
+  }
+
+  Future<void> _toggleDialogue() async {
+    final want = !(settings.dialogueBoost && !_dialogueUnavailable);
+    _dialogueFailure.value = null;
+    if (want) {
+      _dialogueUnavailable = false;
+      if (!await _setDialogue(true)) return;
+    } else if (!await _setDialogue(false)) {
+      return;
+    }
+    try {
+      await settings.saveDialogueBoost(want);
+      if (mounted) _dialogueTick.value++;
+    } catch (_) {
+      await settings.restoreSaved();
+      await _setDialogue(settings.dialogueBoost && !_dialogueUnavailable);
+      if (!mounted) return;
+      _dialogueFailure.value =
+          'Could not save Dialogue boost. Still ${settings.dialogueBoost ? 'On' : 'Off'}.';
+      _dialogueTick.value++;
+    }
+  }
+
+  Widget _dialogueRow() => ListenableBuilder(
+    listenable: Listenable.merge([_dialogueFailure, _dialogueTick]),
+    builder: (_, _) => ToolRow(
+      icon: Icons.record_voice_over,
+      label: 'Dialogue boost',
+      value: settings.dialogueBoost && !_dialogueUnavailable ? 'On' : 'Off',
+      failure: _dialogueFailure.value,
+      onTap: _toggleDialogue,
+    ),
+  );
+
   Future<void> _showTools(BuildContext context) => _sheet<void>(
     context,
     (sheetContext) => PlayerToolsPanel(
@@ -3445,6 +3508,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               },
             ),
           ),
+        _dialogueRow(),
         ?_qualityRow(),
         ?_fitRow(),
         ?_sleepRow(),
