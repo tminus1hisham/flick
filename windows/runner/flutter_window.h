@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "pip.h"
 #include "torrents.h"
 #include "win32_window.h"
 
@@ -32,6 +33,9 @@ class FlutterWindow : public Win32Window {
 
   // Torrent streaming's libtorrent bridge; lives as long as the engine.
   std::unique_ptr<Torrents> torrents_;
+
+  // Desktop picture-in-picture: the window as a small always-on-top player.
+  std::unique_ptr<DesktopPip> pip_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

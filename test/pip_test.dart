@@ -1,4 +1,8 @@
 import 'package:flick/pip.dart';
+import 'package:flick/screens/desktop_pip.dart';
+import 'package:flick/theme.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -79,5 +83,99 @@ void main() {
     expect(next.active, isTrue);
     expect(calls, isEmpty);
     next.dispose();
+  });
+
+  test('desktop calls: aspect on entry, inherited mini window, exit, move and resize', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return switch (call.method) { 'supported' || 'enter' || 'active' => true, _ => null };
+    });
+    final pip = PictureInPicture(onStop: () {});
+    await pip.init();
+    expect(pip.active, isTrue, reason: 'the next episode opens inside the mini window');
+    expect(await pip.enter(aspect: 2.4), isTrue);
+    expect(calls.last.arguments, {'aspect': 2.4});
+    await pip.drag();
+    await pip.resize(PipEdge.bottomRight);
+    await pip.exit();
+    expect(calls.skip(3).map((c) => '${c.method}:${c.arguments}'),
+      ['drag:null', 'resize:17', 'exit:null']);
+    calls.clear();
+    await PictureInPicture.leaveDesktop();
+    expect(calls.single.method, 'exit');
+    pip.dispose();
+  });
+
+  test('leaving desktop picture-in-picture without a native side is quiet', () async {
+    messenger.setMockMethodCallHandler(channel, null);
+    await PictureInPicture.leaveDesktop();
+  });
+
+  group('DesktopPipControls', () {
+    late List<String> actions;
+
+    Future<void> pump(WidgetTester tester, {bool playing = false, bool failed = false}) async {
+      actions = [];
+      tester.view.physicalSize = const Size(400, 225);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: Scaffold(
+        body: DesktopPipControls(
+          playing: playing, failed: failed,
+          position: const Duration(minutes: 30), duration: const Duration(hours: 1),
+          onToggle: () => actions.add('toggle'), onExpand: () => actions.add('expand'),
+          onClose: () => actions.add('close'), onDrag: () => actions.add('drag'),
+          onResize: (edge) => actions.add('resize $edge'),
+        ))));
+    }
+
+    testWidgets('paused shows its controls, which act', (tester) async {
+      await pump(tester);
+      await tester.tap(find.byTooltip('Play'));
+      await tester.tap(find.byTooltip('Back to full window'));
+      await tester.tap(find.byTooltip('Close player'));
+      expect(actions, ['toggle', 'expand', 'close']);
+    });
+
+    testWidgets('playing keeps the picture clean until the pointer is over it', (tester) async {
+      await pump(tester, playing: true);
+      final opacity = find.ancestor(of: find.byTooltip('Pause'), matching: find.byType(AnimatedOpacity));
+      expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: const Offset(200, 112));
+      await mouse.moveTo(const Offset(210, 112));
+      await tester.pump();
+      expect(tester.widget<AnimatedOpacity>(opacity).opacity, 1);
+      await tester.pump(const Duration(seconds: 3));
+      expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
+    });
+
+    testWidgets('Space plays or pauses, Esc and a double-click return to the full window', (tester) async {
+      await pump(tester, playing: true);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.tapAt(const Offset(120, 112));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(const Offset(120, 112));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(actions, ['toggle', 'expand', 'expand']);
+    });
+
+    testWidgets('dragging the picture moves the window and its edges resize it', (tester) async {
+      await pump(tester, playing: true);
+      await tester.dragFrom(const Offset(120, 112), const Offset(40, 0));
+      await tester.dragFrom(const Offset(398, 112), const Offset(40, 0));
+      await tester.dragFrom(const Offset(398, 223), const Offset(40, 40));
+      await tester.dragFrom(const Offset(2, 2), const Offset(-40, -40));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(actions, ['drag', 'resize ${PipEdge.right}', 'resize ${PipEdge.bottomRight}', 'resize ${PipEdge.topLeft}']);
+    });
+
+    testWidgets('a failure points back to the full window', (tester) async {
+      await pump(tester, playing: false, failed: true);
+      expect(find.text('Playback stopped. Open the full window to retry.'), findsOneWidget);
+      expect(find.byTooltip('Play'), findsNothing);
+    });
   });
 }

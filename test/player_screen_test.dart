@@ -11,6 +11,7 @@ import 'package:flick/offline_subtitles.dart';
 import 'package:flick/player_engine.dart';
 import 'package:flick/playback.dart';
 import 'package:flick/screens/buffering.dart';
+import 'package:flick/screens/desktop_pip.dart';
 import 'package:flick/screens/player.dart';
 import 'package:flick/screens/tv_player.dart';
 import 'package:flick/stall.dart';
@@ -296,6 +297,119 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+
+  group('desktop picture-in-picture', () {
+    const pipChannel = MethodChannel('flick/pip');
+    const videoChannel = MethodChannel('com.alexmercerind/media_kit_video');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late List<String> calls;
+    Object? entered;
+
+    Future<void> native(WidgetTester tester, bool active) async {
+      await messenger.handlePlatformMessage(pipChannel.name,
+        const StandardMethodCodec().encodeMethodCall(MethodCall('changed', active)), (_) {});
+      await tester.pump();
+    }
+
+    Future<GlobalKey<NavigatorState>> open(WidgetTester tester, {bool fullscreen = false, bool active = false}) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      device.tv = true;
+      tester.view.physicalSize = const Size(960, 540);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      calls = [];
+      entered = null;
+      messenger.setMockMethodCallHandler(pipChannel, (call) async {
+        calls.add('pip.${call.method}');
+        if (call.method == 'enter') entered = call.arguments;
+        return switch (call.method) { 'supported' || 'enter' => true, 'active' => active, _ => null };
+      });
+      messenger.setMockMethodCallHandler(videoChannel, (call) async { calls.add(call.method); return null; });
+      addTearDown(() {
+        desktopFullscreen.value = false;
+        messenger.setMockMethodCallHandler(pipChannel, null);
+        messenger.setMockMethodCallHandler(videoChannel, null);
+      });
+      // An earlier test's last fullscreen request completes in that test's zone, which no longer runs.
+      await toggleDesktopFullscreen(); await toggleDesktopFullscreen();
+      desktopFullscreen.value = fullscreen;
+      calls.clear();
+      engine.state = engine.state.copyWith(width: 1920, height: 800);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(navigatorKey: navigator, theme: flickTheme(tv: true),
+        home: const Scaffold(body: Text('Previous screen'))));
+      unawaited(navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const PlayerScreen(
+        title: 'Film', source: 'https://example.test/film.mp4'))));
+      await tester.pump(); await tester.pump(const Duration(seconds: 1));
+      return navigator;
+    }
+
+    Future<void> finish(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    }
+
+    testWidgets('the toolbar button leaves fullscreen for the mini window, and Back to full window returns to fullscreen', (tester) async {
+      final navigator = await open(tester, fullscreen: true);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Picture-in-picture'));
+      await tester.pump();
+      expect(calls, containsAllInOrder(['Utils.ExitNativeFullscreen', 'pip.enter']));
+      expect(entered, {'aspect': 2.4});
+      await native(tester, true);
+      expect(find.byType(DesktopPipControls), findsOneWidget);
+      expect(find.byType(TvPlayerControls), findsNothing);
+      calls.clear();
+      await tester.tap(find.byTooltip('Back to full window'));
+      await tester.pump();
+      expect(calls, ['pip.exit', 'Utils.EnterNativeFullscreen']);
+      await native(tester, false);
+      expect(find.byType(TvPlayerControls), findsOneWidget);
+      expect(desktopFullscreen.value, isTrue);
+      navigator.currentState!.pop();
+      await tester.pump(); await tester.pump(const Duration(seconds: 1));
+      await finish(tester);
+    });
+
+    testWidgets('Close in the mini window restores the full window and closes the player', (tester) async {
+      await open(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await tester.pump();
+      expect(calls.last, 'pip.enter');
+      expect(calls, isNot(contains('Utils.ExitNativeFullscreen')));
+      await native(tester, true);
+      calls.clear();
+      await tester.tap(find.byTooltip('Close player'));
+      await tester.pump(); await tester.pump(const Duration(seconds: 1)); await tester.pump();
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(find.text('Previous screen'), findsOneWidget);
+      expect(calls.first, 'pip.exit');
+      expect(calls, isNot(contains('Utils.EnterNativeFullscreen')));
+      await finish(tester);
+    });
+
+    testWidgets('a player that leaves while small gives the full window back', (tester) async {
+      final navigator = await open(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+      await tester.pump();
+      await native(tester, true);
+      calls.clear();
+      navigator.currentState!.pop();
+      await tester.pump(); await tester.pump(const Duration(seconds: 1)); await tester.pump();
+      expect(calls, contains('pip.exit'));
+      await finish(tester);
+    });
+
+    testWidgets('the next episode opens inside an existing mini window', (tester) async {
+      final navigator = await open(tester, active: true);
+      expect(find.byType(DesktopPipControls), findsOneWidget);
+      expect(find.byType(TvPlayerControls), findsNothing);
+      navigator.currentState!.pop();
+      await tester.pump(); await tester.pump(const Duration(seconds: 1));
+      await finish(tester);
+    });
+  });
 
   testWidgets('a player resumed after a GPU reset enters fullscreen and leaves the window as it found it', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;

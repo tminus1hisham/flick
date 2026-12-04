@@ -28,6 +28,7 @@ import 'companion.dart';
 import '../player_engine.dart';
 import '../desktop_fullscreen.dart';
 import '../pip.dart';
+import 'desktop_pip.dart';
 import '../live.dart';
 import '../queue.dart';
 import '../kit/sidebar.dart';
@@ -522,10 +523,16 @@ enum _TracksView { subtitles, audio, adjustments }
 /// The system bars, rotation and desktop window state outside the player.
 void restorePlayerChrome() {
   if (device.desktop) {
-    _PlayerScreenState._windowRestore =
-        setDesktopFullscreen(_PlayerScreenState._windowWasFullscreen)
-            .catchError((Object e) => debugPrint('restore fullscreen: $e'))
-            .whenComplete(() => _PlayerScreenState._windowRestore = null);
+    _PlayerScreenState._pipFromFullscreen = false;
+    final small = PictureInPicture.desktopActive
+        ? PictureInPicture.leaveDesktop()
+        : Future<void>.value();
+    _PlayerScreenState._windowRestore = small
+        .then(
+          (_) => setDesktopFullscreen(_PlayerScreenState._windowWasFullscreen),
+        )
+        .catchError((Object e) => debugPrint('restore fullscreen: $e'))
+        .whenComplete(() => _PlayerScreenState._windowRestore = null);
   }
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setPreferredOrientations([]);
@@ -807,6 +814,11 @@ class _PlayerScreenState extends State<PlayerScreen>
   );
   bool get _androidPip =>
       !kIsWeb && !device.tv && defaultTargetPlatform == TargetPlatform.android;
+  bool get _desktopPip => !kIsWeb && device.desktop;
+
+  /// Whether the window was fullscreen when the mini player opened; shared
+  /// with the next episode's player, which inherits the mini window.
+  static bool _pipFromFullscreen = false;
 
   // Only the last player out restores the system bars, rotation and window.
   static int _live = 0;
@@ -868,7 +880,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _pagePresentation();
     screenBrightness.open();
     _pip.addListener(_pipChanged);
-    if (_androidPip) _pip.init();
+    if (_androidPip || _desktopPip) _pip.init();
     _subs
       ..add(
         _player.stream.position.listen((p) {
@@ -1437,6 +1449,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   Future<void> _enterPip() async {
+    if (_desktopPip) return _enterDesktopPip();
     if (_video.currentState?.isFullscreen() == true) {
       await _video.currentState?.exitFullscreen();
     }
@@ -1447,6 +1460,38 @@ class _PlayerScreenState extends State<PlayerScreen>
       _controlNotice.value =
           'Picture-in-picture is unavailable. Check the app’s picture-in-picture permission in Android settings.';
     }
+  }
+
+  Future<void> _enterDesktopPip() async {
+    if (_pip.active) return;
+    if (_panel) _togglePanel(false);
+    _pipFromFullscreen = desktopFullscreen.value;
+    await setDesktopFullscreen(false);
+    if (!mounted) return;
+    final width = _player.state.width, height = _player.state.height;
+    final entered = await _pip.enter(
+      aspect: width != null && height != null && width > 0 && height > 0
+          ? width / height
+          : null,
+    );
+    if (!entered && mounted) {
+      _controlNotice.value = 'Picture-in-picture is unavailable.';
+    }
+  }
+
+  Future<void> _leaveDesktopPip() async {
+    await _pip.exit();
+    if (_pipFromFullscreen) {
+      _pipFromFullscreen = false;
+      await setDesktopFullscreen(true);
+    }
+  }
+
+  /// Close in the mini player: the full window returns without the player.
+  Future<void> _closeDesktopPip() async {
+    _pipFromFullscreen = false;
+    await _pip.exit();
+    if (mounted) Navigator.pop(context);
   }
 
   bool get _portraitLive => widget.live && !device.tv;
@@ -1997,7 +2042,11 @@ class _PlayerScreenState extends State<PlayerScreen>
       // Device measurement (adb logcat -s flutter).
       debugPrint(
         'flick-metric switch $from to ${next.quality} '
-        '(${failed ? 'failed' : chosen ? 'chosen' : 'slow'})',
+        '(${failed
+            ? 'failed'
+            : chosen
+            ? 'chosen'
+            : 'slow'})',
       );
       // Set first: the first frame can arrive before open() returns.
       _toastOnStart = next.quality == 'Unknown' || next.quality == from
@@ -4526,6 +4575,19 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ? null
                   : _upNextView(next, _player.state.position);
               final skip = _skipOffer.value;
+              if (_pip.active) {
+                return DesktopPipControls(
+                  playing: _player.state.playing,
+                  position: _player.state.position,
+                  duration: _player.state.duration,
+                  failed: _error != null,
+                  onToggle: () => _player.playOrPause().catchError(_showError),
+                  onExpand: _leaveDesktopPip,
+                  onClose: _closeDesktopPip,
+                  onDrag: _pip.drag,
+                  onResize: _pip.resize,
+                );
+              }
               return TvPlayerControls(
                 onSkip: skip == null ? null : _skipOffered,
                 skip: SkipButton(kind: skip, onPressed: _skipOffered),
@@ -4547,6 +4609,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 onFullscreen: device.desktop
                     ? () => Actions.invoke(context, const FullscreenIntent())
                     : null,
+                onPip: _desktopPip && _pip.supported ? _enterPip : null,
                 chapters: _chapters,
                 live: widget.live,
                 liveRange: _liveRange.value,
@@ -4614,8 +4677,10 @@ class _PlayerScreenState extends State<PlayerScreen>
             },
           ),
         ),
-        Positioned.fill(child: _toastLayer()),
-        Positioned.fill(child: _controlFeedback()),
+        if (!_pip.active) ...[
+          Positioned.fill(child: _toastLayer()),
+          Positioned.fill(child: _controlFeedback()),
+        ],
       ],
     ),
   );
