@@ -5,7 +5,8 @@
 - **Report:** leaving picture-in-picture left Flick as a 480×269 framed window in the corner (screenshot from the user, second monitor). `flick.log`: `enter from ... zoomed=1 saved showCmd=3`, then `exit to rect=3336,787 480x269 ... zoomed=1 restored=1`.
 - **Cause:** `Enter` saved the window style while maximized (`WS_MAXIMIZE` set) and `Exit` wrote it back verbatim, so the still-small window reported itself maximized and `SetWindowPlacement(SW_SHOWMAXIMIZED)` did nothing. The `restored` check passed because the mini window was exactly the 480 px threshold.
 - **Fix (`windows/runner/pip.cpp`):** restore the style without `WS_MAXIMIZE`/`WS_MINIMIZE`; `restored` now means wider than the mini window that was left, so the existing "didn't come back" notice can fire.
-- **Checks:** a standalone Win32 replay of the enter/exit sequence from a maximized window gives `old: 480x269 zoomed=1` and `fixed: 1296x736 zoomed=1` (full work area for that DPI-unaware test window). Windows release builds (`build/pip-maximized-build.log` in the worktree). No Dart change, so no Flutter tests were rerun. Real-app retry by the user owed.
+- **Checks:** a standalone Win32 replay of the enter/exit sequence from a maximized window gives `old: 480x269 zoomed=1` and `fixed: 1296x736 zoomed=1` (full work area for that DPI-unaware test window). Windows release builds (`build/pip-maximized-build.log` in the worktree). No Dart change, so no Flutter tests were rerun. 
+- **Installed (23:37 EAT, user approved):** previous copy backed up to `build/desktop-before-pip-maximized-20261204-233629/Flick/`; closed gracefully; 36 bundle files match by SHA-256; app and supervisor relaunched and respond. Receipt `build/desktop-update-receipt.json`. Real-app retry by the user owed.
 
 ## Windows installation with the Live league chips (2026-12-04, `main` 0c8af7f)
 
