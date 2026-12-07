@@ -1,5 +1,12 @@
 # Flick: work history
 
+## Picture-in-picture: seek and playback controls (2026-12-07, branch `pip-controls`)
+
+- **Windows mini player:** Back/Forward 10 seconds beside Play/Pause, a seek bar with elapsed/total time (click or drag), Left/Right arrow keys, and a "+20 s" readout while taps add up. Live shows the 10 second buttons only with a seekable range and never the bar. Dragging the picture still moves the window.
+- **Android mini window:** Back 10 seconds, Play/Pause and Forward 10 seconds as picture-in-picture actions (`MainActivity.kt`), returned to Dart as `command` on `flick/pip` so they also work for Live and DramaWave, which don't own the system media session. Seek buttons grey out for Live without a range.
+- **Checks:** 84 PiP and player tests pass, including new ones for the buttons, keys, seek bar, smallest 320x133 layout and the command channel; real-font renders at 320x133 and 400x225 were looked at. App/test analysis, design gates, the debug APK and 81 Kotlin tests pass (Gradle needs `JAVA_HOME` set to Android Studio's `jbr`; the system Java 25 fails). Full suite: 1,653 pass and one fails, the already recorded `settings_dial_test` "rows pass behind the curve". Logs: `build/pip-*.log` in the worktree.
+- **Not verified:** the real Windows window (mouse, resize edges against the bar) and any Android device. No installation.
+
 ## Windows PiP: return from a maximized window (2026-12-04, branch `pip-maximized-fix`)
 
 - **Report:** leaving picture-in-picture left Flick as a 480×269 framed window in the corner (screenshot from the user, second monitor). `flick.log`: `enter from ... zoomed=1 saved showCmd=3`, then `exit to rect=3336,787 480x269 ... zoomed=1 restored=1`.

@@ -63,7 +63,7 @@ DramaWave portrait feed follow-up (2026-11-29, `feature/dramawave` only): `Drama
 | `lib/kit/route.dart` | `EpisodeRoute` + `popForNext`: episode screens (torrent start, player) open on it; moving to the next episode leaves with no exit animation and the next one fades in over the background, so the stream list never shows in between. |
 | `lib/upnext.dart` | Up Next pure logic (tested): `nextVideo` (stremio-core next_video, no step into specials), `bingeMatch`, `upNextAt` (T-30 s), `upNextView`, `countdownEligible`, `onCompletion`. `NextUp` is what a caller hands the player; the player pops with `resolve()`'s answer. |
 | `lib/screens/upnext.dart` | `UpNextCard` (bottom-right over the video: thumbnail, "S1 E3" + title, Next with a stepped 10 s countdown fill, Watch credits, Autoplay switch) and the bar's `NextEpisodeButton`. Visual by Codex. |
-| `windows/runner/pip.cpp`, `lib/screens/desktop_pip.dart` | Windows picture-in-picture on channel `flick/pip` (shared with Android): the main window becomes a frameless, topmost, aspect-locked mini player and returns to its saved placement/style. `DesktopPipControls` is the hover overlay (Back to full window, Close, Play/Pause, drag to move, edges resize). `restorePlayerChrome` leaves it before restoring fullscreen. Backlog item 36. |
+| `windows/runner/pip.cpp`, `lib/screens/desktop_pip.dart` | Windows picture-in-picture on channel `flick/pip` (shared with Android): the main window becomes a frameless, topmost, aspect-locked mini player and returns to its saved placement/style. `DesktopPipControls` is the hover overlay (Back to full window, Close, Play/Pause, ±10 s, seek bar, arrow keys, drag to move, edges resize). `restorePlayerChrome` leaves it before restoring fullscreen. Backlog item 36. |
 | `lib/screens/player.dart` | media_kit player, the only dart-formatted file in the repo. It always runs addon playback (no `report`). It has request headers, a recovery overlay (only before playback starts or when it ends early), and a tracks panel: audio; subtitles Off / embedded / stream-provided / addon subtitles downloaded in Dart **without** the stream's headers and loaded with `SubtitleTrack.data`; device-language auto-pick once, which never overrides a manual choice. |
 
 ## Design sources (approved; follow them, don't reinvent)
@@ -104,6 +104,7 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
+- Picture-in-picture seek controls (2026-12-07, branch `pip-controls`, not merged): ±10 s, seek bar and arrow keys on Windows; ±10 s and Play/Pause in Android's mini window. Owed: the real-window and phone checks in `improvements.md` item 36. No installation.
 - December improvements (2026-12-04, merged into `main`): system media controls (Android MediaSession, Windows SMTC), Windows window placement memory, OpenSubtitles file hash for torrents/downloads, saved DHT state, Dialogue boost, Copy diagnostics and Hide spoilers. Owed: the device checks in `improvements.md` item 37. No installation.
 - English default / phone audio tracks / silent start retries (2026-12-04, branch `lang-audio-retry`, not merged): owed a real multi-audio title and a dead source on phone/TV/Windows, and the phone Audio picker against a real receiver. See the newest work-history entry.
 

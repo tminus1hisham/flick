@@ -472,6 +472,23 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('the mini window seeks the video', (tester) async {
+      final navigator = await open(tester, active: true);
+      engine.state = engine.state.copyWith(position: const Duration(minutes: 5), duration: const Duration(minutes: 40));
+      engine._duration.add(const Duration(minutes: 40));
+      engine._position.add(const Duration(minutes: 5));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(find.text('+20 s'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(engine.seeks, [const Duration(minutes: 5, seconds: 20)]);
+      navigator.currentState!.pop();
+      await tester.pump(); await tester.pump(const Duration(seconds: 1));
+      await finish(tester);
+    });
+
     testWidgets('the next episode opens inside an existing mini window', (tester) async {
       final navigator = await open(tester, active: true);
       expect(find.byType(DesktopPipControls), findsOneWidget);

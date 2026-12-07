@@ -818,7 +818,18 @@ class _PlayerScreenState extends State<PlayerScreen>
   final _video = GlobalKey<VideoState>();
   late final _pip = PictureInPicture(
     onStop: () => _player.pause().catchError(_showError),
+    onCommand: (action) => _mediaCommand(action, null).catchError(_showError),
   );
+  bool _pipSeekable = true;
+
+  /// Android's mini window greys its seek buttons for Live without a range.
+  void _pipRange() {
+    final seekable = !widget.live || _liveRange.value != null;
+    if (seekable == _pipSeekable) return;
+    _pipSeekable = seekable;
+    _pip.seekable(seekable);
+  }
+
   bool get _androidPip =>
       !kIsWeb && !device.tv && defaultTargetPlatform == TargetPlatform.android;
   bool get _desktopPip => !kIsWeb && device.desktop;
@@ -892,6 +903,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     screenBrightness.open();
     _pip.addListener(_pipChanged);
     if (_androidPip || _desktopPip) _pip.init();
+    if (_androidPip) {
+      _pipSeekable = !widget.live;
+      _pip.seekable(_pipSeekable);
+      _liveRange.addListener(_pipRange);
+    }
     _subs
       ..add(
         _player.stream.position.listen((p) {
@@ -4781,6 +4797,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               _tvRefresh,
               _controlNotice,
               _skipOffer,
+              _seek,
             ]),
             builder: (context, _) {
               final next = _next;
@@ -4799,6 +4816,20 @@ class _PlayerScreenState extends State<PlayerScreen>
                   onClose: _closeDesktopPip,
                   onDrag: _pip.drag,
                   onResize: _pip.resize,
+                  onNudge:
+                      (widget.live
+                          ? _liveRange.value != null
+                          : _player.state.duration > Duration.zero)
+                      ? _nudge
+                      : null,
+                  onSeek: widget.live
+                      ? null
+                      : (target) {
+                          // A pending nudge would seek back over this.
+                          _cancelSeek();
+                          _seekTo(target);
+                        },
+                  pending: _seek.value.$1 * _seek.value.$2,
                 );
               }
               return TvPlayerControls(
