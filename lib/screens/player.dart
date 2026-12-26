@@ -996,6 +996,13 @@ class _PlayerScreenState extends State<PlayerScreen>
           }
           _companionLast = p;
           if (p <= Duration.zero) return;
+          if (_liveDropped &&
+              _player.state.playing &&
+              !_player.state.buffering) {
+            // It wasn't over after all.
+            _liveDropped = false;
+            _endEpisode();
+          }
           if (_stuck.position(p) && !_opening && !_player.state.buffering) {
             _endEpisode();
           }
@@ -1894,8 +1901,18 @@ class _PlayerScreenState extends State<PlayerScreen>
     _hlsCeiling = null;
   }
 
+  /// Out of sight on a phone or TV, where nothing may start playing. A dropped stream has no pause to show for it.
+  bool get _away =>
+      !device.desktop &&
+      const {
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.detached,
+      }.contains(WidgetsBinding.instance.lifecycleState);
+
   bool get _livePaused =>
       _openedPaused ||
+      _away ||
       (!_liveDropped && !_loadingFile && !_player.state.playing);
 
   /// Whether the drop hit a player that was playing. mpv reports the end of the file as a pause, so only a pause
@@ -2046,6 +2063,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _endTimers() {
+    // A new stall gets its own full wait.
+    _liveRetry?.cancel();
     _ticker?.cancel();
     _reveal?.cancel();
   }
@@ -3017,6 +3036,11 @@ class _PlayerScreenState extends State<PlayerScreen>
             ? await widget.liveClient!.resolve(_currentChannel!)
             : await widget.resolveLive!();
         if (!mounted) return;
+        if (auto && _livePaused) {
+          // Paused or left while the channel was looked up. _poll picks it up again when playback is wanted.
+          _liveAttempts--;
+          return;
+        }
         _source = source;
       }
       if (widget.starter case final starter?) {
@@ -3046,7 +3070,13 @@ class _PlayerScreenState extends State<PlayerScreen>
       await _open(widget.live ? Duration.zero : retryPosition);
       unawaited(widget.starter?.retirePrevious());
     } catch (e) {
-      if (widget.live) {
+      if (widget.live &&
+          _error == null &&
+          _since == null &&
+          _player.state.playing) {
+        // The stream on screen is fine; only the lookup failed.
+        if (!auto) _showToast("Couldn't reopen the live stream. Try again.");
+      } else if (widget.live) {
         _fatalError();
       } else {
         _showError(e);
@@ -3193,10 +3223,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     if (!mounted) return;
     _openedPaused = !play;
-    await _limitHls();
-    if (!mounted) return;
+    // First: the old file still reports positions while mpv takes the limit.
     _loadingFile = true;
     try {
+      await _limitHls();
+      if (!mounted) return;
       await _player.open(
         Media(
           _source.url,

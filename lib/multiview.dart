@@ -144,9 +144,12 @@ class LiveTile extends ChangeNotifier {
       if (!online || busy || paused || background) { _watchStall(); return; }
       if (_attempts >= liveRetries) { _fail('This live stream stopped. Retry or choose another server.'); return; }
       _attempts++;
-      await start(channel);
+      await start(channel, true);
+      if (_closed) return;
+      // One failed lookup isn't the end while attempts remain.
+      if (error != null && _attempts < liveRetries) { error = null; notifyListeners(); }
       // The reopened stream may never report buffering again if it is dead.
-      if (!_closed && error == null) _watchStall();
+      _watchStall();
     });
   }
 
@@ -158,8 +161,10 @@ class LiveTile extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> start([LiveChannel? target]) async {
+  /// [auto] is a stalled tile reopening itself; the viewer asking starts the attempts afresh.
+  Future<void> start([LiveChannel? target, bool auto = false]) async {
     if (_closed || busy) return;
+    if (!auto) _attempts = 0;
     final generation = ++_generation;
     busy = true;
     error = null;

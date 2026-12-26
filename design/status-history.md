@@ -10,7 +10,7 @@
 - **Live crests:** team initials hold the place until the crest arrives, so titles don't move; games with no known crest now keep the initials. Rows scrolled past give up their lookup.
 - **HLS:** `hls-bitrate` is set at every open from the link test (80% of it), or the saved mobile speed and a 4 Mbit/s cap for "720p or lower" on mobile data. A Live retry drops to 60% of the stalled variant. A quality picked by the viewer is not limited. mpv still can't change variant while playing.
 - **Home rows** build only the posters near the screen.
-- **Checks:** @@CHECKS@@
+- **Checks:** `dart analyze lib test` clean; the full suite passes, 1,781 tests in four groups (`build/int/live-g*.log` in the main checkout); `gates.py` clean; the debug APK and the Windows release build. No Kotlin changed, so its tests were not rerun. New tests are in `test/viewing_quality_test.dart`; the behaviour tests fail with the fixes removed. An independent review (Sonnet) found six recovery bugs, such as a retry starting sound after the viewer paused or left; all are fixed, five with their own tests.
 - **Not verified:** anything on a real phone, TV or Windows window, and no frame times were measured (`improvements.md` item 42). iOS native channels are not started: they need a Mac (item 40). No installation.
 
 ## Audio focus and TalkBack player labels (2026-12-26, merged into `main`)

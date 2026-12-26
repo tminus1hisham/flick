@@ -63,6 +63,7 @@ class FakeEngine implements PlayerEngine {
   /// What mpv would answer for `idle-active` and `eof-reached`.
   var idle = false;
   void Function()? onOpen;
+  void Function(String name)? onSet;
 
   // As media_kit does: the state changes first, then the stream reports it.
   void playing(bool v) { state = state.copyWith(playing: v); _playing.add(v); }
@@ -119,7 +120,7 @@ class FakeEngine implements PlayerEngine {
   Future<String> getProperty(String name) async =>
       name == 'idle-active' || name == 'eof-reached' ? (idle ? 'yes' : 'no') : properties[name] ?? '';
   @override
-  Future<void> setProperty(String name, String value) async => properties[name] = value;
+  Future<void> setProperty(String name, String value) async { properties[name] = value; onSet?.call(name); }
   @override
   Future<void> observeProperty(String name, Future<void> Function(String) listener) async {
     observers[name] = listener;

@@ -1,5 +1,7 @@
 // The 2026-12-26 viewing-quality fixes: Live stall recovery, TV controls that rebuild only when they change, captions on
 // phones, mouse and keyboard volume, the seek bar's time, crests and HLS limits.
+import 'dart:async';
+
 import 'package:flick/kit/pressable.dart';
 import 'package:flick/net_speed.dart';
 import 'package:flick/player_engine.dart';
@@ -30,6 +32,7 @@ void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late FakeEngine engine;
   var online = true, resolves = 0, resolveFails = false;
+  Completer<void>? resolving;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -41,6 +44,7 @@ void main() {
     online = true;
     resolves = 0;
     resolveFails = false;
+    resolving = null;
     linkSpeed = null;
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('flick/torrent'), (c) async => c.method == 'online' ? online : null);
@@ -77,6 +81,7 @@ void main() {
         source: 'https://example.test/live.m3u8', live: true,
         resolveLive: () async {
           resolves++;
+          await resolving?.future;
           if (resolveFails) throw StateError('gone');
           return (url: 'https://example.test/again$resolves.m3u8', headers: const <String, String>{});
         })));
@@ -173,6 +178,82 @@ void main() {
       await seconds(tester, 15);
       await close(tester);
       expect(resolves, 0);
+    });
+
+    for (final away in [false, true]) {
+      testWidgets('${away ? 'leaving the app' : 'pausing'} while the channel is looked up starts nothing', (tester) async {
+        await live(tester);
+        resolving = Completer();
+        if (away) { engine.playing(false); engine.completed(true); } else { engine.buffering(true); }
+        await seconds(tester, 19);
+        expect(resolves, 1);
+        if (away) {
+          for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+            binding.handleAppLifecycleStateChanged(s);
+          }
+        } else {
+          engine.playing(false);
+        }
+        resolving!.complete();
+        resolving = null;
+        await seconds(tester, 40);
+        expect(engine.opened, hasLength(1));
+        for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+          if (away) binding.handleAppLifecycleStateChanged(s);
+        }
+        if (!away) engine.playing(true);
+        await seconds(tester, 25);
+        expect(engine.opened, hasLength(2));
+        await close(tester);
+      });
+    }
+
+    testWidgets('a late position from the old stream does not count as the new one playing', (tester) async {
+      await live(tester);
+      engine.buffering(true);
+      engine.onSet = (name) { if (name == 'hls-bitrate') engine.position(const Duration(seconds: 9)); };
+      await seconds(tester, 18);
+      engine.onSet = null;
+      expect(engine.opened, hasLength(2));
+      engine.playing(true);
+      // Still opening, so the 30 s limit applies rather than the 15 s one.
+      await seconds(tester, 24);
+      expect(resolves, 1);
+      await seconds(tester, 14);
+      expect(resolves, 2);
+      await close(tester);
+    });
+
+    testWidgets('a failed lookup leaves a stream that plays alone', (tester) async {
+      device.tv = true;
+      await live(tester);
+      resolveFails = true;
+      tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).onLive!();
+      await seconds(tester, 3);
+      expect(resolves, 1);
+      expect(failed, findsNothing);
+      expect(tester.widget<TvPlayerControls>(find.byType(TvPlayerControls)).buffering.phase, BufferPhase.hidden);
+      expect(engine.state.playing, isTrue);
+      await close(tester);
+    });
+
+    testWidgets('a tile whose lookup fails once tries again, and a viewer choice starts afresh', (tester) async {
+      final f = Fixture();
+      f.view.add(event(1), 2);
+      await tester.pump();
+      final tile = f.view.tiles.single, player = f.players.single, client = f.clients.single;
+      client.fail = true;
+      player.bufferController.add(true);
+      await seconds(tester, 16);
+      expect((client.prepares, tile.error), (2, null));
+      client.fail = false;
+      await seconds(tester, 31);
+      expect(player.opens, 3);
+      tile.start();
+      await seconds(tester, 16);
+      expect((player.opens, tile.error), (5, null));
+      f.view.close().ignore();
+      await tester.pump();
     });
 
     test('the waits back off and run out', () {
