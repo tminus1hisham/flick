@@ -282,13 +282,7 @@ class _DownloadRowState extends State<DownloadRow> {
                     ].join(', '),
                     onTap: ready ? () => widget.onPlay(d) : null,
                     excludeSemantics: true,
-                    child: TvControl(outline: true, child: InkWell( // stock:allow poster/row ripple, follow-up
-                      borderRadius: BorderRadius.circular(
-                        FlickTokens.artworkRadius,
-                      ),
-                      excludeFromSemantics: true,
-                      onTap: ready ? () => widget.onPlay(d) : null,
-                      child: ConstrainedBox(
+                    child: FocusFrame.button(compact: false, outline: true, onActivate: ready ? () => widget.onPlay(d) : null, child: ConstrainedBox(
                         constraints: const BoxConstraints(
                           minHeight: FlickTokens.grid * 21,
                         ),
@@ -332,8 +326,7 @@ class _DownloadRowState extends State<DownloadRow> {
                             ),
                           ],
                         ),
-                      ),
-                    )),
+                      )),
                   ),
                 ),
                 Builder(builder: (anchor) => FlickButton.icon(

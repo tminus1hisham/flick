@@ -184,9 +184,7 @@ class _DownloadRowState extends State<DownloadRow> {
 
     return RevealArea(child: Padding(
       padding: EdgeInsets.symmetric(vertical: context.tv ? FlickTv.gridPad : 0),
-      child: TvControl(outline: true, child: InkWell( // stock:allow poster/row ripple, follow-up
-      onTap: done && !_deleting ? _playStream : null,
-      child: Container(
+      child: FocusFrame.button(compact: false, outline: true, onActivate: done && !_deleting ? _playStream : null, child: Container(
         padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 16, 4, 16),
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: cs.outline))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -276,8 +274,7 @@ class _DownloadRowState extends State<DownloadRow> {
           Builder(builder: (anchor) => FlickButton.icon(Icons.more_vert, label: 'More actions', tooltip: 'More actions',
             onPressed: _deleting ? null : () => _more(anchor))),
         ]),
-      ),
-    ))));
+      ))));
   }
 }
 

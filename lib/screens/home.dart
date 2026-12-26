@@ -428,8 +428,8 @@ class HomeAction extends StatelessWidget {
       : Semantics(button: true, label: iconOnly ? label : null, onTap: iconOnly ? onTap : null,
           excludeSemantics: iconOnly, child: Material(color: pill ? background.withValues(alpha: 0) : background,
           borderRadius: radius,
-          child: InkWell( // stock:allow poster/row ripple, follow-up
-              borderRadius: radius, onTap: onTap, child: pill ? target : content)))));
+          child: FocusFrame.button(compact: false, radius: pill ? FlickTokens.modalRadius : FlickTokens.controlRadius,
+              onActivate: onTap, child: pill ? target : content)))));
     return context.tv && iconOnly ? Align(alignment: AlignmentDirectional.centerStart,
       widthFactor: 1, heightFactor: 1, child: control) : control;
   }

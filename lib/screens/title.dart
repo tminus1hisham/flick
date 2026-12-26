@@ -1445,8 +1445,6 @@ class _Press extends StatefulWidget {
 }
 
 class _PressState extends State<_Press> {
-  var _down = false;
-
   @override
   Widget build(BuildContext context) => context.tv
       ? FocusFrame.button(
@@ -1463,15 +1461,11 @@ class _PressState extends State<_Press> {
         label: widget.label,
         onTap: widget.onTap,
         excludeSemantics: true,
-        child: AnimatedScale(
-          scale: _down && !MediaQuery.disableAnimationsOf(context) ? 0.97 : 1,
-          duration: FlickTokens.stateDuration,
-          curve: FlickTokens.curveIn,
-          child: InkWell( // stock:allow poster/row ripple, follow-up
-            onTap: widget.onTap,
-            onHighlightChanged: (v) => setState(() => _down = v),
-            child: widget.child,
-          ),
+        child: FocusFrame.button(
+          outline: widget.outline,
+          compact: false,
+          onActivate: widget.onTap,
+          child: widget.child,
         ),
       );
 }

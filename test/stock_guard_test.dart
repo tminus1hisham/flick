@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 final _banned = RegExp(r'\b(TextButton|FilledButton|OutlinedButton|ElevatedButton|IconButton)(\.\w+)?\s*\(|'
     r'\bListTile\s*\(|\bInkWell\s*\(|\bCard\s*\(|\bTvActionButton\s*\(|\bCatalogNotice\s*\(|\bTvNotice\s*\(|\bInlineFailure\s*\(');
-final _allow = RegExp(r'//\s*stock:allow\s+\S');
+final _allow = RegExp(r'//\s*stock:allow media_kit bar');
 
 void main() {
   test('no stock Material buttons, tiles, cards or retired notices in lib/screens and lib/kit', () {
@@ -32,5 +32,6 @@ void main() {
     expect(_banned.hasMatch('FlickButton(label, onPressed: f)'), isFalse);
     expect(_allow.hasMatch('IconButton(  // stock:allow media_kit bar'), isTrue);
     expect(_allow.hasMatch('IconButton(  // stock:allow'), isFalse);
+    expect(_allow.hasMatch('InkWell( // stock:allow poster/row ripple, follow-up'), isFalse);
   });
 }

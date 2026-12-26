@@ -165,13 +165,11 @@ class FocusFrame extends StatefulWidget {
     this.iconOnly = false,
     super.key,
   })  : lift = false, _button = true,
-        child = Material(
-          type: MaterialType.transparency,
-          child: InkWell( // stock:allow poster/row ripple, follow-up
-            canRequestFocus: false,
+        child = Pressable(
+          enabled: onActivate != null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            borderRadius: BorderRadius.circular(radius),
-            overlayColor: device.desktop || iconOnly ? const WidgetStatePropertyAll(Colors.transparent) : null,
             onTap: onActivate,
             child: device.desktop && compact ? IconTheme.merge(data: const IconThemeData(size: 20), child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: FlickTokens.minTouchTarget, minHeight: FlickTokens.minTouchTarget),

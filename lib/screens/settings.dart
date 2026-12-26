@@ -183,8 +183,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   String _subtitleName() => _language(settings.subtitleLanguage, _defaultSubtitles);
 
   Widget _link(String title, {String? value, IconData? icon, FocusNode? focusNode, required VoidCallback onTap}) => MergeSemantics(
-    child: TvControl(child: InkWell( // stock:allow poster/row ripple, follow-up
-        focusNode: focusNode, onTap: onTap, child: LedgerRow(
+    child: FocusFrame.button(compact: false, focusNode: focusNode, onActivate: onTap, child: LedgerRow(
       title: title, subtitle: value,
       leading: icon == null ? null : Icon(icon, color: FlickTokens.textSecondary),
       // The chevron's glyph sits 8 dp inside its 24 dp box; moved out by that, its point meets the column's one right
@@ -192,7 +191,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       trailing: SizedBox.square(dimension: FlickTokens.minTouchTarget,
         child: Align(alignment: Alignment.centerRight, child: Transform.translate(offset: const Offset(rowEdgeInset, 0),
           child: const Icon(Icons.chevron_right, color: FlickTokens.textSecondary)))),
-    ))),
+    )),
   );
 
   /// Depends on the row above, so it is indented under it, and it opens and closes rather than jumping the page.
@@ -233,8 +232,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     }
     final radius = BorderRadius.circular(FlickTokens.controlRadius);
     return Material(color: FlickTokens.surface2, borderRadius: radius,
-      child: InkWell( // stock:allow poster/row ripple, follow-up
-          borderRadius: radius, onTap: onTap, child: glyph));
+      child: FocusFrame.button(compact: false, onActivate: onTap, child: glyph));
   }
 
   Widget _languagePanel() {

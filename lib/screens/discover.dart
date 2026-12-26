@@ -568,8 +568,9 @@ class _Segment extends StatelessWidget {
           color: selected ? FlickTokens.surface2 : FlickTokens.background,
           borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
           clipBehavior: Clip.antiAlias,
-          child: InkWell( // stock:allow poster/row ripple, follow-up
-            onTap: selected ? null : onTap,
+          child: FocusFrame.button(
+            compact: false,
+            onActivate: selected ? null : onTap,
             child: Container(
               constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
               alignment: Alignment.center,
@@ -1092,12 +1093,11 @@ class _TvPoster extends StatelessWidget {
         lift: true,
         semanticLabel: year == null ? m.name : '${m.name}, $year',
         onActivate: open,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell( // stock:allow poster/row ripple, follow-up
-            canRequestFocus: false,
+        child: Pressable(
+          enabled: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
             onTap: open,
             child: AspectRatio(
               aspectRatio: FlickTv.posterAspect,
@@ -1179,18 +1179,11 @@ class _Poster extends StatefulWidget {
 }
 
 class _PosterState extends State<_Poster> {
-  bool _pressed = false;
-
-  void _press(bool down) {
-    if (_pressed != down) setState(() => _pressed = down);
-  }
-
   void _open() => _openTitle(context, widget.preview);
 
   @override
   Widget build(BuildContext context) {
     final m = widget.preview;
-    final still = MediaQuery.disableAnimationsOf(context);
     final year = RegExp(r'\d{4}').firstMatch(m.releaseInfo ?? '')?.group(0);
     return Semantics(
       button: true,
@@ -1198,16 +1191,16 @@ class _PosterState extends State<_Poster> {
       onTap: _open,
       excludeSemantics: true,
       child: Listener(
-        onPointerDown: (_) { _press(true); prefetchTitle(widget.preview); },
-        onPointerUp: (_) => _press(false),
-        onPointerCancel: (_) => _press(false),
-        child: AnimatedScale(
-          scale: !still && _pressed ? 0.97 : 1,
-          duration: still ? Duration.zero : FlickTokens.stateDuration,
-          curve: FlickTokens.curveIn,
-          child: InkWell( // stock:allow poster/row ripple, follow-up
-            borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
-            onTap: _open,
+        onPointerDown: (_) => prefetchTitle(widget.preview),
+        child: FocusFrame(
+          outline: true,
+          onActivate: _open,
+          child: Pressable(
+            enabled: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: _open,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               AspectRatio(
                 aspectRatio: 2 / 3,
@@ -1228,6 +1221,7 @@ class _PosterState extends State<_Poster> {
                     style: FlickText.metadata.copyWith(color: FlickTokens.textPrimary)),
               ),
             ]),
+            ),
           ),
         ),
       ),

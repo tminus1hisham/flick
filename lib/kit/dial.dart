@@ -454,21 +454,11 @@ class _SettingsStopState extends State<_SettingsStop> {
       label: '${widget.label}, tab ${widget.index + 1} of ${widget.count}',
       onTap: widget.onSelect,
       excludeSemantics: true,
-      child: tv
-          ? FocusFrame.button(
-              focusNode: _node,
-              onActivate: widget.onSelect,
-              child: content,
-            )
-          : Material(
-              type: MaterialType.transparency,
-              child: InkWell( // stock:allow poster/row ripple, follow-up
-                focusNode: _node,
-                onTap: widget.onSelect,
-                excludeFromSemantics: true,
-                child: content,
-              ),
-            ),
+      child: FocusFrame.button(
+        focusNode: _node,
+        onActivate: widget.onSelect,
+        child: content,
+      ),
     );
   }
 }
