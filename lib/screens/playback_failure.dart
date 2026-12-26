@@ -174,7 +174,10 @@ class PlaybackFailure extends StatelessWidget {
   @override
   Widget build(BuildContext buildContext) {
     return LayoutBuilder(
-      builder: (buildContext, constraints) => Stack(
+      // The phone Live page shows it below the video, inside a scroll view: no height to fill, so no backdrop either.
+      builder: (buildContext, constraints) => !constraints.hasBoundedHeight
+          ? live ?? _FailureEntrance(child: _block(buildContext, constraints.maxWidth))
+          : Stack(
         fit: StackFit.expand,
         children: [
           const ColoredBox(color: FlickTokens.background),

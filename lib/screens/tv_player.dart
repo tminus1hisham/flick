@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -28,7 +29,7 @@ class TvPlayerControls extends StatefulWidget {
   const TvPlayerControls({required this.title, this.subtitle, required this.position, required this.duration,
     required this.buffer, required this.playing, required this.panel, required this.tracks,
     required this.buffering, required this.onToggle, required this.onSeek, required this.onExit,
-    required this.muted, required this.onVolume, this.onVolumeStep, this.onToggleCaptions, this.onSpeed, this.onTools, this.onFullscreen, this.onPip, this.chapters = const [],
+    required this.muted, required this.onVolume, this.onVolumeStep, this.onMute, this.onToggleCaptions, this.now, this.onBar, this.onSpeed, this.onTools, this.onFullscreen, this.onPip, this.chapters = const [],
     required this.onTracks, required this.onCloseTracks, required this.onRetry, this.onRefresh,
     this.logo, this.poster, this.waiting = false, this.live = false, this.liveSport, this.liveRange, this.onLive, this.error, this.failureEpisode, this.failureContext, this.retrying = false, this.subtitlesOn = false, this.onNext, this.onQueue, this.onEpisodes, this.episodesOpen = false, this.onChooseSource, this.onSkip, this.skip, this.panelShown = false, this.panelHeld = false, this.modal = false, this.upNext, this.upNextVisible = false, super.key});
   final String title;
@@ -39,6 +40,12 @@ class TvPlayerControls extends StatefulWidget {
   final bool modal;
   final LiveSeekRange? liveRange;
   final Duration position, duration, buffer;
+
+  /// Where playback is right now. [position] and [liveRange] stand still while the bar is hidden, and a key can seek then.
+  final ({Duration position, LiveSeekRange? range}) Function()? now;
+
+  /// Told when the bar comes or goes, during builds too: it must only take note.
+  final ValueChanged<bool>? onBar;
   final bool playing, panel, retrying, upNextVisible, subtitlesOn, muted;
 
   /// The Episodes panel is open: its button carries a short slash.
@@ -55,7 +62,7 @@ class TvPlayerControls extends StatefulWidget {
 
   /// Desktop only: the small always-on-top player window.
   final VoidCallback? onPip;
-  final VoidCallback? onToggleCaptions;
+  final VoidCallback? onToggleCaptions, onMute;
   final ValueChanged<double>? onVolumeStep;
   final List<Chapter> chapters;
   final VoidCallback? onNext, onQueue, onEpisodes, onChooseSource, onLive;
@@ -84,8 +91,16 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   final _card = FocusScopeNode(debugLabel: 'Up Next', directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope);
   final _panel = FocusScopeNode(debugLabel: 'Tracks', directionalTraversalEdgeBehavior: TraversalEdgeBehavior.stop);
   Timer? _timer, _hintTimer;
-  bool _bar = false;
-  Duration? _scrub;
+  bool _barUp = false;
+  bool get _bar => _barUp;
+  set _bar(bool value) {
+    _barUp = value;
+    widget.onBar?.call(value);
+  }
+
+  Duration get _position => widget.now?.call().position ?? widget.position;
+  LiveSeekRange? get _liveRange => widget.now == null ? widget.liveRange : widget.now!().range;
+  Duration? _scrub, _hover;
   Duration? _hint, _heldAt;
   LogicalKeyboardKey? _heldKey;
 
@@ -163,6 +178,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.keyC) {
       if (event is KeyDownEvent) widget.onToggleCaptions?.call();
+    } else if (key == LogicalKeyboardKey.keyM) {
+      if (event is KeyDownEvent) widget.onMute?.call();
     } else if (key == LogicalKeyboardKey.keyF) {
       if (event is KeyDownEvent) widget.onFullscreen?.call();
     } else if (key == LogicalKeyboardKey.keyP) {
@@ -175,6 +192,15 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  /// The mouse wheel over the video changes the volume; a list or panel on top keeps its own scrolling.
+  void _wheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0 ||
+        widget.modal || widget.panel || widget.error != null || widget.onVolumeStep == null) {
+      return;
+    }
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) => widget.onVolumeStep!(event.scrollDelta.dy < 0 ? 5 : -5));
   }
 
   Future<void> _refreshMenu(TapDownDetails details) async {
@@ -197,7 +223,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   }
 
   void _seek(bool forward, KeyEvent event) {
-    final range = widget.liveRange;
+    final range = _liveRange;
     if (widget.live && range == null) { _show(); return; }
     if (event is! KeyRepeatEvent || _heldKey != event.logicalKey) {
       _heldAt = event.timeStamp;
@@ -207,11 +233,11 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   }
 
   void _seekStep(bool forward, {Duration held = Duration.zero}) {
-    final range = widget.liveRange;
+    final range = _liveRange;
     if (widget.live && range == null) return;
     final start = widget.live ? range!.start : Duration.zero;
     final end = widget.live ? range!.end : widget.duration;
-    final offset = tvSeek((_hint ?? widget.position) - start, end - start, forward: forward,
+    final offset = tvSeek((_hint ?? _position) - start, end - start, forward: forward,
       held: held);
     if (offset == null) { _show(); return; }
     final target = offset + start;
@@ -360,13 +386,17 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   }
 
   Widget _timeline() => Semantics(
-    label: '${playerTime(_scrub ?? widget.position)} of ${playerTime(widget.duration)}',
-    value: playerTime(_scrub ?? widget.position),
-    increasedValue: widget.duration > Duration.zero ? playerTime(tvSeek(widget.position, widget.duration, forward: true)!) : null,
-    decreasedValue: widget.duration > Duration.zero ? playerTime(tvSeek(widget.position, widget.duration, forward: false)!) : null,
-    onIncrease: widget.duration > Duration.zero ? () => widget.onSeek(tvSeek(widget.position, widget.duration, forward: true)!) : null,
-    onDecrease: widget.duration > Duration.zero ? () => widget.onSeek(tvSeek(widget.position, widget.duration, forward: false)!) : null,
-    child: LayoutBuilder(builder: (context, box) => GestureDetector(
+    label: '${playerTime(_scrub ?? _position)} of ${playerTime(widget.duration)}',
+    value: playerTime(_scrub ?? _position),
+    increasedValue: widget.duration > Duration.zero ? playerTime(tvSeek(_position, widget.duration, forward: true)!) : null,
+    decreasedValue: widget.duration > Duration.zero ? playerTime(tvSeek(_position, widget.duration, forward: false)!) : null,
+    onIncrease: widget.duration > Duration.zero ? () => widget.onSeek(tvSeek(_position, widget.duration, forward: true)!) : null,
+    onDecrease: widget.duration > Duration.zero ? () => widget.onSeek(tvSeek(_position, widget.duration, forward: false)!) : null,
+    child: LayoutBuilder(builder: (context, box) => MouseRegion(
+      onHover: device.desktop && widget.duration > Duration.zero
+        ? (e) => setState(() => _hover = _timelineAt(e.localPosition.dx, box.maxWidth)) : null,
+      onExit: (_) { if (_hover != null) setState(() => _hover = null); },
+      child: GestureDetector(
       key: const ValueKey('player-timeline'), behavior: HitTestBehavior.opaque,
       onTapUp: widget.duration > Duration.zero ? (d) { widget.onSeek(_timelineAt(d.localPosition.dx, box.maxWidth)); _arm(); } : null,
       onHorizontalDragStart: widget.duration > Duration.zero ? (d) {
@@ -381,12 +411,12 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
         _arm();
       } : null,
       onHorizontalDragCancel: () { setState(() => _scrub = null); _arm(); },
-      child: SizedBox(height: FlickTokens.minTouchTarget, child: Center(child: SizedBox(height: 4,
+      child: SizedBox(height: FlickTokens.minTouchTarget, child: Stack(clipBehavior: Clip.none, children: [Center(child: SizedBox(height: 4,
         child: Stack(children: [
           const Positioned.fill(child: ColoredBox(color: FlickTokens.outline)),
           Align(alignment: Alignment.centerLeft, child: SizedBox(width: box.maxWidth * _fraction(widget.buffer), height: 4,
             child: const ColoredBox(color: FlickTokens.textSecondary))),
-          Align(alignment: Alignment.centerLeft, child: SizedBox(width: box.maxWidth * _fraction(_scrub ?? widget.position), height: 4,
+          Align(alignment: Alignment.centerLeft, child: SizedBox(width: box.maxWidth * _fraction(_scrub ?? _position), height: 4,
             child: const ColoredBox(color: FlickTokens.activeMarker))),
           if (hasChapterList(widget.chapters))
             for (final chapter in widget.chapters)
@@ -394,8 +424,16 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                 Positioned(left: box.maxWidth * _fraction(chapter.start) - 1, top: 0, bottom: 0, width: 2,
                   child: const ColoredBox(color: FlickTokens.background)),
         ]),
-      ))),
-    )),
+      )),
+      // The time a click would go to, centred on the pointer and kept inside the bar.
+      if ((_scrub ?? _hover) case final at?) Positioned(left: box.maxWidth * _fraction(at), bottom: 30,
+        child: FractionalTranslation(translation: Offset(-_fraction(at), 0),
+          child: ExcludeSemantics(child: Container(key: const ValueKey('timeline-time'),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(color: FlickTokens.surface1, borderRadius: BorderRadius.circular(FlickTokens.controlRadius)),
+            child: Text(playerTime(at), style: monoStyle.copyWith(fontSize: 14)))))),
+      ])),
+    ))),
   );
 
   Widget _barView() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -406,15 +444,15 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       if (device.desktop) ...[
         const SizedBox(width: 8),
         _button(Icons.replay_10, 'Back 10 seconds',
-          (widget.live ? widget.liveRange != null : widget.duration > Duration.zero) ? () => _seekStep(false) : null, iconOnly: true),
+          (widget.live ? _liveRange != null : widget.duration > Duration.zero) ? () => _seekStep(false) : null, iconOnly: true),
         const SizedBox(width: 8),
         _button(Icons.forward_10, 'Forward 10 seconds',
-          (widget.live ? widget.liveRange != null : widget.duration > Duration.zero) ? () => _seekStep(true) : null, iconOnly: true),
+          (widget.live ? _liveRange != null : widget.duration > Duration.zero) ? () => _seekStep(true) : null, iconOnly: true),
       ],
       const SizedBox(width: 8),
       Expanded(child: widget.live && widget.onLive != null
         ? Align(alignment: Alignment.centerLeft, child: _button(Icons.live_tv, 'Live', () { widget.onLive!(); _arm(); }))
-        : Text(widget.live ? 'Live' : '${playerTime(_scrub ?? widget.position)} / ${playerTime(widget.duration)}',
+        : Text(widget.live ? 'Live' : '${playerTime(_scrub ?? _position)} / ${playerTime(widget.duration)}',
           style: monoStyle.copyWith(fontSize: 16, height: 22 / 16))),
       _button(widget.subtitlesOn ? Icons.closed_caption : Icons.closed_caption_outlined, 'Subtitles', widget.onTracks, node: _tracks, iconOnly: true, selected: widget.subtitlesOn),
       if (widget.onSpeed != null) ...[
@@ -488,6 +526,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       // The pointer leaves with the toolbar.
       cursor: device.desktop && !_bar && !widget.modal && !widget.panel && widget.error == null
           ? SystemMouseCursors.none : MouseCursor.defer,
+      child: Listener(behavior: HitTestBehavior.translucent, onPointerSignal: device.desktop ? _wheel : null,
       child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: device.desktop ? _pointerTap : null,
       onSecondaryTapDown: device.desktop ? _refreshMenu : null,
       child: Focus(focusNode: _keys, autofocus: true, skipTraversal: true, onKeyEvent: _key,
@@ -544,6 +583,6 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
             ))),
         ]),
       ),
-    ))),
+    )))),
   );
 }

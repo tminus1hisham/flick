@@ -1,5 +1,18 @@
 # Flick: work history
 
+## Viewing-quality fixes: Live recovery and the rest of the audit (2026-12-26, branch `live-recovery`)
+
+- **Live recovery** (`lib/screens/player.dart`, rules in `lib/stall.dart`): 15 s of stall while online and playing (30 s while opening), a frozen picture, or a stream that ends reopens the same channel at the live edge after 2, 4, then 6 s. After three attempts it pauses and shows the failure screen. 30 s of smooth playback earns the attempts back. Nothing runs while paused or offline. A channel that never showed a picture fails without retrying. Multiview tiles do the same for stalls.
+- **Found on the way:** the failure screen could not lay out on the phone's portrait Live page (unbounded height), so Retry was missing there. Fixed in `lib/screens/playback_failure.dart`.
+- **TV and Windows controls:** position and buffer reports no longer rebuild the controls while the bar is hidden, and do so once a second while it shows. While buffering, only the buffering panel rebuilds each second, not the page.
+- **Captions:** a fixed 18 dp on phones and 22 dp on tablets at 100%, instead of about 12 dp in landscape and 6 dp in portrait. TV, Windows and picture-in-picture still scale with the picture.
+- **Windows:** M mutes, the mouse wheel changes the volume, and hovering or dragging on the seek bar shows the time.
+- **Live crests:** team initials hold the place until the crest arrives, so titles don't move; games with no known crest now keep the initials. Rows scrolled past give up their lookup.
+- **HLS:** `hls-bitrate` is set at every open from the link test (80% of it), or the saved mobile speed and a 4 Mbit/s cap for "720p or lower" on mobile data. A Live retry drops to 60% of the stalled variant. A quality picked by the viewer is not limited. mpv still can't change variant while playing.
+- **Home rows** build only the posters near the screen.
+- **Checks:** @@CHECKS@@
+- **Not verified:** anything on a real phone, TV or Windows window, and no frame times were measured (`improvements.md` item 42). iOS native channels are not started: they need a Mac (item 40). No installation.
+
 ## Audio focus and TalkBack player labels (2026-12-26, merged into `main`)
 
 The first two fixes from the viewing-quality audit, at the user's request.

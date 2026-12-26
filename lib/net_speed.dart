@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+import 'data_saver.dart';
 import 'state.dart';
 import 'torrent.dart';
 
@@ -36,6 +37,16 @@ Future<void> measureLink({http.Client? client, Duration window = const Duration(
   } finally {
     if (client == null) c.close();
   }
+}
+
+/// The highest HLS variant worth opening, in bits per second, or null for no limit. The link test measures what a direct
+/// stream gets; the saved figure is what torrents reached, so it only stands in on a metered network, never tested.
+int? hlsLimit({required bool metered}) {
+  final speed = metered ? settings.savedSpeed(metered: true) : linkSpeed;
+  final fits = speed == null ? null : speed * 8 * 4 ~/ 5; // bytes to bits, with a fifth to spare
+  // About what a 720p stream needs, for "720p or lower" on mobile data.
+  final cap = metered && dataCap(settings.meteredPlayback) != null ? 4000000 : null;
+  return fits == null ? cap : cap == null ? fits : min(fits, cap);
 }
 
 /// The speed stream ranking uses. The saved figure is what torrents actually reached; today's link test can only

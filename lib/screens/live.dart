@@ -483,8 +483,13 @@ class _TeamCrestsState extends State<TeamCrests> {
   @override
   void didUpdateWidget(TeamCrests old) {
     super.didUpdateWidget(old);
-    if (old.eventName != widget.eventName) _find();
+    if (old.eventName != widget.eventName) { _drop(); _find(); }
   }
+
+  @override
+  void dispose() { _drop(); super.dispose(); }
+
+  void _drop() => _teams.forEach(TeamBadges.drop);
 
   void _find() {
     final name = widget.eventName;
@@ -498,8 +503,9 @@ class _TeamCrestsState extends State<TeamCrests> {
 
   @override
   Widget build(BuildContext context) {
-    final urls = _urls;
-    if (urls == null || urls.every((u) => u == null)) return const SizedBox.shrink();
+    // Initials hold the crests' place from the start, so the title never moves when they arrive.
+    if (_teams.isEmpty || !TeamBadges.enabled) return const SizedBox.shrink();
+    final urls = _urls ?? const [null, null];
     final size = MediaQuery.textScalerOf(context).scale(context.tv ? 36 : 30);
     return ExcludeSemantics(child: Padding(padding: EdgeInsetsDirectional.only(end: widget.trailing),
       child: Row(mainAxisSize: MainAxisSize.min, children: [

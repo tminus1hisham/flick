@@ -8,7 +8,10 @@ import '../kit/choice.dart';
 import '../subtitles.dart';
 import '../theme.dart';
 
-SubtitleViewConfiguration subtitleView(SubtitleAppearance appearance) => SubtitleViewConfiguration(
+/// media_kit shrinks captions with the video's area: 12 dp on a phone held sideways, 6 dp upright. A phone or tablet
+/// [screen] gets a fixed size instead, 18 or 22 dp at 100%; without one (TV, desktop) they scale with the picture.
+SubtitleViewConfiguration subtitleView(SubtitleAppearance appearance, {Size? screen}) => SubtitleViewConfiguration(
+  textScaler: screen == null ? null : TextScaler.linear((screen.shortestSide < 600 ? 18 : 22) / 32),
   style: TextStyle(height: 1.4, fontSize: 32 * appearance.size / 100, letterSpacing: 0, wordSpacing: 0,
     color: FlickTokens.textPrimary,
     backgroundColor: appearance.background ? FlickTokens.background.withValues(alpha: 0.85) : null,

@@ -227,6 +227,17 @@ bool stallGaveUp({required bool online, required bool busy, required bool paused
         required Duration? waited}) =>
     online && !busy && !paused && exhausted && waited != null && waited >= giveUpLimit;
 
+/// Live resolves the same channel again instead of switching: when a stall has gone on too long, and how many times in a
+/// row before the viewer is asked. [steadyLimit] of smooth playback earns the attempts back; a first frame doesn't, or a
+/// stream that dies every few seconds would retry forever.
+const liveRetries = 3, steadyLimit = Duration(seconds: 30);
+
+/// [waited] counts only time online and playing.
+bool liveStalled({required bool opening, required Duration waited}) => waited >= (opening ? seekLimit : stallLimit);
+
+/// The wait before the next attempt, or null when they are used up.
+Duration? liveRetryDelay(int attempts) => attempts < liveRetries ? Duration(seconds: 2 * (attempts + 1)) : null;
+
 enum FailureStep { note, ignore, show, trySwitch }
 
 /// What a stream failing means for the player. Without a starter (Live, offline, a pasted magnet) it always shows:

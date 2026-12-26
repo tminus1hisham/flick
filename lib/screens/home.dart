@@ -503,11 +503,11 @@ class HomeRow extends StatelessWidget {
           if (onAll != null) ...[const SizedBox(width: 8), HomeAction('See all', Icons.arrow_forward, onAll!, link: true)],
         ]),
         if (items.isEmpty) Text('No titles listed yet.', style: FlickText.body)
-        else SizedBox(height: height(context), child: SingleChildScrollView(
+        else SizedBox(height: height(context), child: ListView.builder(
           key: PageStorageKey(label), scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (var i = 0; i < items.length; i++)
-            Padding(padding: const EdgeInsets.only(right: 16), child: Builder(builder: (context) {
+          itemCount: items.length, itemExtent: width + 16,
+          itemBuilder: (context, i) {
             final p = items[i];
             final content = SizedBox(width: width, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               ClipRRect(borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
@@ -517,11 +517,10 @@ class HomeRow extends StatelessWidget {
               Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: context.tv ? FlickTv.meta : FlickText.cardTitle),
             ]));
-            return context.tv ? RevealArea(child: FocusFrame.button(outline: true, compact: false, semanticLabel: p.name,  // stock:allow card
+            return Align(alignment: Alignment.topLeft, child: context.tv ? RevealArea(child: FocusFrame.button(outline: true, compact: false, semanticLabel: p.name,  // stock:allow card
               onActivate: () => onOpen(p), child: content)) : Semantics(button: true,
-                child: PosterPress(onTap: () => onOpen(p), onDown: () => prefetchTitle(p), child: content));
-          })),
-          ]),
+                child: PosterPress(onTap: () => onOpen(p), onDown: () => prefetchTitle(p), child: content)));
+          },
         )),
       ]));
   }

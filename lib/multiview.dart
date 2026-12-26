@@ -8,6 +8,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'audio_focus.dart';
 import 'live.dart';
 import 'player_keys.dart' show LiveSeekRange, liveSeekRange;
+import 'stall.dart';
+import 'torrent.dart' show networkOnline;
 
 int multiviewLimit(Size size, {required bool tv}) => tv ? 6 : size.shortestSide < 600 ? 2 : 4;
 
@@ -80,7 +82,7 @@ class LiveTile extends ChangeNotifier {
   LiveTile(this.event, this.client, this.player) {
     _subscriptions.addAll([
       player.errors.listen((message) { if (message.isNotEmpty) _fail('Playback failed. Retry or choose another server.'); }),
-      player.buffering.listen((value) { if (!_closed) { buffering = value; notifyListeners(); } }),
+      player.buffering.listen((value) { if (!_closed) { buffering = value; _watchStall(); notifyListeners(); } }),
       player.completed.listen((value) { if (value) _fail('This live stream stopped. Retry or choose another server.'); }),
     ]);
     player.range.addListener(_rangeChanged);
@@ -124,8 +126,33 @@ class LiveTile extends ChangeNotifier {
   Future<void>? _shutdown;
   Future<void>? _stop;
 
+  Timer? _stall;
+  int _attempts = 0;
+
+  /// Reopens a stalled tile under the same limits as the single Live player. Errors and ended streams already offer Retry.
+  // ponytail: a picture that freezes without mpv reporting buffering isn't noticed; add StuckWatch if it happens.
+  void _watchStall() {
+    _stall?.cancel();
+    if (_closed || error != null) return;
+    if (!buffering) {
+      _stall = Timer(steadyLimit, () => _attempts = 0);
+      return;
+    }
+    _stall = Timer(stallLimit, () async {
+      final online = await networkOnline();
+      if (_closed || !buffering || error != null) return;
+      if (!online || busy || paused || background) { _watchStall(); return; }
+      if (_attempts >= liveRetries) { _fail('This live stream stopped. Retry or choose another server.'); return; }
+      _attempts++;
+      await start(channel);
+      // The reopened stream may never report buffering again if it is dead.
+      if (!_closed && error == null) _watchStall();
+    });
+  }
+
   void _fail(String message) {
     if (_closed) return;
+    _stall?.cancel();
     error = message;
     buffering = false;
     notifyListeners();
@@ -202,6 +229,7 @@ class LiveTile extends ChangeNotifier {
   void cancel() {
     if (_closed) return;
     _closed = true;
+    _stall?.cancel();
     _generation++;
     // Invalidate startup immediately, even while disposal waits for an audio handoff.
     _stop = client.stop();
