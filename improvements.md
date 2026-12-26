@@ -86,7 +86,7 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 
 ### 25. Low priority: worktrees left over
 
-- **Remaining:** committed feature branches are all integrated into `main` as of 2026-11-15. Preserve unfinished edits in `continue-watching`, `data-controls`, `cross-platform` and the interrupted `open-links` merge until reconciled with main; inspect them before removing any worktree. The original season UI edit is already included through `season-continue`. Backup's critic verdict remains FAIL (round 2), and its independent visual review is still owed.
+- **Remaining:** all feature work is integrated into `main` as of 2026-12-26, so the merged worktrees can be removed when the user asks. Uncommitted older drafts remain in `stremio-gpu-recovery` and `stremio-continue`, and an abandoned half-merge in the `open-links` agent worktree; `main` has later versions of all three. Inspect before removing any worktree. The original season UI edit is already included through `season-continue`. Backup's critic verdict remains FAIL (round 2), and its independent visual review is still owed.
 
 ### 26. Low priority: artwork memory, and the TV shell's tabs
 
@@ -121,7 +121,7 @@ Ideas from a review of the stream and download code on 2026-11-13. "No match" me
 
 ### 30. Medium priority: data, storage and notices
 
-- **Data saver:** one switch for a 480p or 720p ceiling on mobile data, one torrent at a time instead of a race of three, no trailer previews and no upload.
+- **Data saver:** merged 2026-12-26; decisions and device checks are in item 39.
 - **Keep a watched torrent's data for a day** (capped at about 2 GB, with a row in Settings to clear it) instead of removing it 60 s after leaving (`release` in `Torrents.kt`), so a film paused in the morning resumes from disk.
 - **Download notifications:** finished and failed, with Play and Retry, and one summary line for a batch. `POST_NOTIFICATIONS` is declared; the service notification only offers Resume.
 - **Download schedule:** only between chosen hours, and only while charging.
@@ -330,6 +330,27 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Remaining on Windows:** mouse hover and keyboard focus plate, tooltips on icon buttons, the desktop failure layer.
 - **Up Next:** a screen recording of counting → finding → idle (the critic asked for one), on phone and TV.
 - **Evidence:** `lib/kit/pressable.dart`, `lib/kit/notice.dart`, `lib/screens/upnext.dart`, `lib/screens/playback_failure.dart`, renders from `test/stock_export_test.dart` in `build/stock-visual/`.
+
+### 39. Merged on 2026-12-26: decisions and device acceptance
+
+- **To confirm:** Data saver's default (Ask first), torrent read-ahead limits and the On mobile data row's place in Settings (`design/data-controls.md`).
+- **Remaining on a phone:** Data saver on real mobile data (the sheet, 720p or lower, Don't stream, Wi-Fi dropping mid-film); the tools popup, search field and Downloads rows at 1.3x text with TalkBack.
+- **Remaining on TV:** remote focus through Downloads rows that are still downloading, the Episodes panel and its season picker, the tools popup.
+- **Remaining on Windows:** the player bar buttons, the Episodes panel, Home search opening under the mouse, and team crests loading in Live.
+- **Code left:** split sentence and cause in Discover's notices (`_errorMessage` in `lib/screens/discover.dart`), and the Episodes panel's planned tests (`design/episodes-resume-codex.md`).
+- **Done when:** the choices are confirmed and the checks pass; record evidence in `design/status-history.md`.
+
+### 40. Viewing-quality audit (2026-12-26): advisory, nothing built
+
+From reading the code only; nothing was profiled or run on a device. Items 26, 32 and 33 already cover artwork memory, the Windows picture freeze and the unfocused stutter. Suggested order below.
+
+- **High, phone:** no audio focus and no headphone-unplug handling (`MediaControls.kt`); Live and Multiview need it too.
+- **High, phone:** Play/Pause, Fullscreen and the seek bar have no TalkBack labels (`MaterialPlayOrPauseButton`, `MaterialFullscreenButton` and the seek bar in `lib/screens/player.dart`).
+- **High, all:** Live has no recovery from a stall: `_watchStuck`, `_poll`'s give-up and `_showFailure`'s silent retries all leave it out (`lib/screens/player.dart`).
+- **High on TV:** every position report rebuilds all the controls, even hidden (`_tvRefresh`, `_buildTv`). Measure on a TV before and after.
+- **Medium:** captions scale with the video area and are small on phones (`subtitleView`, `lib/screens/subtitle_adjustments.dart`); no M to mute or mouse-wheel volume (`_desktopKey`, `lib/screens/tv_player.dart`); team crests push the title sideways and keep loading for rows scrolled past (`TeamCrests`, `lib/screens/live.dart`); HLS never adapts because `hls-bitrate` is unset; iOS has none of the native channels.
+- **Low:** no time on seek-bar hover (`_timeline`); `HomeRow` builds every poster at once; the whole player rebuilds each second while buffering (`_poll`).
+- **Done when:** each is built and measured, or declined by the user, and removed from this list.
 
 ## Scope notes
 

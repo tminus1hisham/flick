@@ -1,5 +1,26 @@
 # Flick: work history
 
+## Everything unmerged brought into one line (2026-12-26, branch `integrate/all-20261226`)
+
+The user asked for all unmerged work on `main`, finished or not, so it can be completed there. Backup of the previous `main`: `backup/main-before-integration-20261226`.
+
+- **Merged, in order:** `pip-controls`, `episodes-resume`, `ui-search-bar`, `ui-polish-downloads`, `ui-tools-popup`, `data-saver-native`, `data-controls`, `integrate-stock` (the Reel Ledger button and notice kit, with all `stock-*` branches), `stock-fix-controls`, `stock-fix-notices`, `stock-fix-ripple`, and the torrent engine test from `cross-platform`. Live team crests and the Windows installer script were committed from the main checkout first.
+- **Still unfinished in what was merged:**
+  - Stock kit: the last design review was FAIL with 14 findings. The three `stock-fix-*` sets address them, but no review has run since.
+  - Data saver: the default (Ask first), torrent read-ahead limits and the On mobile data row's place (inside the Maximum quality fold-out in Settings, App) are marked "to confirm" in `design/data-controls.md`.
+  - Episodes panel: its extra planned tests were not written.
+  - Playback notices in Discover still use one combined sentence; Title and Sources use a sentence and a cause.
+- **User decision (2026-12-26):** the Windows/TV player bar's Play/Pause keeps the outlined ring from the Episodes panel design, not the stock kit's white disc.
+- **Fixed while merging:**
+  - `settings_dial_test` "rows pass behind the curve": the Sources list now ends clear of the dial.
+  - Home: opening search moved the header under the pointer, so a click could miss.
+  - Unfinished downloads were an invisible remote stop on TV (`FocusFrame.focusableWhenDisabled`); a row with its own buttons no longer shows a ring while one of them is focused; a torrent file row keeps its highlight while it opens.
+  - `meteredPlayback` is in the backup table. `friendlyError` keeps its full messages for places without a separate cause line.
+- **Tests changed because behaviour or widgets changed:** finders for kit buttons and rows instead of `InkWell`/`IconButton`; notice text split into sentence and cause (Title, TV title, Subtitle options); the new season picker in the Episodes panel; subtitle panel opacity 0.94; playback tests wait for the metered-network check before looking for the player. New: focus rules in `focus_test`, and the "no peer yet" torrent race test.
+- **Not merged, on purpose:** `build/quicklook-gpu` (nothing `main` lacks); uncommitted older drafts in `stremio-gpu-recovery` (sport presets) and `stremio-continue` (Continue Watching cards), both superseded on `main`; the abandoned `open-links` half-merge; the one stash.
+- **Checks:** `flutter analyze lib test` clean; the full suite passes, 1,745 tests in four groups (`build/int/full3-g*.log`); 86 Kotlin tests pass; `gates.py` and the stock guard report no violations; the debug APK and the Windows release both build (`build/int/{kotlin,apk,windows}.log`). Logs are in the main checkout.
+- **Not verified:** anything on a real phone, TV or Windows window. No push, no installation, no branch or worktree removed.
+
 ## Windows installer (2026-12-07)
 
 - **Added:** `windows/installer/flick.iss` (Inno Setup 6.7.3, installed with winget): per-user install to `%LOCALAPPDATA%/Programs/Flick`, no admin prompt, Start menu and desktop shortcuts, uninstaller. Build command is in the script header.
