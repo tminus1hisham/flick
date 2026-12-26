@@ -210,7 +210,7 @@ class _CompanionSheetState extends State<_CompanionSheet> {
               tooltip: 'Request takeover of ${d.name}',
               onPressed: _busy ? null : () => _run(() => companion.connect(d, takeover: true)))),
             HoverIcon(child: FlickButton.icon(Icons.link_off, label: 'Forget ${d.name}', tooltip: 'Forget ${d.name}',
-              kind: FlickButtonKind.danger, onPressed: _busy ? null : () => _run(() => companion.forget(d.id)))),
+              kind: FlickButtonKind.dangerQuiet, onPressed: _busy ? null : () => _run(() => companion.forget(d.id)))),
           ],
         ]),
         FlickButton('Enter local address', kind: FlickButtonKind.quiet, onPressed: () => setState(() => _manual = !_manual)),

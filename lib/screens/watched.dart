@@ -24,7 +24,7 @@ class WatchedToggle extends StatelessWidget {
         color: watched ? FlickTokens.textPrimary : FlickTokens.textSecondary),
     )));
     if (context.tv) {
-      return Semantics(toggled: watched, child: FocusFrame.button(semanticLabel: label, onActivate: onPressed, child: glyph));
+      return Semantics(toggled: watched, child: FocusFrame.button(semanticLabel: label, onActivate: onPressed, child: glyph));  // stock:allow toggle
     }
     return Semantics(container: true, button: true, toggled: watched, label: label, onTap: onPressed, excludeSemantics: true,
       child: InkResponse(onTap: onPressed, radius: FlickTokens.minTouchTarget / 2, child: glyph));

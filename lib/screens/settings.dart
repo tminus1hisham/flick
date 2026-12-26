@@ -241,7 +241,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     if (context.tv) {
       return RevealArea(child: Focus(canRequestFocus: false, skipTraversal: true, includeSemantics: false,
         onKeyEvent: (_, event) => event.logicalKey == edge ? KeyEventResult.handled : KeyEventResult.ignored,
-        child: FocusFrame.button(semanticLabel: label, onActivate: onTap ?? () {}, child: glyph)));
+        child: FocusFrame.button(semanticLabel: label, onActivate: onTap ?? () {}, child: glyph)));  // stock:allow row
     }
     final radius = BorderRadius.circular(FlickTokens.controlRadius);
     return Material(color: FlickTokens.surface2, borderRadius: radius,
@@ -492,8 +492,7 @@ class _ChoiceSheetState<T> extends State<_ChoiceSheet<T>> {
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         Expanded(child: Semantics(header: true, child: Text(widget.title, style: context.tv ? FlickTv.railHeading : FlickText.cardTitle))),
-        FocusFrame.button(iconOnly: true, semanticLabel: 'Close ${widget.title}', onActivate: () => Navigator.pop(context),
-          child: const SizedBox.square(dimension: 48, child: Icon(Icons.close, size: 20))),
+        FlickButton.icon(Icons.close, label: 'Close ${widget.title}', onPressed: () => Navigator.pop(context)),
       ]),
       if (widget.options.length > 8) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
         child: TextField(onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
@@ -521,7 +520,7 @@ class _Choice extends StatelessWidget {
   Widget build(BuildContext context) => MergeSemantics(child: Semantics(
     selected: selected,
     inMutuallyExclusiveGroup: true,
-    child: RevealArea(child: FocusFrame.button(
+    child: RevealArea(child: FocusFrame.button(  // stock:allow row
       autofocus: selected,
       semanticLabel: label,
       onActivate: onTap,
@@ -578,7 +577,7 @@ class _DiagnosticsRowState extends State<_DiagnosticsRow> {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-    MergeSemantics(child: Semantics(liveRegion: true, child: FocusFrame.button(
+    MergeSemantics(child: Semantics(liveRegion: true, child: FocusFrame.button(  // stock:allow row
       onActivate: _copy,
       compact: false,
       child: LedgerRow(title: 'Copy diagnostics', subtitle: _line, crossfade: true,

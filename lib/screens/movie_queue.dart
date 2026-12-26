@@ -117,7 +117,7 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
           if (_error != null) ...[
             FlickNotice(sentence: _error!, glyph: LedgerGlyph.playback, layout: NoticeLayout.inline, actions: [
               FlickButton('Retry', notice: true, onPressed: _busy ? null : () => _resolve(_selected!)),
-              FlickButton('Choose another source', notice: true, onPressed: _busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+              FlickButton('Choose another source', kind: FlickButtonKind.quiet, notice: true, onPressed: _busy ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
                 TitleScreen((id: _selected!.id, type: 'movie', name: _selected!.title, poster: _selected!.poster, scope: _selected!.scope, releaseInfo: null))))),
             ]),
           ],

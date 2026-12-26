@@ -278,7 +278,7 @@ class LeagueChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     selected: selected, inMutuallyExclusiveGroup: true,
-    child: RevealArea(child: FocusFrame.button(compact: false, radius: FlickTokens.pillRadius, onActivate: onSelected,
+    child: RevealArea(child: FocusFrame.button(compact: false, radius: FlickTokens.pillRadius, onActivate: onSelected,  // stock:allow chip
       child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.stateDuration,
         curve: FlickTokens.curveIn,
@@ -453,7 +453,7 @@ class _LiveRow extends StatelessWidget {
       const SizedBox(height: 4),
       Text(detail, style: context.tv ? FlickTv.meta : FlickText.metadata),
     ]);
-    return RevealArea(child: FocusFrame.button(
+    return RevealArea(child: FocusFrame.button(  // stock:allow row
       semanticLabel: '$title, $detail', onActivate: onTap, autofocus: context.tv && autofocus,
       child: Container(constraints: const BoxConstraints(minHeight: 76),
         padding: const EdgeInsets.all(16),

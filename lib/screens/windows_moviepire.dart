@@ -216,8 +216,8 @@ class _VerificationState extends State<_Verification> {
         Text('Finding Moviepire sources. Complete provider verification if requested.', style: FlickTv.body),
         const SizedBox(height: FlickTokens.railGap),
         Expanded(child: _ready ? Webview(_browser, permissionRequested: (_, _, _) => WebviewPermissionDecision.deny) : const Skeleton()),
-        FocusFrame.button(semanticLabel: 'Cancel Moviepire lookup', onActivate: () => Navigator.pop(context),
-          child: Padding(padding: const EdgeInsets.all(12), child: Text('Cancel', style: FlickTv.body))),
+        Align(alignment: Alignment.centerLeft, child: FlickButton('Cancel', kind: FlickButtonKind.quiet,
+          semanticsLabel: 'Cancel Moviepire lookup', onPressed: () => Navigator.pop(context))),
       ],
     )),
   );

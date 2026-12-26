@@ -97,10 +97,11 @@ class _DesktopPipControlsState extends State<DesktopPipControls> {
     return KeyEventResult.ignored;
   }
 
-  Widget _button(IconData icon, String label, VoidCallback onPressed) => FlickButton.icon(
+  Widget _button(IconData icon, String label, VoidCallback onPressed, {FlickButtonKind kind = FlickButtonKind.quiet}) => FlickButton.icon(
     icon,
     label: label,
     tooltip: label,
+    kind: kind,
     onPressed: () {
       onPressed();
       _reveal();
@@ -199,8 +200,8 @@ class _DesktopPipControlsState extends State<DesktopPipControls> {
               const SizedBox(width: 12),
             ],
             KeyedSubtree(key: const ValueKey('pip-play'),
-              child: _disc(widget.playing ? Icons.pause : Icons.play_arrow_rounded,
-                widget.playing ? 'Pause' : 'Play', widget.onToggle)),
+              child: _button(widget.playing ? Icons.pause : Icons.play_arrow_rounded,
+                widget.playing ? 'Pause' : 'Play', widget.onToggle, kind: FlickButtonKind.play)),
             if (nudge != null) ...[
               const SizedBox(width: 12),
               _disc(Icons.forward_10, 'Forward 10 seconds', () => nudge(10)),

@@ -426,7 +426,7 @@ class HomeAction extends StatelessWidget {
     final target = pill ? Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: surface)
       : device.desktop && iconOnly ? Padding(padding: const EdgeInsets.all(8), child: surface) : surface;
     final control = Semantics(selected: pill ? selected : selected ? true : null, child: Tooltip(message: label, excludeFromSemantics: true, child: context.tv || iconOnly ? RevealArea(
-      child: FocusFrame.button(focusNode: focusNode, iconOnly: iconOnly, semanticLabel: label, onActivate: onTap, child: target))
+      child: FocusFrame.button(focusNode: focusNode, iconOnly: iconOnly, semanticLabel: label, onActivate: onTap, child: target))  // stock:allow chip
       : Semantics(button: true, label: iconOnly ? label : null, onTap: iconOnly ? onTap : null,
           excludeSemantics: iconOnly, child: Material(color: pill ? background.withValues(alpha: 0) : background,
           borderRadius: radius,
@@ -517,7 +517,7 @@ class HomeRow extends StatelessWidget {
               Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: context.tv ? FlickTv.meta : FlickText.cardTitle),
             ]));
-            return context.tv ? RevealArea(child: FocusFrame.button(outline: true, compact: false, semanticLabel: p.name,
+            return context.tv ? RevealArea(child: FocusFrame.button(outline: true, compact: false, semanticLabel: p.name,  // stock:allow card
               onActivate: () => onOpen(p), child: content)) : Semantics(button: true,
                 child: PosterPress(onTap: () => onOpen(p), onDown: () => prefetchTitle(p), child: content));
           })),

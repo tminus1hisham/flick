@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_ota_update/flutter_ota_update.dart';
 
-import '../kit/hover_icon.dart';
 import '../addons.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -190,13 +189,13 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
                         child: LedgerRow(
                           title: a.name,
                           subtitle: a.capability,
-                          trailing: HoverIcon(child: FlickButton.icon(
+                          trailing: FlickButton.icon(
                             Icons.remove_circle_outline,
                             label: 'Remove ${a.name}',
                             tooltip: 'Remove ${a.name}',
                             kind: FlickButtonKind.dangerQuiet,
                             onPressed: () => _remove(a, i),
-                          )),
+                          ),
                         ),
                       ),
               ),
