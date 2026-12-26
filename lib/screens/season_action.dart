@@ -614,7 +614,7 @@ class _SeasonSheetState extends State<_SeasonSheet> {
             onSelected: _saving ? null : (_) => _choose(quality), label: Text(quality.full)),
         ]),
         if (_saveError != null) Padding(padding: const EdgeInsets.only(top: 8),
-          child: FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: _saveError!)),
+          child: FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.local, sentence: _saveError!)),
         const SizedBox(height: 12), Text('Closing this page stops the search', style: meta),
       ] else const FlickNotice(sentence: 'Nothing left to download', glyph: LedgerGlyph.empty, layout: NoticeLayout.inline),
     ], actions: [

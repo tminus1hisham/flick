@@ -68,7 +68,7 @@ void main() {
       .firstWhere((n) => n.context?.findAncestorWidgetOfExactType<FocusFrame>() == frame && n.canRequestFocus).requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.select); await tester.pumpAndSettle();
-    expect(find.textContaining('Could not save subtitle text size'), findsOneWidget);
+    expect(find.textContaining("Couldn't save subtitle text size"), findsOneWidget);
     store.fail = false;
     // Down passes Retry, then reaches the row below the failure.
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); await tester.pumpAndSettle();
@@ -76,7 +76,7 @@ void main() {
     final before = FocusManager.instance.primaryFocus;
     expect(before?.context, isNotNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.select); await tester.pumpAndSettle();
-    expect(find.textContaining('Could not save'), findsNothing);
+    expect(find.textContaining("Couldn't save"), findsNothing);
     expect(FocusManager.instance.primaryFocus, same(before));
     expect(settings.subtitleAppearance.background, isFalse);
   });
@@ -86,9 +86,9 @@ void main() {
     final store = _Store(tester)..fail = true;
     await _pump(tester);
     await tester.tap(find.text('Autoplay previews')); await tester.pumpAndSettle();
-    final live = tester.getSemantics(find.bySemanticsLabel(RegExp('Could not save Autoplay previews'))).getSemanticsData();
+    final live = tester.getSemantics(find.bySemanticsLabel(RegExp("Couldn't save Autoplay previews"))).getSemanticsData();
     expect(live.label, contains('Retry available'));
-    expect(live.label, contains('Could not save Autoplay previews. Still Off.'));
+    expect(live.label, contains("Couldn't save Autoplay previews. Still Off."));
     // Hold the retry's write open: the old failure must already be gone, so the next one is a new node.
     final gate = Completer<void>();
     const channel = MethodChannel('plugins.flutter.io/shared_preferences');
@@ -98,9 +98,9 @@ void main() {
       return false;
     });
     await tester.tap(find.text('Retry')); await tester.pump();
-    expect(find.textContaining('Could not save'), findsNothing);
+    expect(find.textContaining("Couldn't save"), findsNothing);
     gate.complete(); await tester.pumpAndSettle();
-    expect(find.text('Could not save Autoplay previews. Still Off.'), findsOneWidget);
+    expect(find.text("Couldn't save Autoplay previews. Still Off."), findsOneWidget);
     semantics.dispose();
   });
 
@@ -117,7 +117,7 @@ void main() {
     final position = tester.state<ScrollableState>(list).position;
     position.jumpTo(position.maxScrollExtent); await tester.pumpAndSettle();
     await tester.tap(find.text('Subtitle background')); await tester.pumpAndSettle();
-    final message = find.textContaining('Could not save Subtitle background');
+    final message = find.textContaining("Couldn't save Subtitle background");
     expect(message, findsOneWidget);
     expect(tester.getBottomLeft(message).dy, lessThanOrEqualTo(tester.getTopLeft(find.byType(SettingsDial)).dy));
   });
@@ -126,11 +126,11 @@ void main() {
     final store = _Store(tester)..fail = true;
     await _pump(tester);
     await tester.tap(find.text('Autoplay previews')); await tester.pumpAndSettle();
-    expect(find.text('Could not save Autoplay previews. Still Off.'), findsOneWidget);
+    expect(find.text("Couldn't save Autoplay previews. Still Off."), findsOneWidget);
     expect(settings.autoplayPreviews, isFalse, reason: 'the row must not read back the write that failed');
     store.fail = false;
     await tester.tap(find.text('Retry')); await tester.pumpAndSettle();
-    expect(find.textContaining('Could not save'), findsNothing);
+    expect(find.textContaining("Couldn't save"), findsNothing);
     expect(settings.autoplayPreviews, isTrue, reason: 'Retry repeats the attempted value');
     expect(store.values['flutter.autoplayPreviews'], isTrue);
     expect(tester.takeException(), isNull);
@@ -141,7 +141,7 @@ void main() {
     final store = _Store(tester)..fail = true;
     await _pump(tester);
     await tester.tap(find.text('Autoplay next episode')); await tester.pumpAndSettle();
-    final message = find.text('Could not save Autoplay next episode. Still On.');
+    final message = find.text("Couldn't save Autoplay next episode. Still On.");
     expect(message, findsOneWidget);
     expect(tester.getTopLeft(message).dy, greaterThan(tester.getTopLeft(find.text('Autoplay next episode')).dy));
     expect(tester.getTopLeft(message).dy, lessThan(tester.getTopLeft(find.text('Skip intro button')).dy));
@@ -173,7 +173,7 @@ void main() {
     await tester.tap(find.text('Subtitle language')); await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Japanese')); await tester.pumpAndSettle();
     await tester.tap(find.text('Japanese')); await tester.pumpAndSettle();
-    expect(find.text('Could not save subtitle language. Still Off.'), findsOneWidget);
+    expect(find.text("Couldn't save subtitle language. Still Off."), findsOneWidget);
     expect(settings.subtitleLanguage, 'off');
   });
 
@@ -194,11 +194,11 @@ void main() {
 
     store.fail = true;
     await tester.tap(find.text('Forced subtitles')); await tester.pumpAndSettle();
-    expect(find.text('Could not save Forced subtitles. Still On.'), findsOneWidget);
+    expect(find.text("Couldn't save Forced subtitles. Still On."), findsOneWidget);
     expect(settings.forcedSubtitles, isTrue);
     store.fail = false;
     await tester.tap(find.text('Retry')); await tester.pumpAndSettle();
-    expect(find.textContaining('Could not save'), findsNothing);
+    expect(find.textContaining("Couldn't save"), findsNothing);
     expect(store.values['flutter.forcedSubtitles'], isFalse, reason: 'Retry repeats the attempted value');
 
     await tester.tapAt(const Offset(10, 10)); await tester.pumpAndSettle();
@@ -222,7 +222,7 @@ void main() {
 
     store.fail = true;
     await tester.tap(find.text('Stereo audio')); await tester.pumpAndSettle();
-    expect(find.text('Could not save Stereo audio. Still On.'), findsOneWidget);
+    expect(find.text("Couldn't save Stereo audio. Still On."), findsOneWidget);
     expect(settings.stereoAudio, isTrue);
   });
 
@@ -237,12 +237,12 @@ void main() {
 
     store.fail = true;
     await tester.tap(find.byIcon(Icons.add)); await tester.pumpAndSettle();
-    expect(find.text('Could not save subtitle text size. Still 125%.'), findsOneWidget);
+    expect(find.text("Couldn't save subtitle text size. Still 125%."), findsOneWidget);
     expect(find.text('125%'), findsOneWidget);
     expect(tester.widget<Text>(find.text('Sample subtitle')).style!.fontSize, 18 * 1.25);
 
     await tester.tap(find.text('Subtitle background')); await tester.pumpAndSettle();
-    expect(find.text('Could not save Subtitle background. Still On.'), findsOneWidget);
+    expect(find.text("Couldn't save Subtitle background. Still On."), findsOneWidget);
     expect(find.textContaining('subtitle text size'), findsNothing, reason: 'one failure at a time');
   });
 
@@ -296,13 +296,13 @@ void main() {
       await _app(tester);
       await tester.tap(find.text('Maximum quality')); await tester.pumpAndSettle();
       await tester.tap(find.text('480p')); await tester.pumpAndSettle();
-      expect(find.text('Could not save maximum quality. Still 1080p.'), findsOneWidget);
+      expect(find.text("Couldn't save maximum quality. Still 1080p."), findsOneWidget);
       expect(settings.maxQuality, '1080p');
       expect(find.text('1080p'), findsOneWidget);
 
       store.fail = false;
       await tester.tap(find.text('Retry')); await tester.pumpAndSettle();
-      expect(find.textContaining('Could not save'), findsNothing);
+      expect(find.textContaining("Couldn't save"), findsNothing);
       expect(settings.maxQuality, '480p');
       expect(find.text('480p'), findsOneWidget);
     });

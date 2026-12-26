@@ -49,7 +49,8 @@ class DownloadsScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
                 child: FlickNotice(
-                  sentence: "Couldn't update torrent downloads. Check your connection and try again.",
+                  sentence: "Couldn't update torrent downloads",
+                  cause: 'Check your connection.',
                   glyph: LedgerGlyph.offline,
                   layout: NoticeLayout.inline,
                   actions: [FlickButton('Retry', onPressed: downloads.restoreTorrents)],

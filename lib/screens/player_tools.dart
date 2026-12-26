@@ -266,7 +266,7 @@ class ToolRow extends StatelessWidget {
               // The label already says it; the text would be read a second time.
               child: ExcludeSemantics(child: heading),
             )),
-      if (failure != null) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: failure!),
+      if (failure != null) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.local, sentence: failure!),
       if (child != null && scope == null) ...[
         Padding(
           padding: const EdgeInsets.only(left: FlickTokens.grid * 2 + 24 + FlickTokens.railGap, bottom: FlickTokens.railGap),

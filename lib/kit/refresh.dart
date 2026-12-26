@@ -1,5 +1,9 @@
+import 'dart:io' show SocketException;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+
+import 'package:http/http.dart' show ClientException;
 
 import '../theme.dart';
 import '../widgets.dart' show Skeleton;
@@ -24,6 +28,7 @@ class _FlickRefreshState extends State<FlickRefresh> {
   String? _error;
   Future<void>? _refreshing;
   double _pull = 0;
+  bool _offline = false;
 
   Future<void> _refresh() => _refreshing ??= _runRefresh().whenComplete(() => _refreshing = null);
 
@@ -31,8 +36,8 @@ class _FlickRefreshState extends State<FlickRefresh> {
     setState(() => _error = null);
     try {
       await widget.onRefresh();
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Could not refresh. Pull down to try again.');
+    } catch (e) {
+      if (mounted) setState(() { _offline = e is SocketException || e is ClientException; _error = "Couldn't refresh. Pull down to try again."; });
     }
   }
 
@@ -45,7 +50,7 @@ class _FlickRefreshState extends State<FlickRefresh> {
     return Semantics(container: true, explicitChildNodes: true,
       customSemanticsActions: {const CustomSemanticsAction(label: 'Refresh'): () { _indicator.currentState?.show(); }},
       child: Column(children: [
-      if (_error != null) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.offline, sentence: _error!),
+      if (_error != null) FlickNotice(layout: NoticeLayout.inline, glyph: _offline ? LedgerGlyph.offline : LedgerGlyph.source, sentence: _error!),
       Expanded(key: const ValueKey('refresh-content'), child: Stack(children: [
         Positioned.fill(child: NotificationListener<ScrollNotification>(
           onNotification: (notification) {

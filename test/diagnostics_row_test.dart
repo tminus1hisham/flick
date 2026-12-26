@@ -58,7 +58,35 @@ void main() {
     await tester.ensureVisible(find.text('Copy diagnostics')); await tester.pumpAndSettle();
     await tester.tap(find.text('Copy diagnostics'));
     await tester.pumpAndSettle();
-    expect(find.text('Could not copy the diagnostics.'), findsOneWidget);
+    expect(find.text("Couldn't copy the diagnostics"), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('Copied is announced once and the focusable row is not a live region', variant: _windows, (tester) async {
+    appVersion = () async => '9.9.9-test';
+    diagnosticsLogDir = () => null;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
+    final announced = <String>[];
+    messenger.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (message) async {
+      if (message is Map && message['type'] == 'announce') announced.add((message['data'] as Map)['message'] as String);
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      messenger.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, null);
+    });
+    await _openApp(tester);
+    await tester.ensureVisible(find.text('Copy diagnostics')); await tester.pumpAndSettle();
+    final handle = tester.ensureSemantics();
+    final row = find.ancestor(of: find.text('Copy diagnostics'), matching: find.byType(Semantics));
+    for (final semantics in tester.widgetList<Semantics>(row)) {
+      expect(semantics.properties.liveRegion, isNot(true));
+    }
+    await tester.tap(find.text('Copy diagnostics'));
+    await tester.pumpAndSettle();
+    expect(announced, ['Copied']);
+    await tester.pump(const Duration(seconds: 4)); await tester.pumpAndSettle();
+    handle.dispose();
   });
 }

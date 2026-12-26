@@ -116,14 +116,14 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
       ]));
     if (seasons.length < 2) return field;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      FocusFrame.button(compact: false, semanticLabel: '${name(_season)}, choose season',
+      FocusFrame.button(compact: false, semanticLabel: '${name(_season)}, choose season',  // stock:allow row
         onActivate: _opening != null ? null : () => setState(() => _choosing = !_choosing), child: field),
       if (_choosing) Padding(padding: const EdgeInsets.only(top: 4), child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 288),
         child: DecoratedBox(
           decoration: BoxDecoration(color: FlickTokens.surface2, borderRadius: BorderRadius.circular(FlickTokens.controlRadius)),
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(vertical: 4), children: [
-            for (final s in seasons) Semantics(selected: s == _season, child: FocusFrame.button(compact: false,
+            for (final s in seasons) Semantics(selected: s == _season, child: FocusFrame.button(compact: false,  // stock:allow row
               autofocus: s == _season, semanticLabel: name(s),
               onActivate: () => setState(() { _season = s; _choosing = false; _error = null; }),
               child: SizedBox(height: FlickTokens.minTouchTarget, child: Padding(
@@ -142,7 +142,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
     final progress = _progress(v);
     final left = _left(progress);
     final title = '${_number2(v)} · ${v.title}';
-    return Semantics(selected: true, child: FocusFrame.button(outline: true, compact: false,
+    return Semantics(selected: true, child: FocusFrame.button(outline: true, compact: false,  // stock:allow row
       autofocus: _tv && (_next == null || _future(_next) || _next.season != _season),
       semanticLabel: 'Now playing, ${episodeLabel(v.season, v.episode)} · ${v.title}${left == null ? '' : ', $left'}',
       onActivate: () => Navigator.pop(context),
@@ -171,7 +171,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
     final watched = _watched(v);
     final opening = _opening == v.id;
     final line = opening ? 'Opening episode…' : future ? _airs(v) : null;
-    return FocusFrame.button(outline: true, compact: false, autofocus: _tv && !future,
+    return FocusFrame.button(outline: true, compact: false, autofocus: _tv && !future,  // stock:allow row
       semanticLabel: 'Next, ${episodeLabel(v.season, v.episode)} · ${v.title}${line == null ? '' : ', $line'}',
       onActivate: future || _opening != null ? null : () => _select(v),
       child: Padding(padding: const EdgeInsets.all(8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -212,7 +212,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
             const SizedBox(width: 4), Text('Watched', style: _meta)])
         : null;
     final words = playing ? 'Playing' : next && !future ? 'Next' : future ? _airs(v) : left ?? (watched ? 'Watched' : null);
-    return Semantics(selected: playing, child: FocusFrame.button(outline: true, compact: false, key: ValueKey(v.id),
+    return Semantics(selected: playing, child: FocusFrame.button(outline: true, compact: false, key: ValueKey(v.id),  // stock:allow row
       semanticLabel: '${episodeLabel(v.season, v.episode)} · ${v.title}${words == null ? '' : ', $words'}',
       onActivate: future || _opening != null ? null : () => _select(v),
       child: ConstrainedBox(constraints: BoxConstraints(minHeight: _tv ? 72 : 64), child: Padding(

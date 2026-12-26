@@ -10,20 +10,26 @@ import 'kit/cached_image.dart';
 import 'kit/intro.dart';
 import 'theme.dart';
 
-/// A sentence a viewer can act on, instead of an exception dump.
-String friendlyError(Object e) => switch (e) {
+/// What failed and why, for a notice: the sentence names the failure, the cause says why. Neither tells the viewer
+/// to try again; the notice's Retry action does.
+({String sentence, String? cause}) friendlyNotice(Object e) => switch (e) {
       AddonException(:final kind) => switch (kind) {
-        AddonError.timeout => 'This addon took too long to respond. Try again.',
-        AddonError.unreachable => "Couldn't reach this addon. Check your connection or try again later.",
-        AddonError.server => "The addon's server had a problem. Try again in a moment.",
-        AddonError.invalid => 'This addon returned an invalid response.',
-        AddonError.duplicate => 'This addon is already added.',
+        AddonError.timeout => (sentence: "Couldn't reach this addon", cause: 'It took too long to respond.'),
+        AddonError.unreachable => (sentence: "Couldn't reach this addon", cause: 'Check your connection.'),
+        AddonError.server => (sentence: "Couldn't load from this addon", cause: 'Its server had a problem.'),
+        AddonError.invalid => (sentence: "Couldn't use this addon's answer", cause: 'It returned an invalid response.'),
+        AddonError.duplicate => (sentence: 'This addon is already added', cause: null),
       },
-      TimeoutException() => 'This addon took too long to respond. Try again.',
-      SocketException() || ClientException() =>
-        "Can't reach this addon. Check your connection and try again.",
-      _ => '$e',
+      TimeoutException() => (sentence: "Couldn't reach this addon", cause: 'It took too long to respond.'),
+      SocketException() || ClientException() => (sentence: "Couldn't reach this addon", cause: 'Check your connection.'),
+      _ => (sentence: '$e', cause: null),
     };
+
+/// The same failure as one string, for toasts, semantics and logs that are not notices.
+String friendlyError(Object e) {
+  final n = friendlyNotice(e);
+  return n.cause == null ? n.sentence : '${n.sentence}. ${n.cause}';
+}
 
 /// Network artwork that fades in, falling back to [fallback] and then to a quiet placeholder.
 class NetImage extends StatelessWidget {

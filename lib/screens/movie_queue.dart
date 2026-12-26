@@ -110,7 +110,7 @@ class _MovieQueueScreenState extends State<MovieQueueScreen> {
               kind: FlickButtonKind.danger, label: 'Clear all'),
             QueueTextButton(onPressed: () => setState(() => _clear = false), label: 'Cancel')]),
           if (movieQueue.error != null) ...[
-            FlickNotice(sentence: movieQueue.error!, glyph: LedgerGlyph.source, layout: NoticeLayout.inline, actions: [
+            FlickNotice(sentence: movieQueue.error!, glyph: LedgerGlyph.local, layout: NoticeLayout.inline, actions: [
               FlickButton('Retry saving queue', notice: true, onPressed: movieQueue.save)]),
           ],
           if (_busy) const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Skeleton(height: 76, width: double.infinity)),

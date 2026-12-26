@@ -76,12 +76,12 @@ void main() {
       const Center(child: Text('No results')), scrollable: false);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
     await tester.pumpAndSettle();
-    expect(find.text('Could not refresh. Pull down to try again.'), findsOneWidget);
+    expect(find.text("Couldn't refresh. Pull down to try again."), findsOneWidget);
     expect(find.text('No results'), findsOneWidget);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(calls, 2);
-    expect(find.text('Could not refresh. Pull down to try again.'), findsNothing);
+    expect(find.text("Couldn't refresh. Pull down to try again."), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

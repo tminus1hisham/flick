@@ -210,7 +210,8 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
                   FlickNotice(
                     layout: NoticeLayout.inline,
                     glyph: LedgerGlyph.source,
-                    sentence: friendlyError(error),
+                    sentence: friendlyNotice(error).sentence,
+                    cause: friendlyNotice(error).cause,
                     actions: [FlickButton('Retry', onPressed: () => _toggle(a, on))],
                   ),
               ]),
