@@ -60,8 +60,13 @@ class DownloadsScreen extends StatelessWidget {
                   )),
                 ]),
               ),
+            // Native rows are cards: they need the page gutter and a gap that the ledger rows carry themselves.
             for (final d in downloads.items)
-              native.DownloadRow(key: ValueKey(d.taskId), download: d, onPlay: (d) => _playNative(context, d)),
+              Padding(
+                key: ValueKey(d.taskId),
+                padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 0, FlickTokens.pageGutter, FlickTokens.railGap),
+                child: native.DownloadRow(download: d, onPlay: (d) => _playNative(context, d)),
+              ),
             for (final r in torrents)
               DownloadRow.torrent(key: ValueKey(r.taskId), download: r, poster: downloads.posterOf(r.taskId)),
             for (final (r, stream) in records)
@@ -273,9 +278,15 @@ class _DownloadRowState extends State<DownloadRow> {
                 catch (_) { if (mounted) setState(() => _error = 'Could not resume this download. Try again.'); }
               },
             ))),
+          // Same place and focus order as Pause/Resume; the danger fill makes it the obvious way out of a failure.
           if (status == TaskStatus.failed)
             TvControl(child: HoverIcon(child: IconButton(
               tooltip: 'Retry download',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              style: IconButton.styleFrom(
+                foregroundColor: fc.danger,
+                backgroundColor: fc.danger.withValues(alpha: 0.14),
+              ),
               icon: const Icon(Icons.refresh),
               onPressed: () async {
                 try {
