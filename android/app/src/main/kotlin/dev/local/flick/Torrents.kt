@@ -14,6 +14,7 @@ import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Network
+import android.net.TrafficStats
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -62,6 +63,8 @@ class Entry(val th: TorrentHandle, var dir: String, val hash: String, val magnet
     internal val recheck = DownloadRecheck()
     var pinConfigured = false
     var paused = false
+    /** Paused by Data saver while mpv is paused, so a stream-only torrent stops spending mobile data. */
+    var held = false
     var networkWaiting = false
     var playbackWaiting = false
     var downloadNetworkApplied = false
@@ -126,6 +129,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     private val downloadPrefs by lazy { context.getSharedPreferences("download-controls", Context.MODE_PRIVATE) }
     private val connectivity by lazy { context.getSystemService(ConnectivityManager::class.java) }
     private var playbackActive = false
+    private var mobileBaseline = -1L
     private var streamingIds = emptySet<Int>()
     private val networkRecovery = NetworkRecovery()
     private var networkUpdate: ScheduledFuture<*>? = null
@@ -141,6 +145,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         // Detach may shut the timer down between the callback and submission.
         networkUpdate = runCatching { timer.schedule({
             if (!ctl.isShutdown) ctl.execute {
+                applyUploadLimit()
                 updateDownloadNetworks()
                 val network = connectivity.activeNetwork
                 val online = connectivity.getNetworkCapabilities(network)
@@ -159,6 +164,19 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
                 }
             }
         }, 500, TimeUnit.MILLISECONDS) }.getOrNull()
+    }
+
+    private fun isMetered(): Boolean =
+        connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == false
+
+    /** On `ctl`. Unknown network counts as unmetered, which leaves the upload unlimited. */
+    private fun applyUploadLimit() {
+        val sm = session ?: return
+        runCatching {
+            sm.applySettings(SettingsPack().setInteger(settings_pack.int_types.upload_rate_limit.swigValue(),
+                torrentUploadLimit(isMetered())))
+        }.onFailure { Log.w("torrent", "upload limit failed", it) }
     }
 
     private fun updateDownloadNetworks() {
@@ -199,6 +217,10 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         context = binding.applicationContext
         channel = MethodChannel(binding.binaryMessenger, "flick/torrent")
         channel.setMethodCallHandler(this)
+        mobileBaseline = TrafficStats.getMobileRxBytes().let { rx ->
+            val tx = TrafficStats.getMobileTxBytes()
+            if (rx == TrafficStats.UNSUPPORTED.toLong() || tx == TrafficStats.UNSUPPORTED.toLong()) -1L else rx + tx
+        }
         connectivity.registerDefaultNetworkCallback(networkCallback)
     }
 
@@ -268,8 +290,11 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         }
         // Also on the main thread: the buffering panel polls it while a torrent call may be slow.
         if (call.method == "metered") {
-            result.success(connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == false)
+            result.success(isMetered())
+            return
+        }
+        if (call.method == "mobileData") {
+            result.success(mobileDataDelta(TrafficStats.getMobileRxBytes(), TrafficStats.getMobileTxBytes(), mobileBaseline))
             return
         }
         if (call.method == "online") {
@@ -321,6 +346,15 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             // The channel cannot encode Unit, so these answer null explicitly.
             "stopStream" -> { entries[id]?.let(::stop); null }
             "release" -> { release(id!!); null }
+            "holdStream" -> entries[id]?.let { e ->
+                synchronized(e) {
+                    if (!e.alive) false else {
+                        if (call.argument<Boolean>("on") == true) { e.th.pause(); e.held = true }
+                        else { e.th.resume(); e.held = false }
+                        true
+                    }
+                }
+            } ?: false
             "bitrate" -> {
                 entries[id]?.let { e ->
                     synchronized(e) {
@@ -378,6 +412,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         // reopen, or the next episode of a season pack) starts at once instead of a minute later.
         it.applySettings(SettingsPack().setBoolean(settings_pack.bool_types.close_redundant_connections.swigValue(), false))
         session = it
+        applyUploadLimit()
         timer.scheduleWithFixedDelay({ ctl.execute(::tick) }, 1, 1, TimeUnit.SECONDS)
     }
 
@@ -404,6 +439,7 @@ class Torrents : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             }
             if (same) {
                 releases.remove(id)?.cancel(false)
+                synchronized(e) { if (e.alive && e.held) { e.held = false; e.th.resume() } }
                 // delete() only removes an empty directory; never delete the live entry's data.
                 if (File(dir).canonicalPath != File(e.dir).canonicalPath) File(dir).delete()
                 return id

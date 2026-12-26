@@ -188,6 +188,20 @@ class TorrentEngine {
   }
 
   Future<void> pause(int id) => _ch.invokeMethod('pause', {'id': id});
+
+  /// Data saver: pauses ([on]) or resumes the torrent itself, which [pause] does not do for a stream-only one.
+  Future<void> holdStream(int id, bool on) => _ch.invokeMethod('holdStream', {'id': id, 'on': on});
+
+  /// Mobile-data bytes used since the app started, or -1 when the device can't tell.
+  Future<int> mobileDataUsed() async {
+    try {
+      return await _ch.invokeMethod<int>('mobileData') ?? -1;
+    } on PlatformException {
+      return -1;
+    } on MissingPluginException {
+      return -1;
+    }
+  }
   Future<void> resume(int id) => _ch.invokeMethod('resume', {'id': id});
 
   /// Removes a download and deletes its files.
