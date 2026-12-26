@@ -13,6 +13,7 @@ const backupVersion = 1;
 /// in neither this table nor [deviceOnlyKeys]. Spec: design/backup.md.
 const backupKeys = <String, Type>{
   'myList': String,
+  // Merged into My List by Saved.load; kept so an older backup still brings its titles.
   'favourites': String,
   'likes': List,
   'likesV2': List,

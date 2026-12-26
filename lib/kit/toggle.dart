@@ -5,7 +5,7 @@ import '../theme.dart';
 import 'hover_icon.dart';
 import 'pressable.dart';
 
-/// Controlled favourite / like toggle.
+/// Controlled My List / like toggle.
 ///
 /// The caller owns persistence and optimistic state. [onPressed] answers whether the state changed;
 /// haptics play only then.

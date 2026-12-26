@@ -24,13 +24,13 @@ import 'watch_now.dart' show WatchNowScreen;
 export 'home.dart' show DiscoverScreen;
 
 (String, String, String) _key(Catalog c) => (c.addon.base, c.type, c.id);
-const _favourites = ('', '', 'favourites');
+const _myList = ('', '', 'myList');
 
 /// D1: addon catalogs as a poster wall, with all-title search by default.
 class BrowseScreen extends StatefulWidget {
-  const BrowseScreen({this.onAddSources, this.initialCatalog, this.initialSearch = false, super.key});
+  const BrowseScreen({this.onAddSources, this.initialCatalog, this.initialSearch = false, this.initialMyList = false, super.key});
   final Catalog? initialCatalog;
-  final bool initialSearch;
+  final bool initialSearch, initialMyList;
 
   /// The shell can select its Sources destination without opening another route.
   /// Otherwise the app's named Sources route is used.
@@ -70,7 +70,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
     canRequestFocus: false,
     skipTraversal: true,
   );
-  // The TV header moves between feeds (catalog, search, favourites) without a remount, so the control just
+  // The TV header moves between feeds (catalog, search, My List) without a remount, so the control just
   // used keeps focus.
   final _header = GlobalKey(debugLabel: 'Discover header');
   bool _searchOpen = false;
@@ -91,6 +91,10 @@ class _DiscoverScreenState extends State<BrowseScreen> {
     if (catalog != null) {
       _type = catalog.type;
       _selected = _key(catalog);
+    } else if (widget.initialMyList) {
+      _selected = _myList;
+      // The type switch opens on the newest title's side, so the list is never empty on arrival.
+      if (saved.myList.isNotEmpty) _type = saved.myList.first.type;
     }
   }
 
@@ -185,8 +189,8 @@ class _DiscoverScreenState extends State<BrowseScreen> {
   Widget _tvHeader(
     List<Catalog> catalogs,
     Catalog? selected,
-    bool hasFavourites,
-    bool showFavourites,
+    bool hasMyList,
+    bool showMyList,
   ) => Padding(
         padding: const EdgeInsets.only(top: FlickTv.insetV),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -287,13 +291,13 @@ class _DiscoverScreenState extends State<BrowseScreen> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: FlickTv.gridPad, vertical: 6),
             child: Row(children: [
-              if (hasFavourites) ...[
+              if (hasMyList) ...[
                 TvChoice(
-                  'Favourites',
-                  icon: Icons.favorite_border,
-                  selected: showFavourites,
+                  'My List',
+                  icon: Icons.playlist_add_check,
+                  selected: showMyList,
                   onActivate: () {
-                    if (!showFavourites) _pick(() => _selected = _favourites);
+                    if (!showMyList) _pick(() => _selected = _myList);
                   },
                 ),
                 const SizedBox(width: 8),
@@ -302,29 +306,29 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                 if (c != catalogs.first) const SizedBox(width: 8),
                 TvChoice(
                   c.name,
-                  selected: !showFavourites && c == selected,
+                  selected: !showMyList && c == selected,
                   onActivate: () {
-                    if (showFavourites || c != selected) _pick(() => _selected = _key(c));
+                    if (showMyList || c != selected) _pick(() => _selected = _key(c));
                   },
                 ),
               ],
             ]),
           ),
-          if (_query.isEmpty && !showFavourites) const ContinueWatching(),
+          if (_query.isEmpty && !showMyList) const ContinueWatching(),
         ]),
       );
 
   Widget _buildTv(
     List<Catalog> catalogs,
     Catalog? selected,
-    bool hasFavourites,
-    bool showFavourites,
-    List<MetaPreview> favourites,
+    bool hasMyList,
+    bool showMyList,
+    List<MetaPreview> myList,
     List<Catalog> searchable,
     bool searching,
     bool heroes,
   ) {
-    final header = KeyedSubtree(key: _header, child: _tvHeader(catalogs, selected, hasFavourites, showFavourites));
+    final header = KeyedSubtree(key: _header, child: _tvHeader(catalogs, selected, hasMyList, showMyList));
     final Widget body;
     if (searching && searchable.isEmpty) {
       body = TvDiscoverScroll(
@@ -348,12 +352,12 @@ class _DiscoverScreenState extends State<BrowseScreen> {
         onAddSources: _addSources,
         key: ValueKey(('tv-search', Object.hashAll(searchable.map(_key)), _query)),
       );
-    } else if (showFavourites) {
+    } else if (showMyList) {
       body = CatalogFeed.saved(
-        favourites,
+        myList,
         tvHeader: header,
         onAddSources: _addSources,
-        key: ValueKey(('tv-saved', favourites.map((f) => f.id).join(','))),
+        key: ValueKey(('tv-saved', myList.map((f) => f.id).join(','))),
       );
     } else if (selected == null) {
       body = TvDiscoverScroll(
@@ -399,16 +403,16 @@ class _DiscoverScreenState extends State<BrowseScreen> {
         builder: (context, _) {
           final catalogs = addons.catalogs.where((c) => c.type == _type).toList();
           final selected = catalogs.where((c) => _key(c) == _selected).firstOrNull ?? catalogs.firstOrNull;
-          final favourites = [for (final f in saved.favourites) if (f.type == _type) f];
-          final showFavourites = _selected == _favourites && favourites.isNotEmpty;
+          final myList = [for (final f in saved.myList) if (f.type == _type) f];
+          final showMyList = _selected == _myList && myList.isNotEmpty;
           final searchable = addons.catalogs.where((c) => c.searchable &&
               (selected?.addon.isDramaWave != true || c.addon == selected!.addon) &&
               (_searchType == null || c.type == _searchType)).toList();
           final searching = _query.isNotEmpty;
           final heroes = !MediaQuery.disableAnimationsOf(context);
           if (context.tv) {
-            return _buildTv(catalogs, selected, favourites.isNotEmpty, showFavourites,
-                favourites, searchable, searching, heroes);
+            return _buildTv(catalogs, selected, myList.isNotEmpty, showMyList,
+                myList, searchable, searching, heroes);
           }
           return SafeArea(
             bottom: false,
@@ -457,14 +461,14 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
                 child: Row(children: [
-                  if (favourites.isNotEmpty) ...[
+                  if (myList.isNotEmpty) ...[
                     FlickChoice(
-                      avatar: const Icon(Icons.favorite_rounded),
-                      label: const Text('Favourites'),
-                      selected: showFavourites,
+                      avatar: const Icon(Icons.playlist_add_check),
+                      label: const Text('My List'),
+                      selected: showMyList,
 
                       onSelected: (_) {
-                        if (!showFavourites) _pick(() => _selected = _favourites);
+                        if (!showMyList) _pick(() => _selected = _myList);
                       },
                     ),
                     const SizedBox(width: 8),
@@ -473,10 +477,10 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                     if (c != catalogs.first) const SizedBox(width: 8),
                     FlickChoice(
                       label: Text(c.name),
-                      selected: !showFavourites && c == selected,
+                      selected: !showMyList && c == selected,
 
                       onSelected: (_) {
-                        if (showFavourites || c != selected) _pick(() => _selected = _key(c));
+                        if (showMyList || c != selected) _pick(() => _selected = _key(c));
                       },
                     ),
                   ],
@@ -484,15 +488,15 @@ class _DiscoverScreenState extends State<BrowseScreen> {
               ),
               const SizedBox(height: 8),
               // The catalog stays mounted under search results so clearing returns to its scroll position.
-              if (!searching && !showFavourites) const ContinueWatching(),
+              if (!searching && !showMyList) const ContinueWatching(),
               Expanded(
                 key: const ValueKey('discover-results'),
                 child: IndexedStack(index: searching ? 1 : 0, children: [
                   HeroMode(
                     enabled: heroes && !searching,
-                    child: showFavourites
-                        // Keyed by the list so unfavouriting on Title shows here on return.
-                        ? CatalogFeed.saved(favourites, key: ValueKey(favourites.map((f) => f.id).join(',')))
+                    child: showMyList
+                        // Keyed by the list so removing it on Title shows here on return.
+                        ? CatalogFeed.saved(myList, key: ValueKey(myList.map((f) => f.id).join(',')))
                         : selected == null
                             ? FlickRefresh(onRefresh: () async { setState(() {}); }, scrollable: false,
                                 child: const FlickNotice(glyph: LedgerGlyph.empty, sentence: 'No catalogs for this type yet.'))
@@ -659,7 +663,7 @@ class CatalogFeed extends StatefulWidget {
     super.key,
   }) : catalog = null, saved = null;
 
-  /// The device favourites: one fixed page, no paging.
+  /// My List: one fixed page, no paging.
   const CatalogFeed.saved(List<MetaPreview> this.saved, {
     this.tvHeader,
     this.onAddSources,

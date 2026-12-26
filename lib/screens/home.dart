@@ -215,7 +215,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
 
   void _browse([Catalog? catalog]) => _browsePage(catalog);
 
-  void _browsePage(Catalog? catalog, {bool search = false}) => _open(_BrowsePage(catalog: catalog, search: search,
+  void _browsePage(Catalog? catalog, {bool search = false, bool myList = false}) => _open(_BrowsePage(catalog: catalog, search: search, myList: myList,
     onAddSources: widget.onAddSources == null ? null : () {
       Navigator.of(context).pop();
       widget.onAddSources!();
@@ -294,7 +294,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
         key: _viewportBounds,
         controller: _scroll,
         padding: inset.copyWith(top: _searchOpen ? 0 : null, bottom: FlickTokens.sectionGap),
-        itemCount: 6 + rows.length,
+        itemCount: 5 + rows.length,
         itemBuilder: (context, index) {
           if (index == 0) { return _searchOpen ? const SizedBox.shrink() : _header(context); }
           if (index == 1) { return featured == null
@@ -305,13 +305,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
                 onOpen: (p) => _open(TitleScreen(p)), onWatch: _watch, onRetry: _sourcesChanged); }
           if (index == 2) return const ContinueWatching(home: true);
           if (index == 3) return WatchAgain(onOpen: _open, onPeek: _peek);
-          if (index == 4 || index == 5) {
-            final items = index == 4 ? saved.myList : saved.favourites;
-            if (items.isEmpty) return const SizedBox.shrink();
-            return HomeRow(key: ValueKey(index), label: index == 4 ? 'My List' : 'Favourites',
-              items: items, onOpen: _peek);
+          if (index == 4) {
+            if (saved.myList.isEmpty) return const SizedBox.shrink();
+            return HomeRow(label: 'My List', items: saved.myList, onOpen: _peek, onAll: () => _browsePage(null, myList: true));
           }
-          final c = rows[index - 6];
+          final c = rows[index - 5];
           return _CatalogRow(key: ValueKey((_revision, c.addon.scopeId, c.type, c.id)),
             label: c == movies ? 'Popular Movies' : c == series ? 'Popular Series' : '${c.name} · ${c.addon.name}',
             load: () => _page(c),
@@ -366,8 +364,8 @@ class WatchAgain extends StatelessWidget {
 }
 
 class _BrowsePage extends StatefulWidget {
-  const _BrowsePage({this.onAddSources, this.catalog, this.search = false});
-  final bool search;
+  const _BrowsePage({this.onAddSources, this.catalog, this.search = false, this.myList = false});
+  final bool search, myList;
   final VoidCallback? onAddSources;
   final Catalog? catalog;
   @override
@@ -392,7 +390,7 @@ class _BrowsePageState extends State<_BrowsePage> {
       if (focus == null || Actions.maybeInvoke(focus, const DismissIntent()) != true) Navigator.pop(context);
     },
     child: Scaffold(appBar: context.tv ? null : AppBar(title: const Text('Browse')),
-      body: FocusScope(node: _scope, child: BrowseScreen(onAddSources: widget.onAddSources, initialCatalog: widget.catalog, initialSearch: widget.search))),
+      body: FocusScope(node: _scope, child: BrowseScreen(onAddSources: widget.onAddSources, initialCatalog: widget.catalog, initialSearch: widget.search, initialMyList: widget.myList))),
   );
 }
 

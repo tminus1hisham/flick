@@ -214,7 +214,7 @@ void main() {
       final episode = tester.getRect(find.text('E1 · First episode'));
       expect(title.left, FlickTv.railColumn + FlickTv.contentGap);
       expect(episode.left, greaterThan(title.right));
-      expect(tester.getRect(find.byIcon(Icons.favorite_border_rounded)).bottom, lessThanOrEqualTo(size.height - FlickTv.insetV));
+      expect(tester.getRect(find.byIcon(Icons.playlist_add)).bottom, lessThanOrEqualTo(size.height - FlickTv.insetV));
     });
   }
 }

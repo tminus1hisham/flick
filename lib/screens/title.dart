@@ -663,7 +663,7 @@ class _TvPaneFocusState extends State<_TvPaneFocus> {
   Widget build(BuildContext context) => FocusScope(node: _scope, includeSemantics: false, child: widget.child);
 }
 
-/// Favourite + like for a Discover title, saved on this device.
+/// My List + like for a Discover title, saved on this device.
 class _Saving extends StatefulWidget {
   const _Saving(this.preview);
   final MetaPreview preview;
@@ -695,12 +695,10 @@ class _SavingState extends State<_Saving> {
     return ListenableBuilder(listenable: saved, builder: (context, _) => Column(
       mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
-          _action(saved.isFavourite(p.id, scope: p.scope, type: p.type), Icons.favorite_border_rounded, Icons.favorite_rounded,
-            'Add to favourites', 'Remove from favourites', () => saved.toggleFavourite(p)),
-          _action(saved.isLiked(p.id, scope: p.scope, type: p.type), Icons.thumb_up_outlined, Icons.thumb_up_rounded,
-            'Like title', 'Unlike title', () => saved.toggleLike(p.id, scope: p.scope, type: p.type)),
           _action(saved.inMyList(p), Icons.playlist_add, Icons.playlist_add_check,
             'Add to My List', 'Remove from My List', () => saved.toggleMyList(p)),
+          _action(saved.isLiked(p.id, scope: p.scope, type: p.type), Icons.thumb_up_outlined, Icons.thumb_up_rounded,
+            'Like title', 'Unlike title', () => saved.toggleLike(p.id, scope: p.scope, type: p.type)),
         ]),
         if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: context.tv ? FlickTv.meta : FlickText.body)),
       ]));

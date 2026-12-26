@@ -6,7 +6,7 @@ import 'package:flick/addons.dart';
 import 'package:flick/history.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/screens/home.dart';
-import 'package:flick/screens/discover.dart' show BrowseScreen;
+import 'package:flick/screens/discover.dart' show BrowseScreen, CatalogFeed;
 import 'package:flick/screens/movie_queue.dart';
 import 'package:flick/screens/title.dart';
 import 'package:flick/screens/continue_watching.dart';
@@ -157,6 +157,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Watch Again'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final tv in [false, true]) {
+    testWidgets('My List is the one saved row, and See all opens Browse on it on tv=$tv', (tester) async {
+      await saved.toggleMyList(show);
+      await pump(tester, const DiscoverScreen(), tv: tv, reduce: true, scale: 1);
+      final all = find.descendant(of: find.widgetWithText(HomeRow, 'My List'), matching: find.byTooltip('See all'));
+      await tester.scrollUntilVisible(all, 200,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+      expect(find.text('Favourites'), findsNothing);
+      await tester.ensureVisible(all);
+      await tester.pumpAndSettle();
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      // On the series side, because that is what the list holds; the chip is the selected one.
+      final feed = tester.widget<CatalogFeed>(find.byType(CatalogFeed).first);
+      expect(feed.saved, [show]);
+      expect(find.descendant(of: find.byType(CatalogFeed), matching: find.text('Featured show')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
     });
   }
 
