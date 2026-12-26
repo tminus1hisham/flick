@@ -32,13 +32,23 @@ abstract final class TeamBadges {
       .split(' ').where((t) => t != 'fc' && t != 'afc').join(' ');
 
   /// The crest's image address, or null when the team is not found (the answer is remembered on disk).
+  /// Each call counts as one row wanting it until [drop]; a lookup nobody wants any more gives up its turn.
   static Future<String?> badge(String team) {
     if (!enabled) return Future.value();
     final key = _key(team);
+    _wanted[key] = (_wanted[key] ?? 0) + 1;
     return _memo[key] ??= _resolve(team, key).catchError((Object _) {
       _memo.remove(key); // A network failure is not an answer: ask again next time.
       return null;
     });
+  }
+
+  static final _wanted = <String, int>{};
+
+  /// The row asking for [team]'s crest is gone (scrolled past).
+  static void drop(String team) {
+    final key = _key(team), left = (_wanted[key] ?? 0) - 1;
+    left > 0 ? _wanted[key] = left : _wanted.remove(key);
   }
 
   static Future<String?> _resolve(String team, String key) async {
@@ -52,6 +62,10 @@ abstract final class TeamBadges {
     final turn = _tail, done = Completer<void>();
     _tail = done.future;
     await turn;
+    if (!_wanted.containsKey(key)) {
+      done.complete(); // No request made, so no gap owed.
+      throw StateError('No longer wanted');
+    }
     try {
       final query = team.replaceFirst(RegExp(r'^Man '), 'Manchester ');
       final r = await client.get(Uri.https('www.thesportsdb.com', '/api/v1/json/123/searchteams.php', {'t': query}))

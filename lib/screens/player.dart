@@ -24,6 +24,7 @@ import '../audio_focus.dart';
 import '../audio_sync.dart';
 import 'audio_sync_row.dart';
 import '../data_saver.dart';
+import '../net_speed.dart' show hlsLimit;
 import '../playback.dart';
 import '../companion.dart';
 import '../companion_playback.dart';
@@ -818,6 +819,28 @@ class _PlayerScreenState extends State<PlayerScreen>
   // (its updateShouldNotify is inverted), so the Next button listens itself.
   final _nextBar = ValueNotifier(0);
   final _tvRefresh = ValueNotifier(0);
+
+  /// The buffering panel alone: its clock, percentage and offline line.
+  final _bufferTick = ValueNotifier(0);
+
+  /// The TV controls' bar is up (or a panel, which brings it).
+  bool _tvBar = false;
+  (int, bool, bool)? _tvShown;
+
+  /// mpv reports the position and buffer with nearly every frame. The controls need a rebuild only when what they show
+  /// changes: the second while they are up, and the Up Next card or Live's seekable range coming or going.
+  void _tvTick() {
+    if (!device.tv) return;
+    final next = _next, position = _player.state.position;
+    final shown = (
+      _tvBar || _pip.active || _seek.value.$1 != 0 ? position.inSeconds : -1,
+      next != null && _upNextView(next, position).visible,
+      _liveRange.value != null,
+    );
+    if (shown == _tvShown) return;
+    _tvShown = shown;
+    _tvRefresh.value++;
+  }
   final _controlNotice = ValueNotifier<String?>(null);
   final _liveRange = ValueNotifier<LiveSeekRange?>(null);
   final _inlineQueue = GlobalKey();
@@ -891,6 +914,14 @@ class _PlayerScreenState extends State<PlayerScreen>
         _watchStuck();
       });
     }
+    if (widget.live) {
+      _checkpoint = Timer.periodic(const Duration(seconds: 5), (tick) {
+        _watchStuck();
+        final smooth = _started && _since == null && _player.state.playing;
+        _liveSteady = smooth ? _liveSteady + const Duration(seconds: 5) : Duration.zero;
+        if (_liveSteady >= steadyLimit) _liveAttempts = 0;
+      });
+    }
     widget.starter?.confirmTorrents = () async {
       if (!mounted) return false;
       setState(() => _noticeOpen = !settings.torrentNoticeSeen);
@@ -939,7 +970,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           if (wasPending && !_earlyEnd.pending) {
             _completed = _endedEarly = false;
           }
-          if (device.tv) _tvRefresh.value++;
+          _tvTick();
           // Before the early return: a seek to the start must reset Up Next.
           _upNext(p);
           _prepareCompletion(p);
@@ -965,6 +996,13 @@ class _PlayerScreenState extends State<PlayerScreen>
           }
           _companionLast = p;
           if (p <= Duration.zero) return;
+          if (_liveDropped &&
+              _player.state.playing &&
+              !_player.state.buffering) {
+            // It wasn't over after all.
+            _liveDropped = false;
+            _endEpisode();
+          }
           if (_stuck.position(p) && !_opening && !_player.state.buffering) {
             _endEpisode();
           }
@@ -974,6 +1012,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             _lastSource = widget.starter?.checkpointSource;
             // Errors before playback started weren't fatal after all.
             _started = true;
+            _livePlayed = true;
             _silentRetries = 0;
             if (_queueProgress.started()) {
               widget.onStarted?.call();
@@ -1099,6 +1138,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             _controlNotice.value = null;
           }
           if (!playing) _saveProgress();
+          _pausedAt = playing ? null : _pausedAt ?? DateTime.now();
           if (!playing && _settle.holding) {
             _settle.cancel();
             if (mounted) setState(() {});
@@ -1132,14 +1172,12 @@ class _PlayerScreenState extends State<PlayerScreen>
         }),
       )
       ..add(
-        _player.stream.buffer.listen((_) {
-          if (device.tv) _tvRefresh.value++;
-        }),
+        _player.stream.buffer.listen((_) => _tvTick()),
       )
       ..add(_player.stream.buffering.listen(_onBuffering))
       ..add(
         _player.stream.bufferingPercentage.listen((_) {
-          if (mounted && _since != null) setState(() {});
+          if (_since != null) _bufferTick.value++;
         }),
       )
       ..add(_player.stream.rate.listen((_) => _mediaUpdate()))
@@ -1469,6 +1507,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (!mounted) return false;
       handedOff = true;
       _source = source;
+      _resetLive();
+      _livePlayed = false;
       _currentEvent = event;
       _currentChannel = channel;
       _liveRange.value = null;
@@ -1500,7 +1540,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _pipChanged() {
     if (_pip.active) widget.onFeedSuspend?.call();
-    if (_dramaWave && mounted) {
+    if (mounted && !device.tv) {
       _video.currentState?.update(subtitleViewConfiguration: _subtitleView());
     }
     if (mounted) setState(() {});
@@ -1841,8 +1881,86 @@ class _PlayerScreenState extends State<PlayerScreen>
     buffer: _player.state.buffer,
   );
 
+  /// Live recovery: attempts since playback was last steady, and the stall being timed.
+  int _liveAttempts = 0;
+  Duration _liveSteady = Duration.zero, _liveStall = Duration.zero;
+  Timer? _liveRetry;
+
+  /// This channel has shown a picture, so it is worth reopening unasked.
+  bool _livePlayed = false;
+
+  /// The stream ended or failed by itself: the player reads as paused, but nobody paused it.
+  bool _liveDropped = false;
+  DateTime? _pausedAt;
+
+  void _resetLive() {
+    _liveRetry?.cancel();
+    _liveAttempts = 0;
+    _liveSteady = _liveStall = Duration.zero;
+    _liveDropped = false;
+    _hlsCeiling = null;
+  }
+
+  /// Out of sight on a phone or TV, where nothing may start playing. A dropped stream has no pause to show for it.
+  bool get _away =>
+      !device.desktop &&
+      const {
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.detached,
+      }.contains(WidgetsBinding.instance.lifecycleState);
+
+  bool get _livePaused =>
+      _openedPaused ||
+      _away ||
+      (!_liveDropped && !_loadingFile && !_player.state.playing);
+
+  /// Whether the drop hit a player that was playing. mpv reports the end of the file as a pause, so only a pause
+  /// that was already there counts as one.
+  bool get _wasPlaying {
+    final at = _pausedAt;
+    return at == null ||
+        DateTime.now().difference(at) < const Duration(seconds: 2);
+  }
+
+  /// Opens the same channel again at the live edge, or asks once the attempts are used up.
+  void _recoverLive() {
+    if (_liveRetry?.isActive == true) return;
+    final delay = _livePlayed ? liveRetryDelay(_liveAttempts) : null;
+    if (delay == null) {
+      // Stop it first: a stream recovering behind the failure screen would play unseen.
+      _player.pause().catchError((Object e) => debugPrint('pause: $e'));
+      _liveDropped = false;
+      _showFailure();
+      return;
+    }
+    _liveRetry = Timer(delay, () {
+      // Recovered, paused, offline or already being replaced: _poll asks again if it still needs to.
+      if (!mounted ||
+          _since == null ||
+          !_online ||
+          _livePaused ||
+          _retrying ||
+          _error != null) {
+        return;
+      }
+      _liveAttempts++;
+      debugPrint('flick-metric live retry $_liveAttempts');
+      _retry(auto: true);
+    });
+  }
+
   void _fatalError() {
     if (!mounted) return;
+    if (widget.live &&
+        _livePlayed &&
+        _error == null &&
+        (_liveDropped || _opening || _wasPlaying)) {
+      // _poll takes it from here, once it knows whether the network is up.
+      _liveDropped = true;
+      if (_since == null) _beginEpisode(opening: false);
+      return;
+    }
     if (widget.resumingExact && !_starting && !_retrying) {
       _showFailure();
       return;
@@ -1918,12 +2036,13 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (opening) _settle.cancel();
     _opening = opening;
     _since = DateTime.now();
+    _liveStall = Duration.zero;
     _lastProgress = null;
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
     // A stall's panel appears at 600 ms, not at the next tick.
     if (!opening) {
       _reveal = Timer(const Duration(milliseconds: 600), () {
-        if (mounted) setState(() {});
+        if (mounted) _bufferTick.value++;
       });
     }
     _poll();
@@ -1944,6 +2063,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _endTimers() {
+    // A new stall gets its own full wait.
+    _liveRetry?.cancel();
     _ticker?.cancel();
     _reveal?.cancel();
   }
@@ -1951,10 +2072,17 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// Advances the episode's wait and refreshes the torrent status and network state.
   void _poll() {
     if (!mounted || _since == null) return;
-    setState(() {});
+    // Only the buffering panel shows any of this: rebuilding the page each second costs frames a stalled player needs.
+    _bufferTick.value++;
     networkOnline().then((on) {
-      if (mounted) setState(() => _online = on);
+      if (!mounted || _online == on) return;
+      _online = on;
+      _bufferTick.value++;
     });
+    if (widget.live) {
+      _pollLive();
+      return;
+    }
     _sampleRate();
     _considerSwitch();
     final since = _since;
@@ -1975,6 +2103,19 @@ class _PlayerScreenState extends State<PlayerScreen>
         _player.pause().catchError((Object e) => debugPrint('pause: $e'));
         _showFailure();
       }
+    }
+  }
+
+  void _pollLive() {
+    if (!_online || _livePaused) {
+      // Back online or unpaused, the stream gets its full time to recover by itself.
+      _liveStall = Duration.zero;
+      return;
+    }
+    if (_retrying || _error != null) return;
+    _liveStall += const Duration(seconds: 1);
+    if (_liveDropped || liveStalled(opening: _opening, waited: _liveStall)) {
+      _recoverLive();
     }
   }
 
@@ -2116,6 +2257,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           (_failedWhileSwitching || !_started || _player.state.playing);
       await _adopt(next);
       if (!mounted) return;
+      _qualityChosen = chosen;
       // Drift belongs to a release. Not in _adopt: Retry goes through there too.
       unawaited(_audioSync.newVideo());
       _added.clear();
@@ -2257,7 +2399,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         : bufferView(
             started: !_opening,
             settling: settling,
-            buffering: _player.state.buffering || _stuck.stuck,
+            buffering:
+                _player.state.buffering || _stuck.stuck || _liveDropped,
             waited: since == null ? Duration.zero : now.difference(since),
             percent: _player.state.bufferingPercentage,
             lastProgress: _lastProgress,
@@ -2876,8 +3019,12 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
-  Future<void> _retry() async {
+  /// [auto] is Live recovering by itself; anything else is the viewer asking, which starts the attempts afresh.
+  Future<void> _retry({bool auto = false}) async {
     if (_retrying) return;
+    if (!auto) _resetLive();
+    if (auto) await _lowerHls();
+    if (!mounted || _retrying) return;
     final retryPosition = _pos;
     _toastOnStart = null;
     _earlyEnd.cancel();
@@ -2889,6 +3036,11 @@ class _PlayerScreenState extends State<PlayerScreen>
             ? await widget.liveClient!.resolve(_currentChannel!)
             : await widget.resolveLive!();
         if (!mounted) return;
+        if (auto && _livePaused) {
+          // Paused or left while the channel was looked up. _poll picks it up again when playback is wanted.
+          _liveAttempts--;
+          return;
+        }
         _source = source;
       }
       if (widget.starter case final starter?) {
@@ -2918,7 +3070,13 @@ class _PlayerScreenState extends State<PlayerScreen>
       await _open(widget.live ? Duration.zero : retryPosition);
       unawaited(widget.starter?.retirePrevious());
     } catch (e) {
-      if (widget.live) {
+      if (widget.live &&
+          _error == null &&
+          _since == null &&
+          _player.state.playing) {
+        // The stream on screen is fine; only the lookup failed.
+        if (!auto) _showToast("Couldn't reopen the live stream. Try again.");
+      } else if (widget.live) {
         _fatalError();
       } else {
         _showError(e);
@@ -2949,7 +3107,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       await mpv.observeProperty('demuxer-cache-state', (cache) async {
         if (!mounted) return;
         _liveRange.value = liveSeekRange(cache, _player.state.position);
-        if (device.tv) _tvRefresh.value++;
+        _tvTick();
       });
     } else {
       await _watchChapters();
@@ -3055,6 +3213,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _pending = null;
     _liveRange.value = null;
     _openedAt = start;
+    _liveDropped = false;
     _beginEpisode(opening: true);
     try {
       await _timing.select(null);
@@ -3064,8 +3223,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     if (!mounted) return;
     _openedPaused = !play;
+    // First: the old file still reports positions while mpv takes the limit.
     _loadingFile = true;
     try {
+      await _limitHls();
+      if (!mounted) return;
       await _player.open(
         Media(
           _source.url,
@@ -3079,12 +3241,44 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// mpv picks one variant of an HLS stream when it opens and never changes it: the highest, unless told otherwise.
+  /// Bits per second; null leaves it at that.
+  int? _hlsCeiling;
+
+  /// A quality the viewer chose is not second-guessed.
+  bool _qualityChosen = false;
+
+  Future<void> _limitHls() async {
+    try {
+      final limit = _qualityChosen
+          ? null
+          : _hlsCeiling ?? hlsLimit(metered: await networkMetered());
+      if (!mounted) return;
+      await _player.setProperty('hls-bitrate', limit == null ? 'max' : '$limit');
+    } catch (e) {
+      debugPrint('hls-bitrate: $e');
+    }
+  }
+
+  /// A Live stream that stalled comes back a step lower, when there is a lower one.
+  Future<void> _lowerHls() async {
+    try {
+      final now = int.tryParse(
+        await _player.getProperty('current-tracks/video/hls-bitrate'),
+      );
+      if (now != null && now > 0) _hlsCeiling = now * 3 ~/ 5;
+    } catch (e) {
+      debugPrint('hls-bitrate: $e');
+    }
+  }
+
   void _onBuffering(bool buffering) {
     final escalated = _pauseWait.buffering(buffering, DateTime.now());
     _syncPauseWait();
     if (_started && !_opening) {
       if (buffering && _since == null) _beginEpisode(opening: false);
-      if (!buffering && _since != null) _endEpisode();
+      // mpv also stops buffering when the stream ends.
+      if (!buffering && _since != null && !_liveDropped) _endEpisode();
     }
     if (escalated) _considerSwitch();
   }
@@ -3108,6 +3302,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     mediaControls.detach(this);
     audioFocus.detach(this);
     _silentRetry?.cancel();
+    _liveRetry?.cancel();
     _earlyEnd.cancel();
     if (_downloadPriority) {
       _downloadManager
@@ -3146,6 +3341,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _token++;
     _nextBar.dispose();
     _tvRefresh.dispose();
+    _bufferTick.dispose();
     _dialogueFailure.dispose();
     _dialogueTick.dispose();
     _skipOffer.dispose();
@@ -3918,8 +4114,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// The picture-in-picture window is too small for a phone's caption size, so it keeps media_kit's own scaling.
+  SubtitleViewConfiguration _captionView() => subtitleView(
+    _appearance,
+    screen: device.tv || _pip.active ? null : MediaQuery.sizeOf(context),
+  );
+
   SubtitleViewConfiguration _subtitleView({bool? portrait}) {
-    final view = subtitleView(_appearance);
+    final view = _captionView();
     if (!_dramaWave ||
         widget.onFeedNext == null ||
         device.tv ||
@@ -3929,6 +4131,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     return SubtitleViewConfiguration(
       style: view.style,
+      textScaler: view.textScaler,
       padding: EdgeInsets.fromLTRB(
         FlickTokens.railGap,
         0,
@@ -4628,7 +4831,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                 onEnterFullscreen: () async {
                   if (_dramaWave) {
                     _video.currentState?.update(
-                      subtitleViewConfiguration: subtitleView(_appearance),
+                      subtitleViewConfiguration: _captionView(),
                     );
                   }
                   await setPlayerPresentation();
@@ -4645,15 +4848,18 @@ class _PlayerScreenState extends State<PlayerScreen>
                   excluding: _panel,
                   child: TickerMode(
                     enabled: !_panel,
-                    child: BufferingPanel(
-                      liveSport: _loadingSport,
-                      view: _bufferView,
-                      waiting: _since != null,
-                      title: _displayTitle,
-                      logo: widget.playback?.logo,
-                      poster: widget.playback?.poster,
-                      initiallyShown: widget.panelShown,
-                      held: _noticeOpen,
+                    child: ValueListenableBuilder(
+                      valueListenable: _bufferTick,
+                      builder: (_, _, _) => BufferingPanel(
+                        liveSport: _loadingSport,
+                        view: _bufferView,
+                        waiting: _since != null,
+                        title: _displayTitle,
+                        logo: widget.playback?.logo,
+                        poster: widget.playback?.poster,
+                        initiallyShown: widget.panelShown,
+                        held: _noticeOpen,
+                      ),
                     ),
                   ),
                 ),
@@ -4750,11 +4956,14 @@ class _PlayerScreenState extends State<PlayerScreen>
                               ? _playbackFailure()
                               : TickerMode(
                                   enabled: !_panel,
-                                  child: BufferingPanel(
-                                    liveSport: _loadingSport,
-                                    view: _bufferView,
-                                    waiting: _since != null,
-                                    title: _displayTitle,
+                                  child: ValueListenableBuilder(
+                                    valueListenable: _bufferTick,
+                                    builder: (_, _, _) => BufferingPanel(
+                                      liveSport: _loadingSport,
+                                      view: _bufferView,
+                                      waiting: _since != null,
+                                      title: _displayTitle,
+                                    ),
                                   ),
                                 ),
                         )
@@ -4861,6 +5070,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               _controlNotice,
               _skipOffer,
               _seek,
+              _bufferTick,
             ]),
             builder: (context, _) {
               final next = _next;
@@ -4925,6 +5135,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                 title: _displayTitle,
                 subtitle: widget.playback?.subtitle,
                 position: _player.state.position,
+                now: () => (
+                  position: _player.state.position,
+                  range: _liveRange.value,
+                ),
+                onBar: (shown) => _tvBar = shown,
                 duration: _player.state.duration,
                 buffer: _player.state.buffer,
                 playing: _player.state.playing,
@@ -4937,6 +5152,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ),
                 ),
                 onToggleCaptions: _toggleCaptions,
+                onMute: _toggleMute,
                 panel: _panel,
                 tracks: _panel ? _tracksPanelTv() : const SizedBox(),
                 buffering: _bufferView,

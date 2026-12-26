@@ -342,13 +342,11 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 
 ### 40. Viewing-quality audit (2026-12-26): what is left
 
-From reading the code only; nothing was profiled or run on a device. Items 26, 32 and 33 already cover artwork memory, the Windows picture freeze and the unfocused stutter. Suggested order below. Audio focus and the TalkBack labels are built; their device checks are item 41.
+Everything else from the audit is built; device checks are items 41 and 42.
 
-- **High, all:** Live has no recovery from a stall: `_watchStuck`, `_poll`'s give-up and `_showFailure`'s silent retries all leave it out (`lib/screens/player.dart`). Starting points: `design/audit-handoff.md`.
-- **High on TV:** every position report rebuilds all the controls, even hidden (`_tvRefresh`, `_buildTv`). Measure on a TV before and after.
-- **Medium:** captions scale with the video area and are small on phones (`subtitleView`, `lib/screens/subtitle_adjustments.dart`); no M to mute or mouse-wheel volume (`_desktopKey`, `lib/screens/tv_player.dart`); team crests push the title sideways and keep loading for rows scrolled past (`TeamCrests`, `lib/screens/live.dart`); HLS never adapts because `hls-bitrate` is unset; iOS has none of the native channels.
-- **Low:** no time on seek-bar hover (`_timeline`); `HomeRow` builds every poster at once; the whole player rebuilds each second while buffering (`_poll`).
-- **Done when:** each is built and measured, or declined by the user, and removed from this list.
+- **iOS has none of the native channels** (audio focus, media controls, picture-in-picture, brightness, metered network, torrents, incoming links). The Dart side copes: each missing channel is ignored or reports the feature as unavailable. Writing them needs a Mac, or a macOS build in CI, to compile and run the Swift; nothing here can check it.
+- **Low, Multiview:** a tile whose picture freezes while mpv still says it is playing isn't noticed, only one that reports buffering (`LiveTile._watchStall`). Add `StuckWatch` if it happens in use.
+- **Done when:** each is built and checked, or declined by the user, and removed from this list.
 
 ### 41. Audio focus and TalkBack player labels: device acceptance
 
@@ -356,6 +354,18 @@ From reading the code only; nothing was profiled or run on a device. Items 26, 3
 - **Remaining on a phone:** start Flick over a music app and a music app over Flick; pull out wired headphones and switch off Bluetooth ones; an incoming call declined, answered and ended, with Flick in front, in the background and in picture-in-picture; press Play during a call; a navigation prompt (should only lower the volume); Auto Next (no gap where another app starts). Repeat the call and headphones in Live and Multiview.
 - **Remaining with TalkBack:** the order and wording on the bars, portrait and fullscreen; volume keys on Playback position seek 10 s; turning TalkBack on mid-film brings the bars up.
 - **Remaining on TV:** another app's sound, and Assistant, pause and resume the video.
+- **Done when:** the checks pass; record evidence in `design/status-history.md`.
+
+### 42. Viewing-quality fixes: device acceptance
+
+- **Implemented (2026-12-26), branch `live-recovery`:** see the entry of that name in `design/status-history.md`.
+- **Live, phone, TV and Windows:** cut the network mid-stream for 30 s and for 2 min (waits, then reopens at the live edge); a server that dies (three attempts, then the failure screen with Retry); pause for several minutes, then play (no jump to the live edge while paused); a call during a stall; the same stall in one Multiview tile. The failure screen in portrait on a phone must show its text and buttons below the video.
+- **TV:** frame times during playback with the bar hidden and shown, before and after (`adb shell dumpsys gfxinfo`); the clock, seek bar, Up Next card and seeking from a hidden bar all stay right.
+- **Phone:** caption size at 100% and 200%, portrait, landscape and picture-in-picture, and on a tablet.
+- **Windows:** M, the mouse wheel over the video (and that it still scrolls open lists and panels), the time over the seek bar.
+- **Live lists:** titles stay still while crests load; crests of the rows on screen arrive first after a fast scroll.
+- **HLS:** on a slow connection a multi-quality stream opens at a quality that keeps up, and a stalled Live stream comes back lower.
+- **Home:** remote and touch scrolling along a full row, with artwork appearing before it is reached.
 - **Done when:** the checks pass; record evidence in `design/status-history.md`.
 
 ## Scope notes
