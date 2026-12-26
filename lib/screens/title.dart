@@ -469,6 +469,8 @@ class _TvTitleScreen extends StatefulWidget {
 }
 
 class _TvTitleScreenState extends State<_TvTitleScreen> {
+  /// Back and Sources stand in the gutter, clear of the artwork: Windows has a narrower one than TV.
+  static double get _besideArt => FlickTv.railColumn + FlickTv.contentGap - 72;
   late Future<Meta> _meta = widget.meta == null
       ? addons.scopedMeta(widget.preview.type, widget.preview.id, widget.preview.scope) : Future.value(widget.meta!);
   late Video? _video = widget.video;
@@ -621,10 +623,10 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
             ]),
           )),
         ),
-        Positioned(left: FlickTv.insetH + 12, top: FlickTv.insetV,
+        Positioned(left: _besideArt, top: FlickTv.insetV,
           child: _TvTitleAction(Icons.arrow_back, 'Back',
             () => _video != null ? _backToEpisodes() : Navigator.maybePop(context))),
-        Positioned(left: FlickTv.insetH + 12, bottom: FlickTv.insetV,
+        Positioned(left: _besideArt, bottom: FlickTv.insetV,
           child: _TvTitleAction(Icons.settings_outlined, 'Sources', () => _openSources(context))),
       ]),
     )),

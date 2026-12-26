@@ -327,12 +327,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
         itemBuilder: (context, index) {
           if (index == 0) { return _searchOpen ? const SizedBox.shrink() : _header(context); }
           if (index == 1) return const ContinueWatching(home: true);
-          if (index == 2) { return featured == null
+          if (index == 2) { return Padding(padding: EdgeInsets.symmetric(horizontal: HomeRow.gutter(context)), child: featured == null
             ? Text('Add a ${_type == 'series' ? 'series' : 'movie'} catalog to discover featured titles.', style: FlickText.body)
             : FeaturedTitles(key: ValueKey(_feature(featured)), candidates: _feature(featured),
                 active: widget.active && _foreground && !_covered && !_searchOpen && _visible,
                 autoplay: settings.autoplayPreviews && trailerPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,
-                onOpen: (p) => _open(TitleScreen(p)), onWatch: _watch, onRetry: _sourcesChanged); }
+                onOpen: (p) => _open(TitleScreen(p)), onWatch: _watch, onRetry: _sourcesChanged)); }
           if (index == 3) return WatchAgain(onOpen: _open, onPeek: _peek);
           if (index == 4) {
             if (saved.myList.isEmpty) return const SizedBox.shrink();

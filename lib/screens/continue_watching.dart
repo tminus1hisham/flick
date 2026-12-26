@@ -71,7 +71,7 @@ class ContinueWatching extends StatelessWidget {
                   Padding(padding: const EdgeInsets.all(FlickTokens.railGap),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(progress.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: context.tv ? FlickTv.body : FlickText.body),
+                    style: context.tv ? FlickTv.body.copyWith(fontWeight: FontWeight.w700) : FlickText.cardTitle),
                   const SizedBox(height: FlickTokens.grid),
                   Text(progress.subtitle ?? (progress.type == 'movie' ? 'Movie' : 'Series'), maxLines: 1,
                     overflow: TextOverflow.ellipsis, style: context.tv ? FlickTv.meta : FlickText.metadata),

@@ -22,7 +22,7 @@ class FlickChoice extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(color: selected ? FlickTokens.surface2 : null,
           borderRadius: BorderRadius.circular(FlickTokens.controlRadius)),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
           ?preview,
           Row(mainAxisSize: MainAxisSize.min, children: [
           Visibility(visible: selected, maintainSize: true, maintainAnimation: true, maintainState: true,
