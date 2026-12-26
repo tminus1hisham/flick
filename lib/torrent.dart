@@ -187,6 +187,9 @@ class TorrentEngine {
   Future<void> pause(int id) => _ch.invokeMethod('pause', {'id': id});
   Future<void> resume(int id) => _ch.invokeMethod('resume', {'id': id});
 
+  /// Stops a streaming torrent's traffic, which [pause] doesn't: that only reaches downloads.
+  Future<void> holdStream(int id, bool on) => _ch.invokeMethod('holdStream', {'id': id, 'on': on});
+
   /// Removes a download and deletes its files.
   Future<void> delete(int id) => _ch.invokeMethod('delete', {'id': id});
 
@@ -227,6 +230,15 @@ Future<bool> networkMetered() async {
     return await TorrentEngine._ch.invokeMethod<bool>('metered') ?? false;
   } catch (_) {
     return false;
+  }
+}
+
+/// Bytes over mobile networks since Flick started, for the whole phone; null when Android can't say.
+Future<int?> mobileDataUsed() async {
+  try {
+    return await TorrentEngine._ch.invokeMethod<int>('mobileData');
+  } catch (_) {
+    return null;
   }
 }
 

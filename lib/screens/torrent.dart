@@ -165,6 +165,11 @@ class _TorrentScreenState extends State<TorrentScreen> {
     _busy = true;
     _startedAt = DateTime.now();
     try {
+      if (!widget.download && !await allowStreaming(context)) {
+        if (mounted) Navigator.pop(context);
+        return;
+      }
+      if (stale()) return;
       if (!await confirmTorrents(context)) {
         if (mounted) Navigator.pop(context);
         return;

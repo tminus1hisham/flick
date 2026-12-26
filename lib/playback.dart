@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'addons.dart';
+import 'data_saver.dart';
 import 'history.dart';
 import 'kit/route.dart';
 import 'live.dart';
@@ -8,8 +9,11 @@ import 'queue.dart';
 import 'screens/movie_queue.dart';
 import 'screens/player.dart';
 import 'screens/title.dart';
+import 'screens/torrent_notice.dart';
 import 'state.dart';
+import 'stream_pick.dart';
 import 'stream_start.dart';
+import 'torrent.dart';
 import 'upnext.dart';
 
 /// What the player needs to name a title and find its subtitles; [meta], when known, finds the next episode and runtime.
@@ -27,11 +31,13 @@ typedef Playback = ({
 });
 
 Future<void> playLive(BuildContext context, String title, LiveSource source, Future<LiveSource> Function() resolve,
-    {LiveEvent? event, LiveChannel? channel, LiveClient? client}) =>
-    Navigator.push<void>(context, EpisodeRoute(builder: (_) => PlayerScreen(
-      title: title, source: source.url, headers: source.headers, live: true, resolveLive: resolve,
-      liveEvent: event, liveChannel: channel, liveClient: client,
-    )));
+    {LiveEvent? event, LiveChannel? channel, LiveClient? client}) async {
+  if (!await allowStreaming(context) || !context.mounted) return;
+  await Navigator.push<void>(context, EpisodeRoute(builder: (_) => PlayerScreen(
+    title: title, source: source.url, headers: source.headers, live: true, resolveLive: resolve,
+    liveEvent: event, liveChannel: channel, liveClient: client,
+  )));
+}
 
 Playback moviePlayback(QueuedMovie item) => (title: item.title, subtitle: null, logo: null,
   poster: item.poster, type: 'movie', videoId: item.id, season: null, episode: null, scope: item.scope, meta: null);
@@ -102,8 +108,15 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
       return;
     }
     if (s != null && s.url == null && s.infoHash == null) throw ArgumentError('Stream has no playable source');
+    // Nobody chose this release: it carried over from the last video, so the mobile data limit still applies.
+    if (moved && s != null && await _overDataCap(s)) (s, addon) = (null, null);
+    if (!context.mounted || !await allowStreaming(context, size: s == null ? null : describe(s).size) || !context.mounted) return;
     final title = p.subtitle == null ? p.title : '${p.title} · ${p.subtitle}';
     final starter = StreamStarter(p, first: s, addon: addon);
+    starter.confirmOverLimit = (smallest) async {
+      final info = describe(smallest);
+      return context.mounted && await showDataNotice(context, overLimitNotice(info.quality, size: info.size));
+    };
     final pending = queued;
     void started() {
       if (pending != null) movieQueue.remove(pending);
@@ -135,6 +148,12 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
         return;
     }
   }
+}
+
+Future<bool> _overDataCap(AddonStream s) async {
+  if (!await networkMetered()) return false;
+  final cap = dataCap(settings.meteredPlayback);
+  return cap != null && qualityRank(describe(s).quality) > cap;
 }
 
 /// Up Next for an addon episode: null for movies and the last episode. It follows whichever stream is playing by then.

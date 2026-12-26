@@ -10,6 +10,7 @@ import '../playback.dart';
 import '../theme.dart';
 import 'discover.dart';
 import 'live_multiview.dart';
+import 'torrent_notice.dart' show allowStreaming;
 
 typedef LivePlayerLauncher = Future<void> Function(BuildContext context, String title,
   LiveSource source, Future<LiveSource> Function() resolve,
@@ -99,7 +100,10 @@ class _LiveTabState extends State<LiveTab> {
       Row(children: [
         Expanded(child: Text('Live', style: context.tv ? FlickTv.page : FlickText.detailTitle)),
         if (widget.onSelect == null) QueueTextButton(
-          onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const LiveMultiviewScreen())),
+          onPressed: () async {
+            if (!await allowStreaming(context) || !context.mounted) return;
+            await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const LiveMultiviewScreen()));
+          },
           child: const Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.grid_view_rounded, size: 20), SizedBox(width: 8), Text('Multiview')])),
         IconButton(tooltip: 'Refresh events', onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh)),

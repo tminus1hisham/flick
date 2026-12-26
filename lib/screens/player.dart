@@ -13,6 +13,7 @@ import '../kit/route.dart';
 import '../kit/focus.dart';
 import '../history.dart';
 import '../addons.dart' show Subtitle;
+import '../data_saver.dart';
 import '../playback.dart';
 import '../pip.dart';
 import '../live.dart';
@@ -671,6 +672,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (mounted) setState(() => _noticeOpen = false);
       return accepted;
     };
+    if (widget.starter != null || widget.live || widget.torrent != null) {
+      _dataHandoff.start();
+    }
     // Panels and sheets open while paused too, when no position report comes.
     _tvRefresh.addListener(_syncSkip);
     _controlNotice.addListener(_syncSkip);
@@ -2210,6 +2214,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       controller.dispose();
     }
     _endTimers();
+    _dataHandoff.stop();
     _countdown?.cancel();
     _seekTimer?.cancel();
     _seek.dispose();
@@ -2291,6 +2296,44 @@ class _PlayerScreenState extends State<PlayerScreen>
     } catch (e) {
       debugPrint('volume: $e');
     }
+  }
+
+  /// Wi-Fi dropped during playback. Spec: design/data-controls.md.
+  late final _dataHandoff = DataHandoff(
+    mode: () => settings.meteredPlayback,
+    metered: networkMetered,
+    onHandoff: _onDataHandoff,
+  );
+
+  Future<void> _onDataHandoff() async {
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    await _player.pause();
+    // Pausing mpv doesn't stop a torrent fetching the rest of the file.
+    final torrent = widget.starter?.current?.torrent ?? widget.torrent;
+    await torrent?.engine
+        .holdStream(torrent.id, true)
+        .catchError((Object _) {});
+    void release() =>
+        torrent?.engine.holdStream(torrent.id, false).catchError((Object _) {});
+    // Stay paused still ends with the viewer pressing play.
+    late final StreamSubscription<bool> played;
+    played = _player.stream.playing.listen((playing) {
+      if (!playing) return;
+      release();
+      played.cancel();
+    });
+    _subs.add(played);
+    if (!mounted) return;
+    final primary = await _sheet<bool>(
+      context,
+      (_) => NoticeSheet.of(handoffNotice, announce: true),
+    );
+    if (!mounted || !noticeGoes(handoffNotice, primary)) return;
+    if (settings.meteredPlayback == MeteredPlayback.ask) {
+      dataSession.answered = true;
+    }
+    await _player.play();
   }
 
   /// The speed and volume sheets, which take the remote and cover the video.
