@@ -1,6 +1,6 @@
 # Flick: work history
 
-## Audio focus and TalkBack player labels (2026-12-26, branch `audio-focus-talkback`)
+## Audio focus and TalkBack player labels (2026-12-26, merged into `main`)
 
 The first two fixes from the viewing-quality audit, at the user's request.
 
@@ -9,7 +9,7 @@ The first two fixes from the viewing-quality audit, at the user's request.
 - **TalkBack:** Play/Pause, Fullscreen/Exit fullscreen and "Playback position" (value, and 10 s steps with the volume keys) in `lib/screens/phone_bar.dart`. The position text stands in for the seek bar, which media_kit builds where no label can reach it.
 - **Found on the way:** media_kit's bars hid after 1 s and only a raw touch brings them back, which TalkBack can't send. They now stay up while TalkBack is on; without it nothing changed.
 - **Checks:** `dart analyze lib test` clean; the full suite passes, 1,759 tests in four groups (`build/int/focus-g*.log` in the main checkout); 87 Kotlin tests; `gates.py` and the stock guard clean; the debug APK builds. With the player and Multiview wiring removed, 12 of the 14 new tests fail.
-- **Not verified:** anything on a real phone or TV (`improvements.md` item 41). No push, no installation.
+- **Not verified:** anything on a real phone or TV (`improvements.md` item 41). No installation.
 
 ## Everything unmerged brought into one line (2026-12-26, branch `integrate/all-20261226`)
 

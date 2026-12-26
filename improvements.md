@@ -352,7 +352,7 @@ From reading the code only; nothing was profiled or run on a device. Items 26, 3
 
 ### 41. Audio focus and TalkBack player labels: device acceptance
 
-- **Implemented on `audio-focus-talkback` (2026-12-26):** `lib/audio_focus.dart` with `AudioFocus.kt` (channel `flick/audio`) for videos, Live, DramaWave and Multiview; `lib/screens/phone_bar.dart` labels Play/Pause, Fullscreen and the playback position; the phone bars stay up while TalkBack is on.
+- **Implemented (2026-12-26), merged into `main`:** `lib/audio_focus.dart` with `AudioFocus.kt` (channel `flick/audio`) for videos, Live, DramaWave and Multiview; `lib/screens/phone_bar.dart` labels Play/Pause, Fullscreen and the playback position; the phone bars stay up while TalkBack is on.
 - **Remaining on a phone:** start Flick over a music app and a music app over Flick; pull out wired headphones and switch off Bluetooth ones; an incoming call declined, answered and ended, with Flick in front, in the background and in picture-in-picture; press Play during a call; a navigation prompt (should only lower the volume); Auto Next (no gap where another app starts). Repeat the call and headphones in Live and Multiview.
 - **Remaining with TalkBack:** the order and wording on the bars, portrait and fullscreen; volume keys on Playback position seek 10 s; turning TalkBack on mid-film brings the bars up.
 - **Remaining on TV:** another app's sound, and Assistant, pause and resume the video.
