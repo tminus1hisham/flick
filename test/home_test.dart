@@ -30,13 +30,13 @@ class HomeAddons extends Addons {
     'https://example.test', bundled: true);
   bool fail = false;
   List<String> genres = const [];
-  bool moviesOnly = false;
+  bool moviesOnly = false, noCatalogs = false;
   void changed() => notifyListeners();
   Future<List<MetaPreview>>? hold;
   final requests = <String>[];
   final queries = <String?>[];
   @override
-  List<Catalog> get catalogs => [for (final type in moviesOnly ? ['movie'] : ['movie', 'series'])
+  List<Catalog> get catalogs => [for (final type in noCatalogs ? const <String>[] : moviesOnly ? ['movie'] : ['movie', 'series'])
     (addon: source, type: type, id: 'top', name: 'Popular', searchable: true, genres: genres)];
   @override
   Future<List<MetaPreview>> catalog(Catalog c, {String? search, String? genre, int skip = 0}) async {
@@ -113,6 +113,19 @@ void main() {
     await mouse.removePointer();
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('without a catalog the phone still offers Add a source', (tester) async {
+    fake.noCatalogs = true;
+    tester.view.physicalSize = const Size(360, 640); tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(theme: flickTheme(), routes: {'/sources': (_) => const Text('Sources page')},
+      home: const Scaffold(body: DiscoverScreen())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add a source'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sources page'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('home refresh retains visible rows until the pending requests finish', (tester) async {

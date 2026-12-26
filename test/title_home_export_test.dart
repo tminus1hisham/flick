@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -26,6 +27,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Real-font renders of Home, Title, Search and Live:
 /// flutter test --dart-define=EXPORT_TITLE_HOME=true test/title_home_export_test.dart
 /// Narrow it with --dart-define=EXPORT_DEVICE=phone (windows, tv) and --dart-define=EXPORT_STATES=search,live.
+/// States ending in -loading, -error, -empty, -nosource or -failed show what the page does without an answer; states starting
+/// with motion save one frame every 40 ms, with animations on. Both are only drawn when EXPORT_STATES names them.
 /// Artwork is an optional build-only fixture (public Cinemeta answers) in build/browse-refresh-art; renders land in
 /// build/browse-refresh-visual.
 const art = 'build/browse-refresh-art';
@@ -52,7 +55,11 @@ String? _image(Map m, String kind) {
 }
 
 class _Fixtures extends Addons {
-  _Fixtures(this.data);
+  _Fixtures(this.data, this.state);
+  final String state;
+  /// What a page shows while a source is silent, or once it has failed.
+  Future<void> _answer() => state.endsWith('-loading') ? Completer<void>().future
+    : state.endsWith('-error') ? Future.error(AddonException(AddonError.unreachable)) : Future.value();
   final Map<String, dynamic> data;
   final source = Addon({'id': 'cinemeta', 'name': 'Cinemeta', 'resources': ['meta'], 'types': ['movie', 'series']},
     'https://th.test', bundled: true);
@@ -60,16 +67,19 @@ class _Fixtures extends Addons {
   late final sources = [for (final n in ['Torrentio', 'WatchHub', 'Comet', 'Public Domain Movies']) _named(n)];
 
   @override
-  List<Catalog> get catalogs => [for (final type in ['movie', 'series'])
+  List<Catalog> get catalogs => state.endsWith('-empty') ? [] : [for (final type in ['movie', 'series'])
     (addon: source, type: type, id: 'top', name: 'Popular', searchable: true, genres: ['Action', 'Adventure', 'Animation', 'Biography', 'Comedy', 'Crime', 'Documentary',
       'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Mystery', 'Romance', 'Sci-Fi', 'Sport', 'Thriller', 'War', 'Western',
       if (type == 'series') ...['Reality-TV', 'Talk-Show', 'Game-Show']])];
   @override
-  Future<List<MetaPreview>> catalog(Catalog c, {String? search, String? genre, int skip = 0}) async => [
-    for (final m in data[c.type] as List) (id: m['id'], type: m['type'], name: m['name'], poster: _image(m, ''), scope: null,
+  Future<List<MetaPreview>> catalog(Catalog c, {String? search, String? genre, int skip = 0}) async {
+    await _answer();
+    return [for (final m in data[c.type] as List) (id: m['id'], type: m['type'], name: m['name'], poster: _image(m, ''), scope: null,
       releaseInfo: m['releaseInfo'])];
+  }
   @override
   Future<Meta> meta(String type, String id) async {
+    await _answer();
     final m = (data['meta'] as Map)[id] as Map?;
     if (m == null) throw AddonException(AddonError.unreachable);
     List<String> names(Object? raw) => [if (raw is List) ...raw.whereType<String>()];
@@ -85,11 +95,14 @@ class _Fixtures extends Addons {
   @override
   List<Addon> streamSources(String type, String videoId) => sources;
   @override
-  Future<List<AddonStream>> streams(Addon a, String type, String videoId) async => a.name != 'Torrentio' ? [] : [
-    for (final (q, size) in [('2160p', '18.2 GB'), ('1080p', '4.1 GB'), ('720p', '1.4 GB')])
+  Future<List<AddonStream>> streams(Addon a, String type, String videoId) async {
+    if (state.endsWith('-failed') && a.name == 'Comet') throw AddonException(AddonError.timeout);
+    if (a.name != 'Torrentio' || state.endsWith('-nosource')) return [];
+    return [for (final (q, size) in [('2160p', '18.2 GB'), ('1080p', '4.1 GB'), ('720p', '1.4 GB')])
       (name: 'Torrentio\n$q', title: 'Release.$q.WEB-DL.x265\n👤 284 💾 $size ⚙️ 1337x', infoHash: 'ed0afbc1$q', fileIdx: null,
         url: null, externalUrl: null, trackers: const [], filename: null, headers: const {}, subtitles: const [],
         videoSize: null, videoHash: null, bingeGroup: null)];
+  }
 }
 
 void main() {
@@ -135,8 +148,11 @@ void main() {
       if (_device.isNotEmpty && device_.name != _device) continue;
       for (final scale in [1.0, 1.3]) {
         // The first pass only warms the image cache.
-        for (final state in ['home', 'home', 'home-new', 'home-rows', 'film', 'film', 'film-sources', 'film-resume', 'show', 'show', 'search', 'live', 'live-more']) {
-          if (_states.isNotEmpty && !_states.split(',').contains(state)) continue;
+        for (final state in ['home', 'home', 'home-new', 'home-rows', 'film', 'film', 'film-sources', 'film-resume', 'show', 'show', 'search', 'live', 'live-more',
+          'home-loading', 'home-error', 'home-empty', 'film-loading', 'film-error', 'film-nosource', 'film-failed',
+          'motion-carousel', 'motion-open', 'motion-synopsis']) {
+          final motion = state.startsWith('motion'), extra = motion || RegExp(r'-(loading|error|empty|nosource|failed)$').hasMatch(state);
+          if (_states.isEmpty ? extra : !_states.split(',').contains(state)) continue;
           debugDefaultTargetPlatformOverride = device_.name == 'windows' ? TargetPlatform.windows : TargetPlatform.android;
           device.tv = device_.tv;
           FocusManager.instance.highlightStrategy = device_.name == 'tv'
@@ -144,24 +160,24 @@ void main() {
           tester.view.physicalSize = device_.size * 2; tester.view.devicePixelRatio = 2;
           tester.view.padding = tester.view.viewPadding = device_.tv ? FakeViewPadding.zero : const FakeViewPadding(top: 48);
           tester.platformDispatcher.textScaleFactorTestValue = scale;
-          tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+          tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(disableAnimations: !motion);
           await tester.runAsync(() async {
             SharedPreferences.setMockInitialValues({});
             await settings.load(); await history.load(); await saved.load();
             for (final q in ['Christopher Nolan', 'Severance', 'Alien', 'The Lord of the Rings: The Return of the King', 'Dune']) { await settings.rememberSearch(q); }
-            if (state != 'home-new') {
+            if (state != 'home-new' && !extra) {
               await saved.toggleMyList(film); await saved.toggleMyList(show);
               await saved.toggleLike(film.id, type: 'movie');
             }
-            if (state.startsWith('home') && state != 'home-new' || state == 'film-resume') {
+            if (state.startsWith('home') && state != 'home-new' && !extra || state == 'film-resume') {
               await history.save(WatchProgress(type: 'movie', videoId: film.id, title: film.name, poster: film.poster,
                 artwork: 'https://th.test/${film.id}-bg', position: const Duration(minutes: 62, seconds: 5), duration: const Duration(minutes: 166)));
               await history.save(WatchProgress(type: 'series', videoId: '${show.id}:1:3', title: show.name, subtitle: 'S1 E3 · Backseat Driver',
                 poster: show.poster, artwork: 'https://th.test/${show.id}-bg', position: const Duration(minutes: 12), duration: const Duration(minutes: 50)));
             }
           });
-          addons = _Fixtures(data); downloads = Downloads();
-          final home = state.startsWith('home') || state == 'search' && device_.name == 'windows';
+          addons = _Fixtures(data, state); downloads = Downloads();
+          final home = state.startsWith('home') || state == 'motion-carousel' || state == 'motion-open' || state == 'search' && device_.name == 'windows';
           await tester.pumpWidget(RepaintBoundary(key: boundary, child: home ? FlickApp(key: UniqueKey()) : MaterialApp(
             key: UniqueKey(), debugShowCheckedModeBanner: false, theme: flickTheme(tv: device_.tv),
             shortcuts: device_.tv ? tvShortcuts : null, home: state == 'search' ? const Scaffold(body: BrowseScreen(initialSearch: true))
@@ -178,16 +194,29 @@ void main() {
           if (state == 'live-more') { await tester.drag(list.last, Offset(0, -device_.size.height)); await settle(2); }
           if (state == 'home-rows') { await tester.drag(list.first, Offset(0, -device_.size.height * 1.3)); await settle(3); }
           if (state == 'film-sources') { await tester.drag(list.first, Offset(0, -device_.size.height * .7)); await settle(2); }
-          final error = tester.takeException();
-          await tester.runAsync(() async {
+          Future<void> save(String name) => tester.runAsync(() async {
             final image = await (boundary.currentContext!.findRenderObject() as RenderRepaintBoundary).toImage(pixelRatio: device_.tv ? 1 : 2);
             try {
               final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-              final file = File('build/browse-refresh-visual/${device_.name}-$scale-$state.png');
+              final file = File('build/browse-refresh-visual/${device_.name}-$scale-$name.png');
               await file.parent.create(recursive: true);
               await file.writeAsBytes(bytes!.buffer.asUint8List());
             } finally { image.dispose(); }
           });
+          if (motion) {
+            await tester.tap(switch (state) {
+              'motion-carousel' when device_.tv => find.byTooltip('Next'),
+              'motion-carousel' => find.byWidgetPredicate((w) => w is SizedBox && w.width == 36 && w.height == FlickTokens.minTouchTarget).at(1),
+              'motion-open' => find.byTooltip('More Info'),
+              _ => find.byWidgetPredicate((w) => w is Text && (w.data?.length ?? 0) > 90),
+            });
+            await tester.pump();
+            for (var ms = 0; ms <= 400; ms += 40) {
+              await save('$state-${'$ms'.padLeft(3, '0')}ms');
+              await tester.pump(const Duration(milliseconds: 40));
+            }
+          } else { await save(state); }
+          final error = tester.takeException();
           expect(error, isNull, reason: '${device_.name} $scale $state');
           await tester.pumpWidget(const SizedBox()); await tester.pump(const Duration(seconds: 1));
         }

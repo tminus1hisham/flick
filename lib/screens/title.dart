@@ -377,17 +377,19 @@ class _TitleScreenState extends State<TitleScreen> {
     ]);
   }
 
+  /// A framed notice keeps the page's gutters.
+  Widget _notice(Widget child) => SliverToBoxAdapter(child: Padding(
+    padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 16, FlickTokens.pageGutter, 0), child: child));
+
   List<Widget> _body(AsyncSnapshot<Meta> s) {
     if (s.hasError) {
       return [
-        SliverToBoxAdapter(
-          child: FlickNotice(
+        _notice(FlickNotice(
             glyph: LedgerGlyph.source,
             sentence: s.error is AddonException || s.error is DramaWaveException ? friendlyNotice(s.error!).sentence : "Couldn't load this title.",
             cause: s.error is AddonException || s.error is DramaWaveException ? friendlyNotice(s.error!).cause : null,
             actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _retry)],
-          ),
-        ),
+        )),
       ];
     }
     final m = s.data;
@@ -412,10 +414,8 @@ class _TitleScreenState extends State<TitleScreen> {
     }
     if (m.videos.isEmpty) {
       return [
-        SliverToBoxAdapter(
-          child: FlickNotice(glyph: LedgerGlyph.empty, sentence: 'No episodes listed yet', live: false,
-              actions: [FlickButton('Refresh', kind: FlickButtonKind.primary, onPressed: _retry)]),
-        ),
+        _notice(FlickNotice(glyph: LedgerGlyph.empty, sentence: 'No episodes listed yet', live: false,
+          actions: [FlickButton('Refresh', kind: FlickButtonKind.primary, onPressed: _retry)])),
       ];
     }
     final seasons = {for (final v in m.videos) v.season ?? 0}.toList()..sort();

@@ -348,7 +348,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
           if (index == 2) { return Padding(padding: EdgeInsets.symmetric(horizontal: HomeRow.gutter(context)), child: featured == null
             ? FlickNotice(glyph: LedgerGlyph.empty, live: false,
                 sentence: 'Add a ${_type == 'series' ? 'series' : 'movie'} catalog to discover featured titles.',
-                actions: [if (widget.onAddSources != null) FlickButton('Add a source', kind: FlickButtonKind.primary, notice: true, onPressed: widget.onAddSources)])
+                actions: [FlickButton('Add a source', kind: FlickButtonKind.primary, notice: true,
+                  onPressed: widget.onAddSources ?? () => Navigator.pushNamed(context, '/sources'))])
             : FeaturedTitles(key: ValueKey(_feature(featured)), candidates: _feature(featured),
                 active: widget.active && _foreground && !_covered && !_searchOpen && _visible,
                 autoplay: settings.autoplayPreviews && trailerPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,

@@ -1,3 +1,4 @@
+import 'package:flick/kit/notice.dart';
 import 'package:flick/kit/pressable.dart';
 import 'package:flick/kit/choice.dart';
 
@@ -467,6 +468,12 @@ void main() {
     expect(find.textContaining('—'), findsOneWidget);
     expect(find.textContaining(' 0'), findsNothing);
     expect(find.bySemanticsLabel('1080p, unknown seeders, 812 MB, from 1337x'), findsOneWidget);
+  });
+
+  testWidgets('a framed notice keeps the page gutters', (tester) async {
+    await _open(tester, _Addons(_meta('series')), 'series');
+    final notice = tester.getRect(find.byType(FlickNotice));
+    expect((notice.left, notice.right), (20, 380));
   });
 
   testWidgets('no stream sources asks to add one', (tester) async {
