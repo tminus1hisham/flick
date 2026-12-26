@@ -10,6 +10,7 @@ import '../anime.dart';
 import '../kit/focus.dart';
 import '../kit/choice.dart';
 import '../kit/refresh.dart';
+import '../kit/search_field.dart';
 import '../miruro_browser.dart';
 import '../playback.dart';
 import '../resume_source.dart';
@@ -179,28 +180,22 @@ class _AnimeTabState extends State<AnimeTab> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: TextField(
+                      child: FlickSearchField(
                         controller: _search,
-                        style: FlickText.body,
-                        textInputAction: TextInputAction.search,
+                        hint: 'Search anime',
                         onSubmitted: _find,
                         onChanged: (q) {
                           if (q.trim().isEmpty) _find(q);
                         },
-                        decoration: InputDecoration(
-                          labelText: 'Search anime',
-                          constraints: const BoxConstraints(minHeight: 56),
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: HoverIcon(child: IconButton(
-                            tooltip: 'Search anime',
-                            constraints: const BoxConstraints(
-                              minWidth: FlickTokens.minTouchTarget,
-                              minHeight: FlickTokens.minTouchTarget,
-                            ),
-                            onPressed: () => _find(_search.text),
-                            icon: const Icon(Icons.arrow_forward),
-                          )),
-                        ),
+                        trailing: HoverIcon(child: IconButton(
+                          tooltip: 'Search anime',
+                          constraints: const BoxConstraints(
+                            minWidth: FlickTokens.minTouchTarget,
+                            minHeight: FlickTokens.minTouchTarget,
+                          ),
+                          onPressed: () => _find(_search.text),
+                          icon: const Icon(Icons.arrow_forward),
+                        )),
                       ),
                     ),
                   ],

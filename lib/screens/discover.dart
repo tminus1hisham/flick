@@ -10,6 +10,7 @@ import '../kit/focus.dart';
 import '../kit/choice.dart';
 import '../kit/refresh.dart';
 import '../kit/route.dart';
+import '../kit/search_field.dart';
 import '../kit/sidebar.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -204,26 +205,16 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                     _searchFieldFocus.requestFocus();
                     SystemChannels.textInput.invokeMethod<void>('TextInput.show');
                   },
-                  child: TextField(
+                  child: FlickSearchField(
                     controller: _search,
                     focusNode: _searchFieldFocus,
-                    style: FlickTv.body,
-                    textInputAction: TextInputAction.search,
+                    compact: true,
+                    // The remote has no use for a clear button; Close search is the way out.
+                    showClear: false,
                     onChanged: _typed,
                     // Focus stays in the field after a search; Down enters the results.
                     onEditingComplete: () {},
                     onSubmitted: _submit,
-                    decoration: InputDecoration(
-                      hintText: 'Search titles',
-                      hintStyle: FlickTv.body.copyWith(color: FlickTokens.textSecondary),
-                      prefixIcon: const Icon(Icons.search),
-                      constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      focusedBorder: const OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(FlickTokens.controlRadius)),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
                   ),
                 ),
               ),
@@ -444,22 +435,13 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
                 child: Row(children: [
                   Expanded(
-                    child: TextField(
+                    child: FlickSearchField(
                       controller: _search,
                       focusNode: _searchFieldFocus,
-                      style: FlickText.body,
-                      textInputAction: TextInputAction.search,
-                      // Rebuilds for the clear button; an emptied field restores the catalog.
+                      // An emptied field restores the catalog.
                       onChanged: _typed,
                       onSubmitted: _submit,
-                      decoration: InputDecoration(
-                        hintText: 'Search titles',
-                        prefixIcon: const Icon(Icons.search),
-                        constraints: const BoxConstraints(minHeight: 56),
-                        suffixIcon: _search.text.isEmpty
-                            ? null
-                            : HoverIcon(child: IconButton(tooltip: 'Clear search', onPressed: _clear, icon: const Icon(Icons.close))),
-                      ),
+                      onClear: _clear,
                     ),
                   ),
                   HoverIcon(child: IconButton(tooltip: 'Playback queue', onPressed: _queue, icon: const Icon(Icons.playlist_play))),

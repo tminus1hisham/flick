@@ -10,6 +10,7 @@ import '../kit/cached_image.dart';
 import '../kit/focus.dart';
 import '../kit/refresh.dart';
 import '../kit/route.dart';
+import '../kit/search_field.dart';
 import '../kit/sidebar.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -238,11 +239,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     Row(children: [
       ExcludeSemantics(child: FlickMark(size: context.tv ? 24 : 32)), const SizedBox(width: 8),
       if (!_searchOpen) Expanded(child: Text('Flick', style: context.tv ? FlickHome.brand : FlickText.pageTitle)),
-      if (_searchOpen) Expanded(child: TextField(controller: _search, focusNode: _searchFocus,
-        style: context.tv ? FlickTv.body : FlickText.body,
+      if (_searchOpen) Expanded(child: FlickSearchField(controller: _search, focusNode: _searchFocus,
+        compact: context.tv, showClear: !context.tv,
         onChanged: _typed, onSubmitted: (text) { _searchTimer?.cancel(); setState(() => _query = text.trim()); },
-        decoration: InputDecoration(hintText: 'Search titles', prefixIcon: const Icon(Icons.search),
-          suffixIcon: HoverIcon(child: IconButton(tooltip: 'Close search', onPressed: _closeSearch, icon: const Icon(Icons.close)))),
+        trailing: HoverIcon(child: IconButton(tooltip: 'Close search', onPressed: _closeSearch, icon: const Icon(Icons.close))),
       )),
       if (!context.tv) const CompanionButton(),
       MouseRegion(onEnter: device.desktop ? (_) => _openSearch(focus: false) : null,
