@@ -45,9 +45,13 @@ Future<void> replayTitle(BuildContext context, Meta meta) async {
     start: Duration.zero, restart: video != null, preferDownload: true, local: true);
 }
 
-/// Restart is always there for a show; Rewatch only once the film has been watched.
-String? replayLabel(Meta meta) => meta.type == 'series' ? 'Restart'
-  : meta.type == 'movie' && history.isWatched(meta.type, meta.id, scope: meta.scope) ? 'Rewatch' : null;
+/// Restart once there is something to go back from: a show or film that has been started. Rewatch for a finished film.
+String? replayLabel(Meta meta) {
+  bool started(String id) => history.position(meta.type, id, scope: meta.scope) > Duration.zero;
+  bool watched(String id) => history.isWatched(meta.type, id, scope: meta.scope);
+  if (meta.type == 'series') return meta.videos.any((v) => started(v.id) || watched(v.id)) ? 'Restart' : null;
+  return meta.type != 'movie' ? null : started(meta.id) ? 'Restart' : watched(meta.id) ? 'Rewatch' : null;
+}
 
 /// What the main button says, the same on Quick Look and the Title page: Play or Resume, then the episode, or for a
 /// film where it resumes.

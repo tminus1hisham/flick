@@ -488,11 +488,12 @@ class _LiveRow extends StatelessWidget {
 class _LiveLabel extends StatelessWidget {
   const _LiveLabel();
   @override
-  Widget build(BuildContext context) => Container(
+  // Inside a Text.rich, which already scales it with the text around it.
+  Widget build(BuildContext context) => MediaQuery.withNoTextScaling(child: Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
     decoration: BoxDecoration(color: FlickTokens.accent, borderRadius: BorderRadius.circular(FlickTokens.grid)),
     child: Text('LIVE', style: FlickText.smallLabel.copyWith(color: FlickTokens.onAccent, fontWeight: FontWeight.w700)),
-  );
+  ));
 }
 
 /// The two crests of a head-to-head game ("Arsenal vs Chelsea"), found by team name. A side without a known crest shows

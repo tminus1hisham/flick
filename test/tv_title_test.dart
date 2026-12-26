@@ -97,6 +97,9 @@ void main() {
     await pump(tester, fake);
     expect(focusedText(), 'Play S1 E1', reason: 'the page opens on its main button');
     await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(focused(), contains('First episode'), reason: 'Right goes to the episode beside the button');
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.arrowUp);
     expect(focusedText(), 'S1');
     expect(fake.requests, isEmpty);
     await key(tester, LogicalKeyboardKey.arrowDown);
@@ -111,6 +114,19 @@ void main() {
     expect(find.text('Episodes'), findsOneWidget);
     expect(focused(), contains('First episode'));
     expect(find.byType(TitleScreen), findsOneWidget);
+  });
+
+  testWidgets('a cut synopsis opens in full, and Back returns to it', (tester) async {
+    await pump(tester, _Addons(Future.value(_meta())));
+    final synopsis = find.byWidgetPredicate((w) => w is FocusFrame && (w.semanticLabel ?? '').endsWith('Read the whole synopsis'));
+    tester.widget<FocusableActionDetector>(find.descendant(of: synopsis, matching: find.byType(FocusableActionDetector))).focusNode!.requestFocus();
+    await tester.pump();
+    await key(tester, LogicalKeyboardKey.select);
+    expect(find.text('Close'), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'a synopsis longer than the screen scrolls');
+    await back(tester);
+    expect(find.text('Close'), findsNothing);
+    expect(focused(), endsWith('Read the whole synopsis'));
   });
 
   testWidgets('streams that answer late leave focus on Play', (tester) async {

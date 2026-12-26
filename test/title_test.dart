@@ -433,7 +433,9 @@ void main() {
     expect(find.text('Movie 4k'), findsNothing);
     expect(find.text('Movie mystery'), findsNothing);
     expect(find.text('No 720p streams from this source', skipOffstage: false), findsOneWidget); // Open Reel
-    await tester.tap(find.widgetWithText(FlickChoice, 'Unknown')); await tester.pumpAndSettle();
+    final unknown = find.widgetWithText(FlickChoice, 'Unknown');
+    await tester.ensureVisible(unknown); await tester.pumpAndSettle(); // the filters keep to one line
+    await tester.tap(unknown); await tester.pumpAndSettle();
     expect(find.text('Movie mystery', skipOffstage: false), findsOneWidget);
     expect(find.text('Nothing found'), findsNothing);
   });
@@ -626,6 +628,7 @@ void main() {
       results: {'Empty A': <AddonStream>[], 'Northstar': [_stream('Found')], 'Empty B': <AddonStream>[]}), 'movie');
     expect(find.text('All sources'), findsOneWidget);
     expect(find.text('No streams from Empty A, Empty B'), findsOneWidget);
+    expect(find.byType(FlickChoice), findsNothing, reason: 'an empty source is no filter, and one source needs none');
     expect(tester.getTopLeft(find.text('No streams from Empty A, Empty B')).dy,
       greaterThan(tester.getTopLeft(find.text('Found')).dy));
     expect(find.text('Nothing found'), findsNothing);
@@ -647,8 +650,10 @@ void main() {
     test('a film: Play, then where it resumes, then Play once finished', () async {
       final film = _meta('movie');
       expect(mainPlay(film)?.label, 'Play');
+      expect(replayLabel(film), isNull);
       await history.save(at('movie', 'tt1', const Duration(minutes: 30)));
       expect(mainPlay(film)?.label, 'Resume 30:00');
+      expect(replayLabel(film), 'Restart');
       await history.setWatched('movie', 'tt1', true);
       expect(mainPlay(film)?.label, 'Play');
       expect(replayLabel(film), 'Rewatch');
@@ -657,8 +662,10 @@ void main() {
     test('a show: the first episode, the half-watched one, the one after a finished one, nothing when caught up', () async {
       final show = _meta('series', [ep(1, 1), ep(1, 2), ep(1, 3, released: DateTime(2099))]);
       expect(mainPlay(show)?.label, 'Play S1 E1');
+      expect(replayLabel(show), isNull, reason: 'nothing to restart yet');
       await history.save(at('series', 'tt1:1:1', const Duration(minutes: 20)));
       expect(mainPlay(show)?.label, 'Resume S1 E1');
+      expect(replayLabel(show), 'Restart');
       await history.setWatched('series', 'tt1:1:1', true);
       expect(mainPlay(show)?.playback.videoId, 'tt1:1:2');
       expect(mainPlay(show)?.label, 'Play S1 E2');

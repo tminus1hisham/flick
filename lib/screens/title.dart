@@ -12,6 +12,8 @@ import '../addons.dart';
 import '../history.dart';
 import '../downloads.dart' show DownloadState, Downloads;
 import '../kit/download_button.dart';
+import '../kit/sheet.dart';
+import '../kit/task_panel.dart';
 import '../kit/toggle.dart';
 import '../kit/focus.dart';
 import '../kit/notice.dart';
@@ -297,7 +299,7 @@ class _TitleScreenState extends State<TitleScreen> {
               }
               return CompanionButton(playback: p, position: () => history.position(p.type, p.videoId, scope: p.scope));
             })),
-            FlickButton.icon(Icons.settings_outlined, label: 'Sources', tooltip: 'Sources',
+            FlickButton.icon(Icons.extension_outlined, label: 'Sources', tooltip: 'Sources',
               onPressed: () => _openSources(context)),
           ]),
         ),
@@ -336,9 +338,12 @@ class _TitleScreenState extends State<TitleScreen> {
             const SizedBox(width: 16),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(m?.name ?? p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: FlickText.detailTitle),
+                // Already the largest text here: it grows less, and takes a third line, before it is cut.
+                MediaQuery.withClampedTextScaling(maxScaleFactor: 1.15, child: Text(m?.name ?? p.name,
+                  maxLines: 3, overflow: TextOverflow.ellipsis, style: FlickText.detailTitle)),
                 const SizedBox(height: 4),
-                Text(_factsOf(p, m).join(' · '), style: meta),
+                if (loading && _factsOf(p, m).isEmpty) const Skeleton(width: 120, height: 14, radius: FlickTokens.grid)
+                else Text(_factsOf(p, m).join(' · '), style: meta),
               ]),
             ),
           ]),
@@ -484,28 +489,34 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _episodes.currentState?.enter());
   }
 
-  Widget _facts(Meta? meta, BoxConstraints box) {
+  Widget _facts(Meta? meta, BoxConstraints box, {required bool loading}) {
     final p = widget.preview;
     final art = meta?.background ?? meta?.poster ?? p.poster;
     final large = MediaQuery.textScalerOf(context).scale(10) > 11.5;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       ClipRRect(
         borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
-        // Larger text takes its room from the artwork before the synopsis.
+        // Larger text, or a TV's height, takes its room from the artwork before the synopsis.
         child: SizedBox(width: FlickTv.artPane,
-          height: large ? 100 : (box.maxHeight * 0.3).clamp(100, FlickTv.artPane * 9 / 16),
+          height: large || box.maxHeight < 520 ? 100 : (box.maxHeight * 0.3).clamp(100, FlickTv.artPane * 9 / 16),
           child: art == null ? const Skeleton(radius: 0) : NetImage(art)),
       ),
       const SizedBox(height: 16),
       Text(meta?.name ?? p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: FlickTv.title),
       const SizedBox(height: 8),
-      Text([..._factsOf(p, meta), ...?meta?.genres].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis,
+      if (loading && _factsOf(p, meta).isEmpty) const Skeleton(width: 120, height: 16, radius: FlickTokens.grid)
+      else Text(_factsOf(p, meta).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis,
         style: FlickTv.meta.merge(_muted)),
       const SizedBox(height: 12),
-      if (meta != null) _PlayButton(meta, video: _video, poster: p.poster),
+      if (meta != null) _PlayButton(meta, video: _video, poster: p.poster)
+      else if (loading) Padding(padding: const EdgeInsets.only(bottom: FlickTokens.railGap),
+        child: Skeleton(height: device.desktop ? 48 : 64, radius: FlickTokens.buttonRadius)),
       _TitleActions(p, meta),
       const SizedBox(height: 12),
-      Expanded(child: _story(meta)),
+      Expanded(child: loading ? const Align(alignment: Alignment.topLeft, child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min, children: [
+          Skeleton(height: 16, radius: FlickTokens.grid), SizedBox(height: 8), Skeleton(width: 180, height: 16, radius: FlickTokens.grid)]))
+        : _story(meta)),
     ]);
   }
 
@@ -520,8 +531,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
     final left = space.maxHeight - (credits.isEmpty ? 0 : credits.length * small + 8);
     final lines = (left / body).floor();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (description.isNotEmpty && lines > 0)
-        Text(description, maxLines: lines, overflow: TextOverflow.ellipsis, style: FlickTv.body),
+      if (description.isNotEmpty && lines > 0) _TvSynopsis(meta.name, description, lines),
       if (credits.isNotEmpty) const SizedBox(height: 8),
       for (final credit in credits) _Credit(credit, maxLines: 1),
     ]);
@@ -538,7 +548,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
 
   Widget _streams(Meta meta, Video? video) => _pane([
     SliverToBoxAdapter(child: Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      padding: const EdgeInsets.fromLTRB(20, 0, 10, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (video != null) ...[
           Align(alignment: Alignment.centerLeft,
@@ -581,7 +591,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
       ..sort((a, b) => (a.episode ?? 0).compareTo(b.episode ?? 0));
     return IndexedStack(index: _video == null ? 0 : 1, children: [
       _pane([
-        SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.only(left: 10),
+        SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.only(left: FlickTv.gridPad),
           child: Text('Episodes', style: FlickTv.railHeading))),
         if (seasons.isNotEmpty) SliverToBoxAdapter(child: InitialFocus(child: RevealArea(
           child: _Chips([for (final n in seasons) (n, n == 0 ? 'Specials' : 'S$n')], season,
@@ -617,7 +627,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
             FlickTv.insetH, FlickTv.insetV),
           child: FutureBuilder<Meta>(future: _meta, builder: (context, snapshot) => LayoutBuilder(
             builder: (context, box) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              SizedBox(width: FlickTv.artPane, child: _facts(snapshot.data, box)),
+              SizedBox(width: FlickTv.artPane, child: _facts(snapshot.data, box, loading: !snapshot.hasData && !snapshot.hasError)),
               const SizedBox(width: FlickTv.paneGap),
               Expanded(child: _right(snapshot)),
             ]),
@@ -627,7 +637,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
           child: _TvTitleAction(Icons.arrow_back, 'Back',
             () => _video != null ? _backToEpisodes() : Navigator.maybePop(context))),
         Positioned(left: _besideArt, bottom: FlickTv.insetV,
-          child: _TvTitleAction(Icons.settings_outlined, 'Sources', () => _openSources(context))),
+          child: _TvTitleAction(Icons.extension_outlined, 'Sources', () => _openSources(context))),
       ]),
     )),
   );
@@ -715,6 +725,28 @@ class _Credit extends StatelessWidget {
   );
 }
 
+/// TV's synopsis: what fits, and Select on a cut one opens all of it.
+class _TvSynopsis extends StatelessWidget {
+  const _TvSynopsis(this.name, this.text, this.lines);
+  final String name, text;
+  final int lines;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, space) {
+    final painter = TextPainter(text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(FlickTv.body)),
+      maxLines: lines, textScaler: MediaQuery.textScalerOf(context), textDirection: Directionality.of(context))
+      ..layout(maxWidth: space.maxWidth);
+    final cut = painter.didExceedMaxLines;
+    painter.dispose();
+    final shown = Text(text, maxLines: lines, overflow: TextOverflow.ellipsis, style: FlickTv.body);
+    if (!cut) return shown;
+    return FocusFrame.button(semanticLabel: '$text\nRead the whole synopsis', child: ExcludeSemantics(child: shown),  // stock:allow row
+      onActivate: () => showFlickSheet<void>(context, (context) => InitialFocus(child: FlickTaskPanel(title: name,
+        details: [Text(text, style: FlickTv.body)],
+        actions: [FlickButton('Close', autofocus: true, onPressed: () => Navigator.pop(context))]))));
+  });
+}
+
 /// The phone's synopsis: three lines, and a press shows the rest in place.
 class _Synopsis extends StatefulWidget {
   const _Synopsis(this.text);
@@ -739,7 +771,10 @@ class _SynopsisState extends State<_Synopsis> {
     return Semantics(button: true, expanded: _open, label: widget.text, onTap: _toggle, excludeSemantics: true,
       child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggle, child: Column(
         crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.text, maxLines: _open ? null : 3, overflow: _open ? null : TextOverflow.ellipsis, style: FlickText.body),
+          AnimatedSize(alignment: Alignment.topLeft, curve: FlickTokens.curveEmphasis,
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.artworkFadeDuration,
+            child: SizedBox(width: double.infinity, child: Text(widget.text, maxLines: _open ? null : 3,
+              overflow: _open ? null : TextOverflow.ellipsis, style: FlickText.body))),
           Padding(padding: const EdgeInsets.symmetric(vertical: 4),
             child: Text(_open ? 'Less' : 'More', style: FlickText.metadata.copyWith(fontWeight: FontWeight.w700))),
         ])));
@@ -822,8 +857,12 @@ class _TitleActionsState extends State<_TitleActions> {
   Widget _action(String caption, IconData icon, String label, Future<bool> Function() run,
       {bool? on, IconData? onIcon, String? onLabel}) => context.tv
     ? _TvTitleAction(on == true ? onIcon! : icon, on == true ? onLabel! : label, run, selected: on)
-    : SizedBox(width: 74, child: ToggleAction(on: on, icon: icon, onIcon: onIcon ?? icon, label: label,
+    : Expanded(child: ToggleAction(on: on, icon: icon, onIcon: onIcon ?? icon, label: label,
         onLabel: onLabel ?? label, caption: caption, onPressed: run));
+
+  /// Icons that wrap on TV; equal columns on the phone.
+  Widget _line(List<Widget> actions) => context.tv ? Wrap(spacing: 8, runSpacing: 8, children: actions)
+    : Row(crossAxisAlignment: CrossAxisAlignment.start, children: actions);
 
   @override
   Widget build(BuildContext context) {
@@ -832,10 +871,10 @@ class _TitleActionsState extends State<_TitleActions> {
       final trailer = m?.trailers.firstOrNull;
       final replay = m == null ? null : replayLabel(m);
       return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          _action('My List', Icons.playlist_add, 'Add to My List', () => _run(() => saved.toggleMyList(p)),
+        _line([
+          _action(saved.inMyList(p) ? 'In My List' : 'My List', Icons.playlist_add, 'Add to My List', () => _run(() => saved.toggleMyList(p)),
             on: saved.inMyList(p), onIcon: Icons.playlist_add_check, onLabel: 'Remove from My List'),
-          _action('Like', Icons.thumb_up_outlined, 'Like title',
+          _action(saved.isLiked(p.id, scope: p.scope, type: p.type) ? 'Liked' : 'Like', Icons.thumb_up_outlined, 'Like title',
             () => _run(() => saved.toggleLike(p.id, scope: p.scope, type: p.type)),
             on: saved.isLiked(p.id, scope: p.scope, type: p.type), onIcon: Icons.thumb_up_rounded, onLabel: 'Unlike title'),
           if (trailer != null) _action('Trailer', Icons.movie_outlined, 'Watch trailer',
@@ -875,7 +914,7 @@ class _StreamsScreenState extends State<StreamsScreen> {
       appBar: AppBar(title: const Text('Streams'), actions: [
         CompanionButton(playback: episodePlayback(meta, video), position: () =>
           history.position(meta.type, video.id, scope: videoScope(video.id, meta.scope))),
-        FlickButton.icon(Icons.settings_outlined, label: 'Sources', tooltip: 'Sources', onPressed: () => _openSources(context)),
+        FlickButton.icon(Icons.extension_outlined, label: 'Sources', tooltip: 'Sources', onPressed: () => _openSources(context)),
         const SizedBox(width: 8),
       ]),
       body: FlickRefresh(onRefresh: () async { await _streams.currentState?.refresh(); }, child: CustomScrollView(slivers: [
@@ -1024,7 +1063,10 @@ class _StreamListState extends State<_StreamList> {
             actions: [FlickButton('Add a source', kind: FlickButtonKind.primary, onPressed: () => _openSources(context))]),
       ];
     }
-    final shown = [for (final a in _sources) if (_filter == null || _filter == a.id) a];
+    // A source that answered with nothing is named once below; a chip for it would only lead to an empty list.
+    final offered = [for (final a in _sources) if (!_nothing(a)) a];
+    final filter = offered.any((a) => a.id == _filter) ? _filter : null;
+    final shown = [for (final a in _sources) if (filter == null || filter == a.id) a];
     final services = [
       for (final a in shown)
         if (_results[a.id] case final List<AddonStream> l)
@@ -1042,17 +1084,15 @@ class _StreamListState extends State<_StreamList> {
     final position = history.position(widget.playback.type, widget.playback.videoId, scope: widget.playback.scope);
     return [
       if (position > Duration.zero && !noStreams) ...[
-        _Chips([(false, 'Resume · ${playerTime(position)}'), (true, 'Start over')], _startOver,
-          (value) => setState(() => _startOver = value)),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: Text(_startOver ? 'Choose a source to play from the beginning.' : 'Choose a source to resume.',
-            style: context.tv ? FlickTv.meta : FlickText.metadata)),
+        // Where a source below starts. "Resume" is the main button's word.
+        _Chips([(false, 'From ${playerTime(position)}'), (true, 'From the beginning')], _startOver,
+          (value) => setState(() => _startOver = value), scroll: true),
       ],
-      if (_sources.length >= 2)
-        _Chips([(null, 'All'), for (final a in _sources) (a.id, a.name)], _filter,
+      if (offered.length >= 2)
+        _Chips([(null, 'All'), for (final a in offered) (a.id, a.name)], filter, scroll: true,
             (id) => setState(() => _filter = id)),
       if (qualities.length >= 2 && !noStreams)
-        _Chips([(null, 'Any quality'), for (final q in qualities) (q, q)], quality,
+        _Chips([(null, 'Any quality'), for (final q in qualities) (q, q)], quality, scroll: true,
             (q) => setState(() => _quality = q)),
       if (noStreams)
         FlickNotice(
@@ -1069,13 +1109,13 @@ class _StreamListState extends State<_StreamList> {
       for (final a in shown)
         if ((!noStreams || a.isMoviepire) && !_nothing(a)) ..._group(a, quality),
       if (!noStreams && shown.any(_nothing))
-        Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+        Padding(padding: EdgeInsets.fromLTRB(context.tv ? 10 : 20, 20, context.tv ? 10 : 20, 8),
           child: Text('No streams from ${[for (final a in shown) if (_nothing(a)) a.name].join(', ')}',
             style: (context.tv ? FlickTv.meta : FlickText.metadata).merge(_muted))),
       if (services.isNotEmpty) ...[
         const _Heading('Where to watch'),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          padding: EdgeInsets.fromLTRB(context.tv ? 10 : 20, 0, context.tv ? 10 : 20, 8),
           child: Text('${{for (final (a, _) in services) a.name}.join(', ')} · Opens another app or website.',
               style: (context.tv ? FlickTv.meta : FlickText.metadata).merge(_muted)),
         ),
@@ -1254,7 +1294,7 @@ class _StreamRowState extends State<_StreamRow> {
       : null;
     final downloadLabel = stream.infoHash != null ? 'Download torrent' : 'Download';
     final status = _playbackQueueNotice ?? (_queued ? 'Queued' : _queuing ? 'Queuing…' : _failed ? "Couldn't queue download. Try again." : null);
-    if (context.tv) { return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    if (context.tv) { return Row(children: [
       Expanded(child: _Press(
         label: [i.quality, release, if (seeders != null) '$seeders seeders', ?i.size].join(', '),
         onTap: () async => play(context, stream, playback, addon: addon, start: widget.start),
@@ -1542,7 +1582,10 @@ class _EpisodeRowState extends State<_EpisodeRow> {
                       opacity: seen ? 0.55 : 1,
                       duration: still ? Duration.zero : FlickTokens.stateDuration,
                       curve: FlickTokens.curveIn,
-                      child: _blurred(hidden, v.thumbnail == null ? const Skeleton(radius: 0) : NetImage(v.thumbnail!)),
+                      child: _blurred(hidden, v.thumbnail != null ? NetImage(v.thumbnail!)
+                        // No picture to come, so not a skeleton: its number instead.
+                        : ColoredBox(color: FlickTokens.surface2, child: Center(child: ExcludeSemantics(child: Text(v.episode == null ? '' : '${v.episode}',
+                          textScaler: TextScaler.noScaling, style: FlickText.cardTitle.merge(_muted)))))),
                     ),
                     if (playing != null && left != null)
                       ThumbnailProgress(value: playing.position.inMilliseconds / playing.duration.inMilliseconds)
@@ -1624,15 +1667,25 @@ class _PressState extends State<_Press> {
 
 /// Horizontal choice chips; a change gives a selection haptic.
 class _Chips<T> extends StatelessWidget {
-  const _Chips(this.items, this.selected, this.onSelect);
+  const _Chips(this.items, this.selected, this.onSelect, {this.scroll = false});
+
+  /// One line on the phone, running past the edge, for filters that would push what they filter off the screen.
+  final bool scroll;
   final List<(T, String)> items;
   final T selected;
   final ValueChanged<T> onSelect;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(horizontal: context.tv ? FlickTv.gridPad : FlickTokens.pageGutter, vertical: 6),
-    child: Focus(canRequestFocus: false, skipTraversal: true, includeSemantics: false, onKeyEvent: (scope, event) {
+  Widget build(BuildContext context) {
+    final padding = EdgeInsets.symmetric(horizontal: context.tv ? FlickTv.gridPad : FlickTokens.pageGutter, vertical: 6);
+    final line = scroll && !context.tv;
+    final chips = [for (final (value, label) in items) FlickChoice(label: Text(label), selected: value == selected,
+      onSelected: (_) {
+        if (value == selected) return;
+        if (!context.tv) HapticFeedback.selectionClick();
+        onSelect(value);
+      })];
+    final keys = Focus(canRequestFocus: false, skipTraversal: true, includeSemantics: false, onKeyEvent: (scope, event) {
       if (event is KeyUpEvent || (event.logicalKey != LogicalKeyboardKey.arrowLeft && event.logicalKey != LogicalKeyboardKey.arrowRight)) return KeyEventResult.ignored;
       final nodes = scope.traversalDescendants.where((node) => node.canRequestFocus && !node.skipTraversal && node is! FocusScopeNode).toList();
       final index = nodes.indexWhere((node) => node.hasFocus);
@@ -1640,16 +1693,11 @@ class _Chips<T> extends StatelessWidget {
       if (index < 0 || next < 0 || next >= nodes.length) return KeyEventResult.ignored;
       tvReveal(nodes[next]);
       return KeyEventResult.handled;
-    }, child: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
-      child: Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final (value, label) in items) FlickChoice(label: Text(label), selected: value == selected,
-          onSelected: (_) {
-            if (value == selected) return;
-            if (!context.tv) HapticFeedback.selectionClick();
-            onSelect(value);
-          }),
-      ]))),
-  );
+      // No traversal group of its own: a second focus history swallows a press on the way back down.
+    }, child: line ? Row(spacing: 8, children: chips) : Wrap(spacing: 8, runSpacing: 8, children: chips));
+    return line ? SingleChildScrollView(scrollDirection: Axis.horizontal, padding: padding, child: keys)
+      : Padding(padding: padding, child: keys);
+  }
 }
 
 class _Heading extends StatelessWidget {

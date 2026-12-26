@@ -3,11 +3,13 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 
 import '../addons.dart';
 import '../history.dart';
 import '../kit/cached_image.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
 import '../kit/pressable.dart';
 import '../kit/refresh.dart';
 import '../kit/route.dart';
@@ -279,7 +281,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
         if (!context.tv) const CompanionButton(),
         MouseRegion(onEnter: device.desktop ? (_) => _openSearch(focus: false) : null,
           // TV opens on the first unfinished title when there is one.
-          child: history.entries.isEmpty ? InitialFocus(child: search) : search),
+          child: ContinueWatching.shown(_type).isEmpty ? InitialFocus(child: search) : search),
         const SizedBox(width: 8),
         HomeAction('Playback queue', Icons.playlist_play, _queue, compact: true),
       ]),
@@ -287,6 +289,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
       const SizedBox(height: 8),
     ]);
   }
+
+  List<MetaPreview> _ofType(List<MetaPreview> items) => _type == null ? items : [for (final p in items) if (p.type == _type) p];
 
   /// Recommendations follow the newest likes, and are asked for again only when those or the sources change.
   Widget _likedRow() {
@@ -298,10 +302,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
       _liked = becauseYouLiked(saved, addons, history);
     }
     return FutureBuilder(future: _liked, builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) return const _LoadingRow('Because you liked');
+      // A new like keeps the last row up until its own answer is here.
       final liked = snapshot.data;
-      return liked == null ? const SizedBox.shrink()
-        : HomeRow(label: 'Because you liked ${liked.name}', items: liked.items, onOpen: _peek);
+      if (liked == null) { return snapshot.connectionState == ConnectionState.done ? const SizedBox.shrink() : const _LoadingRow(null); }
+      final items = _ofType(liked.items);
+      return items.isEmpty ? const SizedBox.shrink() : HomeRow(label: 'Because you liked ${liked.name}', items: items, onOpen: _peek);
     });
   }
 
@@ -339,17 +344,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
         itemCount: 6 + rows.length,
         itemBuilder: (context, index) {
           if (index == 0) { return _searchOpen ? const SizedBox.shrink() : _header(context); }
-          if (index == 1) return const ContinueWatching(home: true);
+          if (index == 1) return ContinueWatching(home: true, type: _type);
           if (index == 2) { return Padding(padding: EdgeInsets.symmetric(horizontal: HomeRow.gutter(context)), child: featured == null
-            ? Text('Add a ${_type == 'series' ? 'series' : 'movie'} catalog to discover featured titles.', style: FlickText.body)
+            ? FlickNotice(glyph: LedgerGlyph.empty, live: false,
+                sentence: 'Add a ${_type == 'series' ? 'series' : 'movie'} catalog to discover featured titles.',
+                actions: [if (widget.onAddSources != null) FlickButton('Add a source', kind: FlickButtonKind.primary, notice: true, onPressed: widget.onAddSources)])
             : FeaturedTitles(key: ValueKey(_feature(featured)), candidates: _feature(featured),
                 active: widget.active && _foreground && !_covered && !_searchOpen && _visible,
                 autoplay: settings.autoplayPreviews && trailerPreviews, previewBuilder: widget.previewBuilder, previewKey: _previewBounds,
                 onOpen: (p) => _open(TitleScreen(p)), onWatch: _watch, onRetry: _sourcesChanged)); }
-          if (index == 3) return WatchAgain(onOpen: _open, onPeek: _peek);
+          if (index == 3) return WatchAgain(type: _type, onOpen: _open, onPeek: _peek);
           if (index == 4) {
-            if (saved.myList.isEmpty) return const SizedBox.shrink();
-            return HomeRow(label: 'My List', items: saved.myList, onOpen: _peek, onAll: () => _browsePage(null, myList: true));
+            final myList = _ofType(saved.myList);
+            if (myList.isEmpty) return const SizedBox.shrink();
+            return HomeRow(label: 'My List', items: myList, onOpen: _peek, onAll: () => _browsePage(null, myList: true));
           }
           if (index == 5) return _likedRow();
           final c = rows[index - 6];
@@ -383,7 +391,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
 
 /// Completed titles use the same poster rail and navigation as the other personal rows.
 class WatchAgain extends StatelessWidget {
-  const WatchAgain({required this.onOpen, this.onPeek, super.key});
+  const WatchAgain({required this.onOpen, this.onPeek, this.type, super.key});
+  final String? type;
   final ValueChanged<Widget> onOpen;
   /// Opens Quick Look for titles with a Title page; without it they open the Title page directly.
   final ValueChanged<MetaPreview>? onPeek;
@@ -393,6 +402,7 @@ class WatchAgain extends StatelessWidget {
     final titles = <Object, WatchedTitle>{};
     final items = <MetaPreview>[];
     for (final title in history.watchAgain) {
+      if (type != null && (type == 'movie') != (title.type == 'movie')) continue;
       final parts = title.videoId.split(':');
       final id = title.scope?.titleId ?? (title.type == 'movie' ? title.videoId
         : parts.first == 'kitsu' || parts.first == 'anilist' ? parts.take(2).join(':') : parts.first);
@@ -459,22 +469,24 @@ class HomeAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final iconOnly = compact || (context.tv && icon != null && !primary && !pill);
-    final colour = primary ? FlickTokens.onAccent : pill ? (selected ? FlickTokens.textPrimary : FlickTokens.textSecondary) : selected || link ? FlickTokens.accent : FlickTokens.textPrimary;
+    final colour = primary ? FlickTokens.onAccent : pill ? (selected ? FlickTokens.textPrimary : FlickTokens.textSecondary) : selected ? FlickTokens.accent : FlickTokens.textPrimary;
     final content = IconTheme(data: IconThemeData(color: colour, size: context.tv ? 20 : 24), child: iconOnly
       ? SizedBox.square(dimension: device.desktop ? 32 : FlickTokens.minTouchTarget, child: Icon(icon))
       : ConstrainedBox(constraints: BoxConstraints(minWidth: pill ? FlickTokens.minTouchTarget : 0,
           minHeight: pill ? 32 : FlickTokens.minTouchTarget),
         child: Padding(padding: EdgeInsets.symmetric(horizontal: link ? 8 : pill ? 10 : 12, vertical: pill ? 4 : 8),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
+          child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
             if (!link && icon != null) ...[Icon(icon), const SizedBox(width: 8)],
-            if (pill) ...[Visibility(visible: selected, maintainSize: true, maintainAnimation: true, maintainState: true,
-              child: const SlashMarker()), const SizedBox(width: 8)],
+            // The slash's room is kept, so a pill never changes width; without it, the label sits in the middle.
+            if (pill) if (selected) ...[const SlashMarker(), const SizedBox(width: 8)] else const _HalfSlash(),
             Flexible(child: Text(label, style: (context.tv ? FlickTv.meta : pill ? FlickText.metadata : FlickText.button)
+              
               .copyWith(color: colour))),
+            if (pill && !selected) const _HalfSlash(),
             if (link) ...[const SizedBox(width: 8), Icon(icon, size: 20, color: FlickTokens.accent)],
           ]))));
     final background = primary ? FlickTokens.accent : pill ? (selected ? FlickTokens.surface2 : FlickTokens.surface1) : link ? FlickTokens.background : iconOnly ? FlickTokens.surface1.withValues(alpha: 0) : FlickTokens.surface2;
-    final radius = BorderRadius.circular(pill ? FlickTokens.modalRadius : FlickTokens.controlRadius);
+    final radius = BorderRadius.circular(pill ? FlickTokens.modalRadius : primary ? FlickTokens.buttonRadius : FlickTokens.controlRadius);
     final surface = DecoratedBox(decoration: BoxDecoration(color: background, borderRadius: radius), child: content);
     final target = pill ? Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: surface)
       : device.desktop && iconOnly ? Padding(padding: const EdgeInsets.all(8), child: surface) : surface;
@@ -488,6 +500,14 @@ class HomeAction extends StatelessWidget {
     return context.tv && iconOnly ? Align(alignment: AlignmentDirectional.centerStart,
       widthFactor: 1, heightFactor: 1, child: control) : control;
   }
+}
+
+/// Half the room a pill's slash and its gap take.
+class _HalfSlash extends StatelessWidget {
+  const _HalfSlash();
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(right: 4), child: ClipRect(child: Align(
+    widthFactor: .5, child: Visibility.maintain(visible: false, child: const SlashMarker()))));
 }
 
 class _CatalogRow extends StatefulWidget {
@@ -508,12 +528,10 @@ class _CatalogRowState extends State<_CatalogRow> {
     return FutureBuilder<List<MetaPreview>>(future: _items, builder: (context, snapshot) {
       if (snapshot.hasData) { return HomeRow(label: widget.label, items: snapshot.data!.take(20).toList(),
         onOpen: widget.onOpen, onAll: widget.onAll); }
-      return _LoadingRow(widget.label, error: snapshot.hasError ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Could not connect to this catalog. Check your connection or source.', style: FlickText.body),
-        HomeAction('Retry ${widget.label}', Icons.refresh, () {
+      return _LoadingRow(widget.label, error: snapshot.hasError ? FlickNotice(glyph: LedgerGlyph.source, layout: NoticeLayout.inline, live: false,
+        sentence: "Couldn't load this row", actions: [FlickButton('Retry', notice: true, semanticsLabel: 'Retry ${widget.label}', onPressed: () {
           widget.retry(); setState(() { _items = widget.load(); });
-        }),
-      ]) : null);
+        })]) : null);
     });
   }
 }
@@ -521,16 +539,19 @@ class _CatalogRowState extends State<_CatalogRow> {
 /// A row's heading over posters still to come, or over what went wrong.
 class _LoadingRow extends StatelessWidget {
   const _LoadingRow(this.label, {this.error});
-  final String label;
+
+  /// Null while even the heading is still to come.
+  final String? label;
   final Widget? error;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.symmetric(vertical: context.tv ? FlickTokens.sectionGap / 2 : FlickTokens.railGap),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(padding: EdgeInsets.symmetric(horizontal: HomeRow.gutter(context)),
-        child: Text(label, style: context.tv ? FlickHome.heading : FlickText.railHeading)),
-      const SizedBox(height: 12),
+      Container(constraints: const BoxConstraints(minHeight: HomeRow.headingHeight), alignment: AlignmentDirectional.centerStart,
+        padding: EdgeInsets.symmetric(horizontal: HomeRow.gutter(context)),
+        child: label == null ? const Skeleton(width: 180, height: 18, radius: FlickTokens.grid)
+          : Text(label!, style: context.tv ? FlickHome.heading : FlickText.railHeading)),
       error ?? SizedBox(height: HomeRow.height(context), child: ListView.separated(
         scrollDirection: Axis.horizontal, physics: const NeverScrollableScrollPhysics(),
         padding: EdgeInsets.symmetric(horizontal: HomeRow.gutter(context), vertical: 12),
@@ -552,6 +573,8 @@ class HomeRow extends StatelessWidget {
   static double tile(BuildContext context) => context.tv ? 156.0 : 100.0;
   /// TV's focus outline needs room at the row's ends; the phone's posters line up with their heading.
   static double gutter(BuildContext context) => context.tv ? 8.0 : 0.0;
+  /// The same with or without See all, so every row's posters start at one distance.
+  static const headingHeight = FlickTokens.minTouchTarget;
   static double height(BuildContext context) {
     final style = context.tv ? FlickTv.meta : FlickText.cardTitle;
     return tile(context) * 1.5 + 32 +
@@ -563,12 +586,12 @@ class HomeRow extends StatelessWidget {
     final width = tile(context);
     return Padding(padding: EdgeInsets.symmetric(vertical: context.tv ? FlickTokens.sectionGap / 2 : FlickTokens.railGap),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
+        ConstrainedBox(constraints: const BoxConstraints(minHeight: headingHeight), child: Row(children: [
           Expanded(child: Padding(padding: EdgeInsets.only(left: gutter(context)),
             child: Text(label, style: context.tv ? FlickHome.heading : FlickText.railHeading))),
           if (onAll != null) ...[const SizedBox(width: 8), HomeAction('See all', Icons.arrow_forward, onAll!, link: true)],
-        ]),
-        if (items.isEmpty) Text('No titles listed yet.', style: FlickText.body)
+        ])),
+        if (items.isEmpty) const FlickNotice(glyph: LedgerGlyph.empty, layout: NoticeLayout.inline, live: false, sentence: 'No titles listed yet.')
         else SizedBox(height: height(context), child: ListView.builder(
           key: PageStorageKey(label), scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: gutter(context), vertical: 12),
@@ -610,11 +633,12 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
   final _details = <Object, Meta>{};
   Timer? _timer;
   int _index = 0;
-  bool _failed = false, _previewFailed = false, _playing = false, _paused = false, _reduce = false;
+  bool _failed = false, _previewFailed = false, _playing = false, _paused = false, _reduce = false, _reader = false;
   bool _focused = false, _hovered = false, _pressed = false;
   String? _notice;
   static const _phoneHero = 280.0;
-  bool get _running => widget.active && !_reduce && !_paused && !_focused && !_hovered && !_pressed;
+  // Never under a screen reader: the title would change while it is being read.
+  bool get _running => widget.active && !_reduce && !_reader && !_paused && !_focused && !_hovered && !_pressed;
   @override
   bool get wantKeepAlive => true;
 
@@ -688,6 +712,7 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduce = MediaQuery.disableAnimationsOf(context);
+    _reader = MediaQuery.accessibleNavigationOf(context);
     _schedule();
   }
 
@@ -707,6 +732,7 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
   Future<void> _save(MetaPreview p) async {
     try {
       await saved.toggleMyList(p);
+      if (!device.tv) saved.inMyList(p) ? HapticFeedback.lightImpact() : HapticFeedback.selectionClick();
       if (mounted) setState(() => _notice = null);
     } catch (_) {
       if (mounted) setState(() => _notice = 'Could not save My List. Try again.');
@@ -716,12 +742,13 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (_failed) { return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Featured titles could not connect.', style: FlickText.body),
-      HomeAction('Retry featured titles', Icons.refresh, widget.onRetry),
-    ]); }
-    if (_picks == null) return Skeleton(height: context.tv ? FlickHome.heroHeight : _phoneHero);
-    if (_picks!.isEmpty) { return Text('No featured titles listed yet.', style: FlickText.body); }
+    final height = context.tv ? FlickHome.heroHeight : _phoneHero;
+    if (_failed) { return FlickNotice(glyph: LedgerGlyph.source, live: false, sentence: "Couldn't load featured titles",
+      actions: [FlickButton('Retry', kind: FlickButtonKind.primary, notice: true, semanticsLabel: 'Retry featured titles',
+        tooltip: 'Retry featured titles', onPressed: widget.onRetry)]); }
+    // The carousel's own row included, so nothing below drops when the titles arrive.
+    if (_picks == null) { return Padding(padding: const EdgeInsets.only(bottom: 8 + FlickTokens.minTouchTarget), child: Skeleton(height: height)); }
+    if (_picks!.isEmpty) { return const FlickNotice(glyph: LedgerGlyph.empty, live: false, sentence: 'No featured titles listed yet.'); }
     final p = _picks![_index], meta = _details[previewKey(_picks![_index])];
     final trailer = meta?.trailers.firstOrNull;
     final videoLayout = trailer != null && widget.autoplay && !_reduce && !_previewFailed;
@@ -748,15 +775,18 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
                 final velocity = details.primaryVelocity ?? 0;
                 if (velocity.abs() > 100) _next(velocity < 0 ? 1 : -1);
               },
-              child: ConstrainedBox(constraints: BoxConstraints(minHeight: context.tv ? FlickHome.heroHeight : _phoneHero),
+              child: ConstrainedBox(constraints: BoxConstraints(minHeight: height),
                 child: Stack(key: widget.previewKey, alignment: Alignment.bottomLeft, children: [
                 Positioned.fill(child: ClipRRect(borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
+                  // One layer, so no hairline of artwork shows around the corners.
+                  clipBehavior: Clip.antiAliasWithSaveLayer,
                   child: Stack(fit: StackFit.expand, children: [
-                    artwork == null ? const Skeleton() : NetImage(artwork, icon: false),
+                    AnimatedSwitcher(duration: _fade, layoutBuilder: _stacked, child: KeyedSubtree(key: ValueKey((previewKey(p), artwork)),
+                      child: artwork == null ? const Skeleton() : NetImage(artwork, icon: false))),
                     DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
                       begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                      colors: [FlickTokens.background.withValues(alpha: 0.05), FlickTokens.background.withValues(alpha: 0.85), FlickTokens.background],
-                      stops: const [0, 0.65, 1]))),
+                      colors: [FlickTokens.background.withValues(alpha: 0.05), FlickTokens.background.withValues(alpha: 0.92), FlickTokens.background],
+                      stops: const [0, 0.6, 1]))),
                     if (context.tv) DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
                       colors: [FlickTokens.background.withValues(alpha: 0.8), FlickTokens.background.withValues(alpha: 0)],
                       stops: const [0, 1]))),
@@ -786,7 +816,11 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
     );
   }
 
-  Widget _position() => Semantics(container: true, label: 'Featured title', value: '${_index + 1} of ${_picks!.length}',
+  Duration get _fade => _reduce ? Duration.zero : FlickTokens.artworkFadeDuration;
+  static Widget _stacked(Widget? current, List<Widget> previous) =>
+    Stack(fit: StackFit.expand, children: [...previous, ?current]);
+
+  Widget _position() => Semantics(container: true, label: 'Featured title', value: '${_picks![_index].name}, ${_index + 1} of ${_picks!.length}',
     customSemanticsActions: context.tv ? null : {
       const CustomSemanticsAction(label: 'Next title'): () => _next(1),
       const CustomSemanticsAction(label: 'Previous title'): () => _next(-1),
@@ -795,21 +829,27 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
       for (var i = 0; i < _picks!.length; i++) GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _go(i),
         child: SizedBox(width: context.tv ? 24 : 36, height: FlickTokens.minTouchTarget, child: Center(
           child: i == _index ? const SlashMarker() : Container(width: 6, height: 6,
-            decoration: const BoxDecoration(color: FlickTokens.outline, shape: BoxShape.circle))))),
+            decoration: const BoxDecoration(color: FlickTokens.textSecondary, shape: BoxShape.circle))))),
     ])));
 
   Widget _detailsPanel(MetaPreview p, Meta? meta) {
-    final watch = HomeAction('Watch Now', Icons.play_arrow, () => widget.onWatch(p), primary: true);
+    final watch = HomeAction('Watch Now', Icons.play_arrow_rounded, () => widget.onWatch(p), primary: true);
     return Align(alignment: Alignment.bottomLeft, child: ConstrainedBox(
       constraints: BoxConstraints(maxWidth: context.tv ? FlickHome.synopsisWidth : double.infinity),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (meta?.logo != null) ConstrainedBox(constraints: BoxConstraints(maxWidth: context.tv ? FlickHome.logoWidth : 220),
-          child: Image(image: CachedImage(meta!.logo!), height: context.tv ? FlickHome.logoHeight : 40, fit: BoxFit.contain, alignment: Alignment.centerLeft,
-            semanticLabel: p.name, errorBuilder: (_, _, _) => _title(p.name)))
-        else _title(p.name),
-        if (meta?.description != null) Padding(padding: const EdgeInsets.only(top: 8),
-          child: Text(meta!.description!, style: context.tv ? FlickTv.body : FlickText.body,
-            maxLines: 2, overflow: TextOverflow.ellipsis)),
+        // The buttons stay put, so the remote keeps its place while the title changes above them.
+        AnimatedSwitcher(duration: _fade,
+          layoutBuilder: (current, previous) => Stack(alignment: Alignment.bottomLeft, children: [
+            for (final old in previous) ExcludeSemantics(child: old), ?current]),
+          child: Column(key: ValueKey(previewKey(p)), crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (meta?.logo != null) ConstrainedBox(constraints: BoxConstraints(maxWidth: context.tv ? FlickHome.logoWidth : 220),
+            child: Image(image: CachedImage(meta!.logo!), height: context.tv ? FlickHome.logoHeight : 40, fit: BoxFit.contain, alignment: Alignment.centerLeft,
+              semanticLabel: p.name, errorBuilder: (_, _, _) => _title(p.name)))
+          else _title(p.name),
+          if (meta?.description != null) Padding(padding: const EdgeInsets.only(top: 8),
+            child: Text(meta!.description!, style: context.tv ? FlickTv.body : FlickText.body,
+              maxLines: 2, overflow: TextOverflow.ellipsis)),
+        ])),
         const SizedBox(height: 12),
         Row(children: [
           if (context.tv) watch else Expanded(child: watch),

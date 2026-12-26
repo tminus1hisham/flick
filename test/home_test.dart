@@ -54,7 +54,7 @@ class HomeAddons extends Addons {
   );
 }
 
-Finder counter(String label) => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Featured title' && w.properties.value == label);
+Finder counter(String label) => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Featured title' && (w.properties.value ?? '').endsWith(label));
 
 void main() {
   late HomeAddons fake;
@@ -67,14 +67,14 @@ void main() {
   });
   tearDown(() { addons = originalAddons; device.tv = false; TestWidgetsFlutterBinding.ensureInitialized().handleAppLifecycleStateChanged(AppLifecycleState.resumed); });
 
-  Future<void> pump(WidgetTester tester, Widget child, {bool tv = false, bool reduce = false, double scale = 1.3}) async {
+  Future<void> pump(WidgetTester tester, Widget child, {bool tv = false, bool reduce = false, bool reader = false, double scale = 1.3}) async {
     device.tv = tv;
     tester.view.physicalSize = tv ? const Size(960, 540) : const Size(360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: tv), navigatorObservers: [homeRouteObserver],
       home: MediaQuery(data: MediaQueryData(size: tv ? const Size(960, 540) : const Size(360, 640),
-        textScaler: TextScaler.linear(scale), disableAnimations: reduce), child: Scaffold(body: child is FeaturedTitles ? SingleChildScrollView(child: child) : child))));
+        textScaler: TextScaler.linear(scale), disableAnimations: reduce, accessibleNavigation: reader), child: Scaffold(body: child is FeaturedTitles ? SingleChildScrollView(child: child) : child))));
     await tester.pumpAndSettle();
   }
 
@@ -292,7 +292,7 @@ void main() {
     await pump(tester, feature());
     final before = tester.widget<Text>(find.byWidgetPredicate((w) => w is Text && (w.data == film.name || w.data == other.name))).data;
     await tester.pump(const Duration(seconds: 10));
-    await tester.pump();
+    await tester.pump(); await tester.pump(const Duration(milliseconds: 600)); // the crossfade
     expect(find.text(before!), findsNothing);
     await tester.ensureVisible(find.byTooltip('Pause rotation'));
     await tester.tap(find.byTooltip('Pause rotation')); await tester.pump();
@@ -361,12 +361,14 @@ void main() {
     await tester.drag(find.byType(ListView).first, const Offset(0, -650)); await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, -400)); await tester.pumpAndSettle();
     expect(fake.requests.where((type) => type == 'movie').length, 1);
-    expect(find.text('Retry Popular Series'), findsOneWidget);
+    final retry = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Retry Popular Series');
+    expect(retry, findsOneWidget);
+    expect(find.text("Couldn't load this row"), findsOneWidget);
     fake.fail = false;
-    await tester.ensureVisible(find.text('Retry Popular Series'));
+    await tester.ensureVisible(retry);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Retry Popular Series')); await tester.pumpAndSettle();
-    expect(find.text('Retry Popular Series'), findsNothing);
+    await tester.tap(retry); await tester.pumpAndSettle();
+    expect(retry, findsNothing);
     final series = find.byWidgetPredicate((w) => w is HomeRow && w.label == 'Popular Series');
     final all = find.descendant(of: series, matching: find.text('See all'));
     await tester.ensureVisible(all); await tester.pumpAndSettle();
@@ -417,6 +419,15 @@ void main() {
     final before = counter('1 of 2').evaluate().isNotEmpty;
     await tester.pump(const Duration(seconds: 30));
     expect(counter(before ? '1 of 2' : '2 of 2'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the carousel does not move by itself under a screen reader', (tester) async {
+    await pump(tester, FeaturedTitles(candidates: Future.value([film, other]), active: true, autoplay: false,
+      onOpen: (_) {}, onWatch: (_) {}, onRetry: () {}), reader: true);
+    expect(counter('1 of 2'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10)); await tester.pump();
+    expect(counter('1 of 2'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -554,14 +565,14 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('categories filter hero and rows, and preserve personal rows', (tester) async {
-    await saved.toggleMyList(film);
+  testWidgets('categories filter the hero, the catalogs and the personal rows', (tester) async {
+    await saved.toggleMyList(film); await saved.toggleMyList(show);
     await pump(tester, const DiscoverScreen(), reduce: true);
     await tester.tap(find.byTooltip('Shows')); await tester.pumpAndSettle();
     expect(tester.widget<FeaturedTitles>(find.byType(FeaturedTitles)).candidates, isNotNull);
     expect(find.text(show.name), findsWidgets);
     await tester.drag(find.byType(ListView).first, const Offset(0, -350)); await tester.pumpAndSettle();
-    expect(find.byWidgetPredicate((w) => w is HomeRow && w.label == 'My List'), findsOneWidget);
+    expect(tester.widget<HomeRow>(find.byWidgetPredicate((w) => w is HomeRow && w.label == 'My List')).items, [show]);
     expect(find.byWidgetPredicate((w) => w is HomeRow && w.label == 'Popular Movies'), findsNothing);
     await tester.drag(find.byType(ListView).first, const Offset(0, 1000)); await tester.pumpAndSettle();
     expect(find.byTooltip('Anime'), findsNothing);

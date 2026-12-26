@@ -23,12 +23,18 @@ import 'player.dart';
 
 /// Saved source identities resolve fresh links when the viewer resumes.
 class ContinueWatching extends StatelessWidget {
-  const ContinueWatching({this.home = false, super.key});
+  const ContinueWatching({this.home = false, this.type, super.key});
   final bool home;
+
+  /// 'movie' or 'series' when Home shows only one of them.
+  final String? type;
+
+  static List<WatchProgress> shown(String? type) =>
+    [for (final e in history.entries) if (type == null || (type == 'movie') == (e.type == 'movie')) e];
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: history, builder: (context, _) {
-    final entries = history.entries;
+    final entries = shown(type);
     if (entries.isEmpty) return const SizedBox.shrink();
     // Home's list already has the phone's page gutter.
     final gutter = context.tv ? (home ? 8.0 : FlickTv.gridPad) : home ? 0.0 : FlickTokens.pageGutter;

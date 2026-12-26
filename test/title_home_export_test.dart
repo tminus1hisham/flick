@@ -8,6 +8,9 @@ import 'package:flick/history.dart';
 import 'package:flick/kit/cached_image.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/main.dart';
+import 'package:flick/live.dart';
+import 'package:flick/screens/discover.dart';
+import 'package:flick/screens/live.dart';
 import 'package:flick/screens/title.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -20,10 +23,28 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Real-font renders of Home and Title: flutter test --dart-define=EXPORT_TITLE_HOME=true test/title_home_export_test.dart
+/// Real-font renders of Home, Title, Search and Live:
+/// flutter test --dart-define=EXPORT_TITLE_HOME=true test/title_home_export_test.dart
+/// Narrow it with --dart-define=EXPORT_DEVICE=phone (windows, tv) and --dart-define=EXPORT_STATES=search,live.
 /// Artwork is an optional build-only fixture (public Cinemeta answers) in build/browse-refresh-art; renders land in
 /// build/browse-refresh-visual.
 const art = 'build/browse-refresh-art';
+const _device = String.fromEnvironment('EXPORT_DEVICE'), _states = String.fromEnvironment('EXPORT_STATES');
+
+class _Games extends LiveClient {
+  @override
+  Future<List<LiveEvent>> events(int sport) async {
+    final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
+    LiveEvent game(int id, String name, String league, int hours, int status) =>
+      (id: id, sport: sport, name: name, league: league, start: today.add(Duration(hours: hours)), status: status);
+    return [
+      game(1, 'Arsenal vs Chelsea', 'English Premier League', 15, 100), game(2, 'Real Madrid vs Barcelona', 'Spain: LaLiga', 16, 100),
+      game(3, 'Liverpool vs Manchester City', 'English Premier League', 23, 0), game(4, 'Napoli vs Roma', 'Italy: Serie A', 39, 0),
+      game(5, 'Wolverhampton Wanderers vs Brighton & Hove Albion', 'English Premier League', 90, 0),
+      game(6, 'Porto vs Benfica', 'Portugal: Primeira Liga', 12, 10103),
+    ];
+  }
+}
 
 String? _image(Map m, String kind) {
   final name = '${m['id']}$kind';
@@ -40,7 +61,9 @@ class _Fixtures extends Addons {
 
   @override
   List<Catalog> get catalogs => [for (final type in ['movie', 'series'])
-    (addon: source, type: type, id: 'top', name: 'Popular', searchable: true, genres: const ['Action', 'Drama', 'Sci-Fi'])];
+    (addon: source, type: type, id: 'top', name: 'Popular', searchable: true, genres: ['Action', 'Adventure', 'Animation', 'Biography', 'Comedy', 'Crime', 'Documentary',
+      'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Mystery', 'Romance', 'Sci-Fi', 'Sport', 'Thriller', 'War', 'Western',
+      if (type == 'series') ...['Reality-TV', 'Talk-Show', 'Game-Show']])];
   @override
   Future<List<MetaPreview>> catalog(Catalog c, {String? search, String? genre, int skip = 0}) async => [
     for (final m in data[c.type] as List) (id: m['id'], type: m['type'], name: m['name'], poster: _image(m, ''), scope: null,
@@ -109,9 +132,11 @@ void main() {
       (name: 'windows', size: const Size(1280, 800), tv: true),
       (name: 'tv', size: const Size(960, 540), tv: true),
     ]) {
+      if (_device.isNotEmpty && device_.name != _device) continue;
       for (final scale in [1.0, 1.3]) {
         // The first pass only warms the image cache.
-        for (final state in ['home', 'home', 'home-new', 'home-rows', 'film', 'film', 'film-sources', 'film-resume', 'show', 'show']) {
+        for (final state in ['home', 'home', 'home-new', 'home-rows', 'film', 'film', 'film-sources', 'film-resume', 'show', 'show', 'search', 'live', 'live-more']) {
+          if (_states.isNotEmpty && !_states.split(',').contains(state)) continue;
           debugDefaultTargetPlatformOverride = device_.name == 'windows' ? TargetPlatform.windows : TargetPlatform.android;
           device.tv = device_.tv;
           FocusManager.instance.highlightStrategy = device_.name == 'tv'
@@ -123,6 +148,7 @@ void main() {
           await tester.runAsync(() async {
             SharedPreferences.setMockInitialValues({});
             await settings.load(); await history.load(); await saved.load();
+            for (final q in ['Christopher Nolan', 'Severance', 'Alien', 'The Lord of the Rings: The Return of the King', 'Dune']) { await settings.rememberSearch(q); }
             if (state != 'home-new') {
               await saved.toggleMyList(film); await saved.toggleMyList(show);
               await saved.toggleLike(film.id, type: 'movie');
@@ -135,10 +161,11 @@ void main() {
             }
           });
           addons = _Fixtures(data); downloads = Downloads();
-          final home = state.startsWith('home');
+          final home = state.startsWith('home') || state == 'search' && device_.name == 'windows';
           await tester.pumpWidget(RepaintBoundary(key: boundary, child: home ? FlickApp(key: UniqueKey()) : MaterialApp(
             key: UniqueKey(), debugShowCheckedModeBanner: false, theme: flickTheme(tv: device_.tv),
-            shortcuts: device_.tv ? tvShortcuts : null, home: TitleScreen(state == 'show' ? show : film))));
+            shortcuts: device_.tv ? tvShortcuts : null, home: state == 'search' ? const Scaffold(body: BrowseScreen(initialSearch: true))
+              : state.startsWith('live') ? Scaffold(body: LiveTab(client: _Games())) : TitleScreen(state == 'show' ? show : film))));
           Future<void> settle([int times = 5]) async {
             for (var n = 0; n < times; n++) {
               await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
@@ -147,6 +174,8 @@ void main() {
           }
           await settle(home ? 9 : 5);
           final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
+          if (state == 'search' && home) { await tester.tap(find.byTooltip('Browse / Search')); await settle(2); }
+          if (state == 'live-more') { await tester.drag(list.last, Offset(0, -device_.size.height)); await settle(2); }
           if (state == 'home-rows') { await tester.drag(list.first, Offset(0, -device_.size.height * 1.3)); await settle(3); }
           if (state == 'film-sources') { await tester.drag(list.first, Offset(0, -device_.size.height * .7)); await settle(2); }
           final error = tester.takeException();

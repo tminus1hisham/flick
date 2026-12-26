@@ -275,7 +275,8 @@ class _ShellState extends State<Shell> {
         ]),
         bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
           const CompanionStrip(),
-          NavigationBar(
+          // Five labels share a phone's width: past this, "Downloads" would break across two lines.
+          MediaQuery.withClampedTextScaling(maxScaleFactor: 1.1, child: NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: (i) => i == _tab ? scrollToTop(_phoneTabs[i].currentContext!) : setState(() => _tab = i),
           destinations: const [
@@ -290,7 +291,7 @@ class _ShellState extends State<Shell> {
             NavigationDestination(
                 icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
           ],
-        ),
+        )),
         ]),
       ));
 }
