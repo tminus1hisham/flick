@@ -340,17 +340,23 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Code left:** split sentence and cause in Discover's notices (`_errorMessage` in `lib/screens/discover.dart`), and the Episodes panel's planned tests (`design/episodes-resume-codex.md`).
 - **Done when:** the choices are confirmed and the checks pass; record evidence in `design/status-history.md`.
 
-### 40. Viewing-quality audit (2026-12-26): advisory, nothing built
+### 40. Viewing-quality audit (2026-12-26): what is left
 
-From reading the code only; nothing was profiled or run on a device. Items 26, 32 and 33 already cover artwork memory, the Windows picture freeze and the unfocused stutter. Suggested order below.
+From reading the code only; nothing was profiled or run on a device. Items 26, 32 and 33 already cover artwork memory, the Windows picture freeze and the unfocused stutter. Suggested order below. Audio focus and the TalkBack labels are built; their device checks are item 41.
 
-- **High, phone:** no audio focus and no headphone-unplug handling (`MediaControls.kt`); Live and Multiview need it too.
-- **High, phone:** Play/Pause, Fullscreen and the seek bar have no TalkBack labels (`MaterialPlayOrPauseButton`, `MaterialFullscreenButton` and the seek bar in `lib/screens/player.dart`).
 - **High, all:** Live has no recovery from a stall: `_watchStuck`, `_poll`'s give-up and `_showFailure`'s silent retries all leave it out (`lib/screens/player.dart`).
 - **High on TV:** every position report rebuilds all the controls, even hidden (`_tvRefresh`, `_buildTv`). Measure on a TV before and after.
 - **Medium:** captions scale with the video area and are small on phones (`subtitleView`, `lib/screens/subtitle_adjustments.dart`); no M to mute or mouse-wheel volume (`_desktopKey`, `lib/screens/tv_player.dart`); team crests push the title sideways and keep loading for rows scrolled past (`TeamCrests`, `lib/screens/live.dart`); HLS never adapts because `hls-bitrate` is unset; iOS has none of the native channels.
 - **Low:** no time on seek-bar hover (`_timeline`); `HomeRow` builds every poster at once; the whole player rebuilds each second while buffering (`_poll`).
 - **Done when:** each is built and measured, or declined by the user, and removed from this list.
+
+### 41. Audio focus and TalkBack player labels: device acceptance
+
+- **Implemented on `audio-focus-talkback` (2026-12-26):** `lib/audio_focus.dart` with `AudioFocus.kt` (channel `flick/audio`) for videos, Live, DramaWave and Multiview; `lib/screens/phone_bar.dart` labels Play/Pause, Fullscreen and the playback position; the phone bars stay up while TalkBack is on.
+- **Remaining on a phone:** start Flick over a music app and a music app over Flick; pull out wired headphones and switch off Bluetooth ones; an incoming call declined, answered and ended, with Flick in front, in the background and in picture-in-picture; press Play during a call; a navigation prompt (should only lower the volume); Auto Next (no gap where another app starts). Repeat the call and headphones in Live and Multiview.
+- **Remaining with TalkBack:** the order and wording on the bars, portrait and fullscreen; volume keys on Playback position seek 10 s; turning TalkBack on mid-film brings the bars up.
+- **Remaining on TV:** another app's sound, and Assistant, pause and resume the video.
+- **Done when:** the checks pass; record evidence in `design/status-history.md`.
 
 ## Scope notes
 

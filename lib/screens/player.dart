@@ -20,6 +20,7 @@ import '../addons.dart' as catalog show Video, Meta;
 import '../suggestions.dart';
 import 'completion.dart';
 import '../chapters.dart';
+import '../audio_focus.dart';
 import '../audio_sync.dart';
 import 'audio_sync_row.dart';
 import '../data_saver.dart';
@@ -65,6 +66,7 @@ import '../sleep_timer.dart';
 import 'sleep_row.dart';
 import '../widgets.dart';
 import 'buffering.dart';
+import 'phone_bar.dart';
 import 'playback_failure.dart';
 import '../kit/live_loading.dart';
 import 'seek.dart';
@@ -856,6 +858,19 @@ class _PlayerScreenState extends State<PlayerScreen>
       mediaControls.attach(this, _mediaCommand);
       _mediaUpdate();
     }
+    audioFocus.attach(
+      this,
+      pause: () => _player.pause().catchError(_showError),
+      resume: () {
+        if (mounted && !_player.state.playing) {
+          _player.playOrPause().catchError(_showError);
+        }
+      },
+      denied: () {
+        if (mounted) _controlNotice.value = audioBusy;
+      },
+    );
+    audioFocus.playing(this, _player.state.playing);
     final playback = widget.playback;
     _knownMeta =
         playback?.meta ??
@@ -1079,6 +1094,10 @@ class _PlayerScreenState extends State<PlayerScreen>
       )
       ..add(
         _player.stream.playing.listen((playing) {
+          audioFocus.playing(this, playing);
+          if (playing && _controlNotice.value == audioBusy) {
+            _controlNotice.value = null;
+          }
           if (!playing) _saveProgress();
           if (!playing && _settle.holding) {
             _settle.cancel();
@@ -3087,6 +3106,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   void dispose() {
     companionPlayback.detach(this);
     mediaControls.detach(this);
+    audioFocus.detach(this);
     _silentRetry?.cancel();
     _earlyEnd.cancel();
     if (_downloadPriority) {
@@ -4030,7 +4050,10 @@ class _PlayerScreenState extends State<PlayerScreen>
         : _portraitLive && !state.isFullscreen()
         ? Stack(
             children: [
-              MaterialVideoControls(state),
+              KeyedSubtree(
+                key: ValueKey(MediaQuery.accessibleNavigationOf(context)),
+                child: MaterialVideoControls(state),
+              ),
               Positioned.fill(child: _toastLayer()),
               Positioned.fill(child: _controlFeedback()),
             ],
@@ -4220,7 +4243,11 @@ class _PlayerScreenState extends State<PlayerScreen>
             normal: hold(theme.normal),
             fullscreen: hold(theme.fullscreen),
             child: KeyedSubtree(
-              key: ValueKey((held, _hush.value)),
+              key: ValueKey((
+                held,
+                _hush.value,
+                MediaQuery.accessibleNavigationOf(context),
+              )),
               child: MaterialVideoControls(state),
             ),
           );
@@ -4374,8 +4401,14 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
       ),
     );
+    // Only a raw touch reveals media_kit's bars, which TalkBack can't send, so
+    // they stay up while it is on.
+    final reader = MediaQuery.accessibleNavigationOf(context);
     final theme = MaterialVideoControlsThemeData(
-      controlsHoverDuration: const Duration(seconds: 1),
+      visibleOnMount: reader,
+      controlsHoverDuration: reader
+          ? const Duration(days: 1)
+          : const Duration(seconds: 1),
       displaySeekBar: !widget.live,
       topButtonBar: bar,
       topButtonBarMargin: EdgeInsets.zero,
@@ -4397,9 +4430,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       ? () => _nudge(-10)
                       : null,
                 ),
-                const MaterialPlayOrPauseButton(
-                  iconSize: FlickTokens.grid * 12,
-                ),
+                PhonePlayButton(_player),
                 _SeekButton(
                   _player,
                   back: false,
@@ -4428,7 +4459,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (widget.live)
           GoLiveButton(onPressed: _retry)
         else
-          const MaterialPositionIndicator(),
+          PhonePosition(_player, onNudge: _nudge),
         const Spacer(),
         if (!widget.live)
           StreamBuilder<double>(
@@ -4490,7 +4521,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                     onPressed: _resolving ? null : () => _commit(forced: true),
                   ),
           ),
-        const MaterialFullscreenButton(),
+        const PhoneFullscreenButton(),
         ListenableBuilder(
           listenable: _pip,
           builder: (_, _) => !_pip.supported
@@ -4533,7 +4564,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                           back: true,
                           onPressed: range == null ? null : () => _nudge(-10),
                         ),
-                        const MaterialPlayOrPauseButton(iconSize: 48),
+                        PhonePlayButton(_player),
                         _SeekButton(
                           _player,
                           back: false,

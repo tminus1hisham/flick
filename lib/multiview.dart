@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'audio_focus.dart';
 import 'live.dart';
 import 'player_keys.dart' show LiveSeekRange, liveSeekRange;
 
@@ -169,6 +170,19 @@ class LiveTile extends ChangeNotifier {
     } catch (_) { _fail('Could not change playback. Retry.'); }
   }
 
+  /// Pauses or resumes for the system (a call, unplugged headphones). Unlike [toggle], [paused] changes at once, so a
+  /// second event can't flip it back.
+  Future<void> setPaused(bool value) async {
+    if (_closed || paused == value) return;
+    paused = value;
+    notifyListeners();
+    try {
+      if (value) { await player.pause(); }
+      else if (background) { _resume = true; }
+      else if (!busy) { await player.play(); }
+    } catch (_) { _fail('Could not change playback. Retry.'); }
+  }
+
   Future<void> setBackground(bool value) async {
     if (background == value) return;
     background = value;
@@ -205,7 +219,27 @@ class LiveTile extends ChangeNotifier {
 
 class LiveMultiview extends ChangeNotifier {
   LiveMultiview({LiveClient Function(String)? client, MultiviewPlayer Function()? player})
-      : _client = client ?? ((id) => LiveClient(session: id)), _player = player ?? NativeMultiviewPlayer.new;
+      : _client = client ?? ((id) => LiveClient(session: id)), _player = player ?? NativeMultiviewPlayer.new {
+    audioFocus.attach(this,
+      pause: () {
+        _held = tiles.where((t) => !t.paused).toList();
+        for (final tile in _held) { tile.setPaused(true); }
+      },
+      resume: () { for (final tile in _held) { tile.setPaused(false); } },
+      denied: () { notice = audioBusy; notifyListeners(); });
+  }
+
+  /// The tiles a call paused, so one the viewer had already paused stays paused.
+  List<LiveTile> _held = const [];
+
+  // One request for the whole screen: any tile that is on keeps the sound.
+  void _focus() {
+    if (_closed) return;
+    final on = !_background && tiles.any((t) => !t.paused && t.error == null);
+    if (on && notice == audioBusy) { notice = null; notifyListeners(); }
+    audioFocus.playing(this, on);
+  }
+
   final LiveClient Function(String) _client;
   final MultiviewPlayer Function() _player;
   final tiles = <LiveTile>[];
@@ -223,8 +257,10 @@ class LiveMultiview extends ChangeNotifier {
     if (_closed || contains(event) || tiles.length >= limit) return;
     final tile = LiveTile(event, _client('multiview-${++_nextId}'), _player())..background = _background;
     tiles.add(tile);
+    tile.addListener(_focus);
     if (selected == null) select(tile);
     tile.start();
+    _focus();
     notifyListeners();
   }
 
@@ -250,6 +286,7 @@ class LiveMultiview extends ChangeNotifier {
     tile.cancel();
     final wasSelected = selected == tile;
     if (wasSelected) selected = null;
+    _focus();
     notifyListeners();
     // Disposal joins the audio queue so a removed tile is silent before a new one speaks.
     final closed = _audio.then((_) => tile.close());
@@ -278,6 +315,7 @@ class LiveMultiview extends ChangeNotifier {
 
   void background(bool value) {
     _background = value;
+    _focus();
     for (final tile in tiles) { tile.setBackground(value); }
   }
 
@@ -285,6 +323,7 @@ class LiveMultiview extends ChangeNotifier {
 
   Future<void> _close() async {
     _closed = true;
+    audioFocus.detach(this);
     for (final tile in tiles) { tile.cancel(); }
     await _audio;
     await Future.wait([..._removals, for (final tile in tiles) tile.close()]);

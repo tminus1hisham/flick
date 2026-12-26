@@ -15,7 +15,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _Downloads extends Downloads {
+class QuietDownloads extends Downloads {
   @override
   Future<void> beginPlayback(Object owner, {int? torrentId}) async {}
   @override
@@ -185,7 +185,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await settings.load();
     await history.load();
-    downloads = _Downloads();
+    downloads = QuietDownloads();
     engine = FakeEngine();
     newPlayerEngine = () => engine;
     calls.clear();

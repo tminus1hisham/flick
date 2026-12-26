@@ -1,5 +1,16 @@
 # Flick: work history
 
+## Audio focus and TalkBack player labels (2026-12-26, branch `audio-focus-talkback`)
+
+The first two fixes from the viewing-quality audit, at the user's request.
+
+- **Audio focus:** playing now takes the sound from other apps and leaving gives it back. A call pauses the video and playback returns when it ends, if Flick is still on screen (picture-in-picture counts). Another app starting to play, or headphones being unplugged, pauses for good. If Android refuses the sound (a call is on), the video pauses with a message. Covers videos, Live, the DramaWave feed and Multiview, where only the streams the call paused resume.
+- **Where:** `android/.../AudioFocus.kt` only relays; `lib/audio_focus.dart` decides. Windows has no native side and is unchanged. Lowering the volume for navigation prompts is left to Android 8 and later.
+- **TalkBack:** Play/Pause, Fullscreen/Exit fullscreen and "Playback position" (value, and 10 s steps with the volume keys) in `lib/screens/phone_bar.dart`. The position text stands in for the seek bar, which media_kit builds where no label can reach it.
+- **Found on the way:** media_kit's bars hid after 1 s and only a raw touch brings them back, which TalkBack can't send. They now stay up while TalkBack is on; without it nothing changed.
+- **Checks:** `dart analyze lib test` clean; the full suite passes, 1,759 tests in four groups (`build/int/focus-g*.log` in the main checkout); 87 Kotlin tests; `gates.py` and the stock guard clean; the debug APK builds. With the player and Multiview wiring removed, 12 of the 14 new tests fail.
+- **Not verified:** anything on a real phone or TV (`improvements.md` item 41). No push, no installation.
+
 ## Everything unmerged brought into one line (2026-12-26, branch `integrate/all-20261226`)
 
 The user asked for all unmerged work on `main`, finished or not, so it can be completed there. Backup of the previous `main`: `backup/main-before-integration-20261226`.

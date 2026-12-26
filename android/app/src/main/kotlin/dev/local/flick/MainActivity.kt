@@ -41,6 +41,7 @@ class MainActivity : FlutterActivity() {
     private var fctv: Fctv? = null
     private var backupFiles: BackupFiles? = null
     private var mediaControls: MediaControls? = null
+    private var audioFocus: AudioFocus? = null
     private var trailers: TrailerViewFactory? = null
     private var intro: IntroSound? = null
     private var pip: MethodChannel? = null
@@ -158,6 +159,7 @@ class MainActivity : FlutterActivity() {
         fctv = Fctv(flutterEngine.dartExecutor.binaryMessenger)
         backupFiles = BackupFiles(this, flutterEngine.dartExecutor.binaryMessenger)
         mediaControls = MediaControls(this, flutterEngine.dartExecutor.binaryMessenger)
+        audioFocus = AudioFocus(this, flutterEngine.dartExecutor.binaryMessenger)
         pip = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flick/pip").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -258,6 +260,8 @@ class MainActivity : FlutterActivity() {
         backupFiles = null
         mediaControls?.dispose()
         mediaControls = null
+        audioFocus?.dispose()
+        audioFocus = null
         super.onDestroy()
     }
 
