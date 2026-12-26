@@ -7,7 +7,8 @@
 - **Updates row:** Check and Install kept no focus while working, so a TV remote lost its place; the button is now busy instead of disabled, and Retry hands focus back to it. Two tests in `test/update_row_test.dart` fail without the fix.
 - **Proved on a phone emulator** (read-only session, a local stand-in for GitHub's answer): a release-signed 1.0.1 test build found 1.0.2, downloaded 142 MB, passed the checksum, opened Android's installer, updated, and the real 1.0.2 release build started on Home. Android asks once to allow installs from Flick; changing that switch by hand closes Flick, so Check is pressed again.
 - **On GitHub:** the trial build on `release-check` passed in 7 minutes (run 51977744377): right key, 1.0.2+2, nothing published.
-- **Not verified:** the publish step, an update from a real GitHub release, a TV, a real phone. A debug-signed Flick (the Redmi's) can't update in place: it must be uninstalled once, which clears its data.
+- **Published:** v1.0.2, 2026-12-26 (run 51979131821), the first release. The plugin's own check finds it from 1.0.1 and says up to date on 1.0.2; the downloaded APK has the upload key and GitHub's checksum.
+- **Not verified:** installing an update from a real GitHub release, a TV, a real phone. A debug-signed Flick (the Redmi's) can't update in place: it must be uninstalled once, which clears its data.
 
 ## Windows exit crash (2026-12-26, merged into `main`, not pushed)
 
