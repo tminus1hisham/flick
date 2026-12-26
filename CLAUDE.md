@@ -104,6 +104,7 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
+- Windows installer (2026-12-07, `windows/installer/flick.iss`): owed a first install and launch on another PC. See the newest work-history entry.
 - December improvements (2026-12-04, merged into `main`): system media controls (Android MediaSession, Windows SMTC), Windows window placement memory, OpenSubtitles file hash for torrents/downloads, saved DHT state, Dialogue boost, Copy diagnostics and Hide spoilers. Owed: the device checks in `improvements.md` item 37. No installation.
 - English default / phone audio tracks / silent start retries (2026-12-04, branch `lang-audio-retry`, not merged): owed a real multi-audio title and a dead source on phone/TV/Windows, and the phone Audio picker against a real receiver. See the newest work-history entry.
 

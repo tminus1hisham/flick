@@ -1,5 +1,12 @@
 # Flick: work history
 
+## Windows installer (2026-12-07)
+
+- **Added:** `windows/installer/flick.iss` (Inno Setup 6.7.3, installed with winget): per-user install to `%LOCALAPPDATA%/Programs/Flick`, no admin prompt, Start menu and desktop shortcuts, uninstaller. Build command is in the script header.
+- **Built:** `build/installer/Flick-Setup-1.0.2.exe`, packaged from the installed copy of 2026-12-04 23:31 (not the uncommitted team-badge work); zipped with install notes to `Desktop/Flick-1.0.2-windows.zip`.
+- **Checked:** silent install to a temporary folder, 37 files match by SHA-256, silent uninstall removed the folder.
+- **Not verified:** install on another PC (SmartScreen, firewall, WebView2, first launch). Unsigned.
+
 ## Windows PiP: return from a maximized window (2026-12-04, branch `pip-maximized-fix`)
 
 - **Report:** leaving picture-in-picture left Flick as a 480×269 framed window in the corner (screenshot from the user, second monitor). `flick.log`: `enter from ... zoomed=1 saved showCmd=3`, then `exit to rect=3336,787 480x269 ... zoomed=1 restored=1`.
