@@ -1684,9 +1684,12 @@ class _PlayerScreenState extends State<PlayerScreen>
           meta: meta,
           current: widget.playback!.videoId,
           resolve: resolve,
+          position: _player.state.position,
+          duration: _player.state.duration,
         ),
         mobileSheet: false,
         barrierLabel: 'Close episodes',
+        aboveBar: true,
       );
       if (result == null || !mounted || _committed) return;
       if (result is NextStream && widget.onFeedSelect != null) {

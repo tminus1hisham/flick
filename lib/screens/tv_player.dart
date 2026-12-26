@@ -520,7 +520,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
               Positioned.fill(child: TickerMode(enabled: !widget.panel, child: BufferingPanel(view: widget.buffering, title: widget.title, logo: widget.logo, poster: widget.poster, liveSport: widget.liveSport,
                 waiting: widget.waiting, initiallyShown: widget.panelShown, held: widget.panelHeld))),
               if (widget.upNext != null) Positioned(right: FlickTv.insetH + FlickTv.gridPad,
-                bottom: FlickTv.insetV + (device.desktop && !_bar ? FlickTv.gridPad : 136),
+                bottom: FlickTv.insetV + (device.desktop && !_bar ? FlickTv.gridPad : FlickTv.barClearance),
                 child: FocusScope(node: _card, child: widget.upNext!)),
               Positioned(left: FlickTv.insetH + FlickTv.gridPad, right: FlickTv.insetH + FlickTv.gridPad,
                 bottom: FlickTv.insetV + FlickTv.gridPad, child: _chrome(
@@ -547,10 +547,11 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
                 ]),
               ]),
             ))))),
-          if (widget.panel) Positioned(top: 0, right: 0, bottom: 0, width: FlickTv.tracksPanel,
-            child: Material(color: FlickTokens.surface1.withValues(alpha: 0.85), child: Padding(
-              padding: EdgeInsets.fromLTRB(12, FlickTv.insetV,
-                device.desktop ? 12 : FlickTv.insetH, FlickTv.insetV),
+          if (widget.panel) Positioned(top: 0, right: 0, bottom: FlickTv.barClearance,
+            width: FlickTv.sidePanel(MediaQuery.sizeOf(context).width),
+            child: Material(color: FlickTokens.surface1.withValues(alpha: 0.94),
+              shape: const Border(left: BorderSide(color: FlickTokens.outline)), child: Padding(
+              padding: EdgeInsets.fromLTRB(24, FlickTv.insetV, device.desktop ? 24 : FlickTv.insetH, 16),
               child: FocusScope(node: _panel, child: widget.tracks),
             ))),
         ]),
