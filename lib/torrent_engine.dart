@@ -442,8 +442,6 @@ class LibtorrentEngine implements TorrentEngine {
     await _ch.invokeMethod('holdStream', {'id': id, 'on': on});
   }
   @override
-  Future<int> mobileDataUsed() async => -1;
-  @override
   Future<void> resume(int id) async {
     final e = _entries[id];
     if (e == null) return;

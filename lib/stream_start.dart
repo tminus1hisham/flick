@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'addons.dart';
+import 'data_saver.dart';
 import 'history.dart';
 import 'net_speed.dart';
 import 'resume_source.dart';
@@ -61,7 +62,11 @@ class StreamStarter {
   /// Asked before the first torrent connects; false stops starting.
   Future<bool> Function() confirmTorrents = () async => true;
 
-  /// The user turned down the torrent notice.
+  /// Asked when nothing automatic fits the mobile data limit, with the smallest there is; false stops starting.
+  Future<bool> Function(AddonStream smallest) confirmOverLimit = (_) async => true;
+  bool _overLimit = false;
+
+  /// The user turned down the torrent notice or the mobile data limit.
   bool declined = false;
   StartedStream? current;
   StartedStream? _previous;
@@ -172,15 +177,36 @@ class StreamStarter {
     }
     final ranked = await _lookup(duration);
     if (stale()) return null;
+    // Asked each time, not once: Wi-Fi can drop between a start and a later switch. A quality the viewer picked wins.
+    final cap = quality == null && await networkMetered() ? dataCap(settings.meteredPlayback) : null;
+    if (stale()) return null;
+    int rank(StreamChoice c) => qualityRank(describe(c.stream).quality);
     var rounds = raceRounds;
     while (rounds > 0) {
-      final left = [
+      var left = [
         for (final c in ranked)
           if (!_tried.contains(_identity(c.stream)) &&
-              (maxQuality == null || qualityRank(describe(c.stream).quality) <= maxQuality) &&
+              (maxQuality == null || rank(c) <= maxQuality) &&
               (quality == null || describe(c.stream).quality == quality)) c,
       ];
       if (left.isEmpty) return null;
+      if (cap != null) {
+        final within = left.where((c) => rank(c) <= cap).toList();
+        if (within.isNotEmpty) {
+          left = within;
+        } else {
+          // Best first is largest first up here, and over the limit the smallest is the one to spend on.
+          left.sort((a, b) => rank(a).compareTo(rank(b)));
+          if (!_overLimit) {
+            if (!await confirmOverLimit(left.first.stream)) {
+              declined = true;
+              return null;
+            }
+            if (stale()) return null;
+            _overLimit = true;
+          }
+        }
+      }
       // A direct link is ready at once, so it never waits on a race.
       // So is the release this title last played from, and trying it costs no round.
       final again = _identity(left.first.stream) == _remembered;

@@ -562,11 +562,14 @@ void main() {
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.tab); await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Episodes')); await tester.pumpAndSettle();
-      await tester.tap(find.text('S1 E2 · Second')); await tester.pumpAndSettle();
+      // The Next block and the season list both name it.
+      await tester.tap(find.text('Second').first); await tester.pumpAndSettle();
       expect(find.textContaining('Could not open'), findsOneWidget);
       expect(engine.state.playing, isTrue);
       fail = false;
-      await tester.tap(find.text('S1 E2 · Second')); await tester.pumpAndSettle();
+      // The error line pushed Next under the panel's edge at this window size.
+      await tester.ensureVisible(find.text('Second').first); await tester.pumpAndSettle();
+      await tester.tap(find.text('Second').first); await tester.pumpAndSettle();
       expect(result, same(chosen));
       expect(engine.state.playing, isFalse);
       await tester.pumpWidget(const SizedBox());
@@ -1280,7 +1283,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Languages'), findsOneWidget);
         }
-        expect(find.byWidgetPredicate((w) => w is Material && w.color == FlickTokens.surface1.withValues(alpha: 0.85)), findsWidgets);
+        expect(find.byWidgetPredicate((w) => w is Material && w.color == FlickTokens.surface1.withValues(alpha: 0.94)), findsWidgets);
         final closeButton = find.byTooltip('Close subtitles');
         expect(tester.getSize(closeButton).height, greaterThanOrEqualTo(48));
         if (languages) {

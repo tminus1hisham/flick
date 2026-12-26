@@ -189,20 +189,10 @@ class TorrentEngine {
 
   Future<void> pause(int id) => _ch.invokeMethod('pause', {'id': id});
 
-  /// Data saver: pauses ([on]) or resumes the torrent itself, which [pause] does not do for a stream-only one.
-  Future<void> holdStream(int id, bool on) => _ch.invokeMethod('holdStream', {'id': id, 'on': on});
-
-  /// Mobile-data bytes used since the app started, or -1 when the device can't tell.
-  Future<int> mobileDataUsed() async {
-    try {
-      return await _ch.invokeMethod<int>('mobileData') ?? -1;
-    } on PlatformException {
-      return -1;
-    } on MissingPluginException {
-      return -1;
-    }
-  }
   Future<void> resume(int id) => _ch.invokeMethod('resume', {'id': id});
+
+  /// Stops a streaming torrent's traffic, which [pause] doesn't: that only reaches downloads.
+  Future<void> holdStream(int id, bool on) => _ch.invokeMethod('holdStream', {'id': id, 'on': on});
 
   /// Removes a download and deletes its files.
   Future<void> delete(int id) => _ch.invokeMethod('delete', {'id': id});
@@ -261,6 +251,16 @@ Future<bool> networkMetered() async {
     return await TorrentEngine._ch.invokeMethod<bool>('metered') ?? false;
   } catch (_) {
     return false;
+  }
+}
+
+/// Bytes over mobile networks since Flick started, for the whole phone; null when Android can't say.
+Future<int?> mobileDataUsed() async {
+  try {
+    final used = await TorrentEngine._ch.invokeMethod<int>('mobileData');
+    return used == null || used < 0 ? null : used;
+  } catch (_) {
+    return null;
   }
 }
 

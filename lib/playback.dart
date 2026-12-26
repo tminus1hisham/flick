@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'addons.dart';
 import 'companion.dart';
 import 'screens/companion.dart';
+import 'data_saver.dart';
 import 'history.dart';
 import 'downloads.dart' show DownloadState;
 import 'offline_subtitles.dart' show OfflineSubtitle;
@@ -18,9 +19,10 @@ import 'screens/movie_queue.dart';
 import 'screens/player.dart';
 import 'screens/drama_feed.dart';
 import 'screens/title.dart';
+import 'screens/torrent_notice.dart';
 import 'state.dart';
-import 'stream_start.dart';
 import 'stream_pick.dart';
+import 'stream_start.dart';
 import 'torrent.dart';
 import 'touch_lock.dart';
 import 'upnext.dart';
@@ -40,11 +42,13 @@ typedef Playback = ({
 });
 
 Future<void> playLive(BuildContext context, String title, LiveSource source, Future<LiveSource> Function() resolve,
-    {LiveEvent? event, LiveChannel? channel, LiveClient? client}) =>
-    Navigator.push<void>(context, EpisodeRoute(builder: (_) => PlayerScreen(
-      title: title, source: source.url, headers: source.headers, live: true, resolveLive: resolve,
-      liveEvent: event, liveChannel: channel, liveClient: client,
-    )));
+    {LiveEvent? event, LiveChannel? channel, LiveClient? client}) async {
+  if (!await allowStreaming(context) || !context.mounted) return;
+  await Navigator.push<void>(context, EpisodeRoute(builder: (_) => PlayerScreen(
+    title: title, source: source.url, headers: source.headers, live: true, resolveLive: resolve,
+    liveEvent: event, liveChannel: channel, liveClient: client,
+  )));
+}
 
 Playback moviePlayback(QueuedMovie item) => (title: item.title, subtitle: null, logo: null,
   poster: item.poster, type: 'movie', videoId: item.id, season: null, episode: null, scope: item.scope, meta: null);
@@ -195,6 +199,7 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
   }
   queued ??= movieQueue.items.where((m) => m.sameMovie(p.videoId, addon?.base, scope: p.scope) && p.type == 'movie').firstOrNull;
   if (!device.tv && p.scope?.provider == 'bundled:$dramaWaveId' && p.meta != null && !partialMeta) {
+    if (!await allowStreaming(context) || !context.mounted) return;
     final result = await Navigator.push<Object?>(context, EpisodeRoute(builder: (_) => DramaFeedScreen(
       starter: StreamStarter(p, first: s, addon: addon, resume: resume, source: source, resolveResume: resolveResume),
       start: start, restart: restart, companionRequest: companionRequest)));
@@ -211,10 +216,19 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
         return;
       }
       if (s != null && s.url == null && s.infoHash == null) throw ArgumentError('Stream has no playable source');
+      // Nobody chose this release: it carried over from the last video, so the mobile data limit still applies.
+      if (moved && s != null && await _overDataCap(s)) (s, addon) = (null, sameAddon ? addon : null);
       final title = p.subtitle == null ? p.title : '${p.title} · ${p.subtitle}';
       final starter = StreamStarter(p, first: s, addon: addon, sameAddon: sameAddon, resume: resume, source: source, resolveResume: resolveResume);
       final offline = preferDownload ? await localReplay(p) : null;
-      if (!context.mounted) { await starter.close(); return; }
+      if (!context.mounted || offline == null && !await allowStreaming(context, size: s == null ? null : describe(s).size) || !context.mounted) {
+        await starter.close();
+        return;
+      }
+      starter.confirmOverLimit = (smallest) async {
+        final info = describe(smallest);
+        return context.mounted && await showDataNotice(context, overLimitNotice(info.quality, size: info.size));
+      };
       final pending = queued;
       void started() {
         if (pending != null) movieQueue.remove(pending);
@@ -280,6 +294,12 @@ Future<void> play(BuildContext context, AddonStream? s, Playback p, {Addon? addo
       restorePlayerChrome();
     }
   }
+}
+
+Future<bool> _overDataCap(AddonStream s) async {
+  if (!await networkMetered()) return false;
+  final cap = dataCap(settings.meteredPlayback);
+  return cap != null && qualityRank(describe(s).quality) > cap;
 }
 
 /// Manual episode choice stays with the playing pack or its addon; a failed lookup leaves playback in place.

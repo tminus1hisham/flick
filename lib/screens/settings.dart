@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data_saver.dart';
 import '../diagnostics.dart';
 import '../kit/dial.dart';
 import '../kit/choice.dart';
@@ -15,6 +16,7 @@ import '../trailers.dart' show trailerPreviews;
 import '../theme.dart';
 import 'backup.dart';
 import 'companion.dart';
+import '../torrent.dart' show mobileDataUsed;
 import 'history.dart';
 import 'player.dart' show defaultLanguage, originalAudio, subtitleLanguageChoices, subtitleLanguageName;
 import 'sources.dart';
@@ -170,6 +172,16 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       () => audio ? 'Could not save audio language. Still ${_audioName()}.' : 'Could not save subtitle language. Still ${_subtitleName()}.');
   }
 
+  Future<void> _pickMetered() async {
+    final picked = await _choose<MeteredPlayback>('On mobile data',
+      [for (final mode in MeteredPlayback.values) (mode, mode.label)], settings.meteredPlayback);
+    final mode = picked?.$1;
+    if (mode == null || mode == settings.meteredPlayback) return;
+    HapticFeedback.selectionClick();
+    await _save('metered', () => settings.saveMeteredPlayback(mode),
+      () => 'Could not save this choice. Still ${settings.meteredPlayback.label}.');
+  }
+
   String _subtitleOptionsSummary() => [
     if (settings.subtitlesForeignOnly) 'Foreign audio only',
     if (settings.forcedSubtitles) 'Forced',
@@ -318,6 +330,9 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     // The updater installs Android APKs, so only that row is Android-only.
     _Panel(children: [
       _qualityRow(),
+      // Here for the same reason as the quality row. A TV is on Wi-Fi or Ethernet, so its counter has nothing to say.
+      _slot('metered', _link('On mobile data', icon: Icons.data_usage, value: settings.meteredPlayback.label, onTap: _pickMetered)),
+      if (!context.tv) const MobileDataRow(),
       _link('Viewing history', icon: Icons.history,
         onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => HistoryScreen(history)))),
       if (device.android) const UpdateRow(),
@@ -567,6 +582,50 @@ class _DiagnosticsRowState extends State<_DiagnosticsRow> {
       InlineFailure(message: 'Could not copy the diagnostics.', semanticLabel: 'Could not copy the diagnostics. Retry available.',
         action: TvControl(child: TextButton(onPressed: _copy, child: const Text('Retry')))),
   ]);
+}
+
+/// Roughly how much mobile data has gone since Flick started. Hidden when Android can't say. Not a live region: it
+/// changes constantly and nobody is waiting for it.
+class MobileDataRow extends StatefulWidget {
+  const MobileDataRow({this.read = mobileDataUsed, super.key});
+  final Future<int?> Function() read;
+
+  @override
+  State<MobileDataRow> createState() => _MobileDataRowState();
+}
+
+class _MobileDataRowState extends State<MobileDataRow> {
+  Timer? _timer;
+  int? _used;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+  }
+
+  Future<void> _refresh() async {
+    final used = await widget.read();
+    if (mounted && used != _used) setState(() => _used = used);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final used = _used;
+    if (used == null) return const SizedBox.shrink();
+    return Semantics(
+      label: dataUsedSpoken(used),
+      excludeSemantics: true,
+      child: LedgerRow(title: 'Mobile data this session', subtitle: dataUsedText(used)),
+    );
+  }
 }
 
 /// A kept-alive page of rows. Always scrollable: normal text fits, and larger text or an error line may not.

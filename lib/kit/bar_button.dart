@@ -46,10 +46,10 @@ class _PlayerBarButtonState extends State<PlayerBarButton> {
   FocusNode? _own;
   bool _hover = false, _pressed = false;
 
-  // Own closures: the pointer router keys routes by identity, so a shared function would be removed for every
+  // Instance methods: the pointer router keys routes by equality, so a shared function would be removed for every
   // button when the first one is disposed.
-  late final _onKey = (KeyEvent event) => _key(event);
-  late final _onPointer = (PointerEvent event) => _pointer(event);
+  bool _onKey(KeyEvent event) => _key(event);
+  void _onPointer(PointerEvent event) => _pointer(event);
 
   FocusNode get _node => widget.focusNode ?? (_own ??= FocusNode(debugLabel: widget.label));
 

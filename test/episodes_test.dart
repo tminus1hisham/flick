@@ -107,12 +107,15 @@ void main() {
           return 'selected';
         }))))), child: const Text('Open')))));
     await tester.tap(find.text('Open')); await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    expect(find.text('NOW PLAYING'), findsOneWidget);
+    expect(find.text('Playing'), findsOneWidget);
+    await tester.tap(find.text('Season 1')); await tester.pumpAndSettle();
     await tester.tap(find.text('Season 2')); await tester.pumpAndSettle();
-    await tester.tap(find.text('S2 E1 · Episode 1')); await tester.pumpAndSettle();
+    expect(find.text('NOW PLAYING'), findsNothing);
+    await tester.tap(find.text('Episode 1')); await tester.pumpAndSettle();
     expect(find.textContaining('Could not open'), findsOneWidget);
     fail = false;
-    await tester.tap(find.text('S2 E1 · Episode 1')); await tester.pumpAndSettle();
+    await tester.tap(find.text('Episode 1')); await tester.pumpAndSettle();
     expect(selected?.id, 'tt1:2:1');
     expect(await result.future, 'selected');
   });

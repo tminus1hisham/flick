@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart' show BoxFit;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'addons.dart';
+import 'data_saver.dart';
 import 'downloads.dart';
 import 'history.dart';
 import 'queue.dart';
@@ -109,6 +110,12 @@ class Settings {
   /// The one-time notice that torrents share the IP address has been accepted.
   bool get torrentNoticeSeen => _prefs.getBool('torrentNoticeSeen') ?? false;
   Future<bool> saveTorrentNoticeSeen() => _prefs.setBool('torrentNoticeSeen', true);
+
+  /// What playback does on mobile data. Spec: design/data-controls.md.
+  MeteredPlayback get meteredPlayback => MeteredPlayback.parse(_prefs.getString('meteredPlayback'));
+  Future<void> saveMeteredPlayback(MeteredPlayback mode) async {
+    if (!await _prefs.setString('meteredPlayback', mode.name)) throw StateError('Could not save mobile data preference');
+  }
 
   /// Measured playback speed in bytes per second, kept apart for Wi-Fi and metered networks.
   int? savedSpeed({required bool metered}) => _prefs.getInt(metered ? 'speedMetered' : 'speedWifi');

@@ -6,14 +6,17 @@ import 'tv_surface.dart';
 
 /// A decision stays reachable while its explanation scrolls.
 class FlickTaskPanel extends StatelessWidget {
-  const FlickTaskPanel({required this.title, required this.details, required this.actions, super.key});
+  const FlickTaskPanel({required this.title, required this.details, required this.actions, this.announce = false, super.key});
   final String title;
+
+  /// Reads the title aloud, for a panel the viewer didn't ask for.
+  final bool announce;
   final List<Widget> details, actions;
   @override
   Widget build(BuildContext context) => SafeArea(top: false, child: Padding(
     padding: const EdgeInsets.all(FlickTokens.pageGutter),
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Semantics(header: true, child: Row(children: [
+      Semantics(header: true, liveRegion: announce, child: Row(children: [
         const ExcludeSemantics(child: SlashMarker()), const SizedBox(width: FlickTokens.railGap),
         Expanded(child: Text(title, style: context.tv ? FlickTv.railHeading : FlickText.cardTitle)),
       ])),
