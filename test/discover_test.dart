@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/addons.dart';
 import 'package:flick/screens/discover.dart';
 import 'package:flick/state.dart';
@@ -272,7 +273,7 @@ void main() {
     expect(find.text('Nothing found for “film”'), findsNothing);
     expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
     fail = false;
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Nothing found for “film”'), findsOneWidget);
   });
@@ -284,7 +285,7 @@ void main() {
     expect(find.text('This addon took too long to respond. Try again.'), findsOneWidget);
     expect(find.textContaining("You're offline"), findsNothing);
     fail = false;
-    await tester.tap(find.text('Try again')); await tester.pumpAndSettle();
+    await tester.tap(find.text('Retry')); await tester.pumpAndSettle();
     expect(find.text('movie top 0'), findsOneWidget);
     expect(find.text('This addon took too long to respond. Try again.'), findsNothing);
   });
@@ -361,7 +362,7 @@ void main() {
     expect(find.text('Nothing found for “zzz”'), findsOneWidget);
     expect(find.text('movie top 9'), findsNothing);
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Clear search'));
+    await tester.tap(find.widgetWithText(FlickButton, 'Clear search'));
     await tester.pumpAndSettle();
 
     expect(find.text('Nothing found for “zzz”'), findsNothing);

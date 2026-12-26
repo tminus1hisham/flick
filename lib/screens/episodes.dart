@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../addons.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart' show FlickButton;
 import '../player_keys.dart' show playerTime;
 import '../state.dart' show device, history, settings;
 import '../theme.dart';
@@ -247,15 +249,13 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SizedBox(height: FlickTokens.minTouchTarget, child: Row(children: [
             Expanded(child: Text('Episodes', style: _tv ? FlickTv.railHeading : FlickText.railHeading)),
-            Tooltip(message: 'Close episodes', child: FocusFrame.button(iconOnly: true, semanticLabel: 'Close episodes',
-              onActivate: () => Navigator.pop(context),
-              child: const SizedBox.square(dimension: 48, child: Icon(Icons.close, size: 20)))),
+            FlickButton.icon(Icons.close, label: 'Close episodes', tooltip: 'Close episodes',
+              onPressed: () => Navigator.pop(context)),
           ])),
           const SizedBox(height: 4),
           _seasonPicker(seasons, videos.length),
           if (_error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Semantics(liveRegion: true, child: Text(_error!,
-              style: (_tv ? FlickTv.body : FlickText.body).copyWith(color: context.flick.danger)))),
+            child: FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: _error!)),
           const SizedBox(height: 12),
           divider,
         ])),

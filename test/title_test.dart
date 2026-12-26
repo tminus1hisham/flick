@@ -1,3 +1,4 @@
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/kit/choice.dart';
 
 import 'dart:async';
@@ -384,7 +385,7 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('Download torrent')), findsWidgets);
       expect(find.byTooltip('Download torrent'), findsNWidgets(2));
       expect(find.text('The.Kid.direct'), findsOneWidget);
-      expect(find.byTooltip('Download'), findsOneWidget);
+      expect(_downloadButton(), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
@@ -523,11 +524,11 @@ void main() {
         }),
         'movie');
 
-    expect(find.byTooltip('Download'), findsOneWidget);
+    expect(_downloadButton(), findsOneWidget);
     expect(find.bySemanticsLabel('Download'), findsOneWidget);
     // Step 04: torrent streams (incl. infoHash + url) download through the engine.
     expect(find.byTooltip('Download torrent'), findsNWidgets(2));
-    final size = tester.getSize(find.ancestor(of: find.byTooltip('Download'), matching: find.byType(IconButton)));
+    final size = tester.getSize(_downloadButton());
     expect(size.width, greaterThanOrEqualTo(48));
     expect(size.height, greaterThanOrEqualTo(48));
     semantics.dispose();
@@ -546,7 +547,7 @@ void main() {
         }),
         'movie');
 
-    await tester.tap(find.byTooltip('Download'));
+    await tester.tap(_downloadButton());
     await tester.pump();
 
     expect(fake.requests, hasLength(1));
@@ -555,14 +556,14 @@ void main() {
     expect(fake.requests.single.data.title, 'Rick and Morty');
     expect(fake.requests.single.data.playback.videoId, 'tt1');
     expect(find.text('Queuing…'), findsOneWidget);
-    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.download_outlined)).onPressed, isNull);
+    expect(tester.widget<FlickButton>(find.widgetWithIcon(FlickButton, Icons.download_outlined)).onPressed, isNull);
 
     fake.pending!.complete();
     await tester.pumpAndSettle();
 
     expect(find.text('Queued'), findsOneWidget);
     expect(find.text('Queuing…'), findsNothing);
-    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.check)).onPressed, isNull);
+    expect(tester.widget<FlickButton>(find.widgetWithIcon(FlickButton, Icons.check)).onPressed, isNull);
     expect(fake.requests, hasLength(1));
     expect(find.byType(TitleScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -578,13 +579,13 @@ void main() {
         }),
         'movie');
 
-    await tester.tap(find.byTooltip('Download'));
+    await tester.tap(_downloadButton());
     await tester.pumpAndSettle();
 
     expect(find.text("Couldn't queue download. Try again."), findsOneWidget);
     expect(find.text('Queued'), findsNothing);
     fake.fail = false;
-    await tester.tap(find.byTooltip('Download'));
+    await tester.tap(_downloadButton());
     await tester.pumpAndSettle();
 
     expect(fake.requests, hasLength(2));
@@ -606,7 +607,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: StreamsScreen(meta, video)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Download'));
+    await tester.tap(_downloadButton());
     await tester.pumpAndSettle();
 
     final p = fake.requests.single.data.playback;
@@ -649,3 +650,6 @@ void main() {
     expect(find.text('Rick and Morty · S4 E2'), findsOneWidget);
   });
 }
+
+/// The kit's button shows tooltips on desktop only, so find the download button by its `tooltip` property.
+Finder _downloadButton() => find.byWidgetPredicate((w) => w is FlickButton && w.tooltip == 'Download');

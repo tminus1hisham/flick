@@ -292,7 +292,7 @@ void main() {
       playback: titlePlayback(film), meta: film, suggestions: pending.future)));
     pending.completeError(StateError('offline'));
     await tester.pumpAndSettle();
-    expect(find.text('No recommendations available right now. You can watch again or head back.'), findsOneWidget);
+    expect(find.text('No recommendations right now. You can watch again or head back.'), findsOneWidget);
     expect(find.text('Back').hitTestable(), findsOneWidget);
     expect(find.text('Rewatch').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);

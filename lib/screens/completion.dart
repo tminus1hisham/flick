@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../addons.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../playback.dart';
 import '../state.dart';
 import '../suggestions.dart';
@@ -150,15 +152,15 @@ class _CompletionPanelState extends State<CompletionPanel> {
                         child: SizedBox(width: context.tv && !device.desktop ? 160 : 128, child: _suggestion(title)))]))),
               ],
               if (snapshot.connectionState == ConnectionState.done && featured == null)
-                Text('No recommendations available right now. You can watch again or head back.', style: FlickText.body),
+                const FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.empty, sentence: 'No recommendations right now. You can watch again or head back.'),
               const SizedBox(height: FlickTokens.railGap),
             ]))))),
-          if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: FlickText.body.copyWith(color: context.flick.danger))),
+          if (_error != null) FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: _error!),
           if (_busy) Semantics(liveRegion: true, child: Text('Opening title…', style: FlickText.body)),
           const SizedBox(height: FlickTokens.railGap),
           Wrap(spacing: FlickTokens.railGap, children: [
             replayAction(context, series ? 'Restart' : 'Rewatch', _busy || series && widget.meta == null ? null : _restart),
-            replayAction(context, 'Back', () => Navigator.pop(context), autofocus: true),
+            replayAction(context, 'Back', () => Navigator.pop(context), autofocus: true, kind: FlickButtonKind.quiet),
           ]),
         ]))),
       ]));

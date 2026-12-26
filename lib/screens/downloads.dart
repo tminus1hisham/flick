@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/material.dart';
 
-import '../kit/hover_icon.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../downloads.dart';
 import '../playback.dart';
 import '../kit/sheet.dart';
@@ -47,18 +48,12 @@ class DownloadsScreen extends StatelessWidget {
             if (downloads.torrentError)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Semantics(
-                    liveRegion: true,
-                    child: Text("Couldn't update torrent downloads. Check your connection and try again.",
-                        style: FlickText.metadata.copyWith(color: context.flick.warning)),
-                  ),
-                  TvControl(child: TextButton(
-                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                    onPressed: downloads.restoreTorrents,
-                    child: const Text('Try again'),
-                  )),
-                ]),
+                child: FlickNotice(
+                  sentence: "Couldn't update torrent downloads. Check your connection and try again.",
+                  glyph: LedgerGlyph.offline,
+                  layout: NoticeLayout.inline,
+                  actions: [FlickButton('Retry', onPressed: downloads.restoreTorrents)],
+                ),
               ),
             // Native rows are cards: they need the page gutter and a gap that the ledger rows carry themselves.
             for (final d in downloads.items)
@@ -152,9 +147,9 @@ class _DownloadRowState extends State<DownloadRow> {
         const SizedBox(height: 8),
         const Text('Removes this download from this device. Download it again to watch offline.', style: FlickText.body),
       ], actions: [
-        TextButton(autofocus: true, onPressed: () => Navigator.pop(panel, false), child: const Text('Cancel')),
-        TextButton.icon(onPressed: () => Navigator.pop(panel, true),
-          icon: const Icon(Icons.delete_outline, size: 20), label: const Text('Delete download')),
+        FlickButton('Cancel', kind: FlickButtonKind.quiet, autofocus: true, onPressed: () => Navigator.pop(panel, false)),
+        FlickButton('Delete download', kind: FlickButtonKind.danger, icon: Icons.delete_outline,
+          onPressed: () => Navigator.pop(panel, true)),
       ]));
     if (remove == true && mounted) await _delete();
   }
@@ -194,7 +189,7 @@ class _DownloadRowState extends State<DownloadRow> {
 
     return RevealArea(child: Padding(
       padding: EdgeInsets.symmetric(vertical: context.tv ? FlickTv.gridPad : 0),
-      child: TvControl(outline: true, child: InkWell(
+      child: TvControl(outline: true, child: InkWell( // stock:allow poster/row ripple, follow-up
       onTap: done && !_deleting ? _playStream : null,
       child: Container(
         padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 16, 4, 16),
@@ -258,36 +253,21 @@ class _DownloadRowState extends State<DownloadRow> {
             ),
           ),
           if (running && (torrent != null || r!.task.allowPause))
-            TvControl(child: HoverIcon(child: IconButton(
-              tooltip: 'Pause download',
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: const Icon(Icons.pause),
+            FlickButton.icon(Icons.pause, label: 'Pause download', tooltip: 'Pause download',
               onPressed: () async {
                 try { await downloads.pause(torrent ?? r!); }
                 catch (_) { if (mounted) setState(() => _error = 'Could not pause this download. Try again.'); }
-              },
-            ))),
+              }),
           // Tasks keep their own request headers, so they resume as they were queued.
           if (paused)
-            TvControl(child: HoverIcon(child: IconButton(
-              tooltip: 'Resume download',
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: const Icon(Icons.play_arrow),
+            FlickButton.icon(Icons.play_arrow, label: 'Resume download', tooltip: 'Resume download',
               onPressed: () async {
                 try { await downloads.resume(torrent ?? r!); }
                 catch (_) { if (mounted) setState(() => _error = 'Could not resume this download. Try again.'); }
-              },
-            ))),
-          // Same place and focus order as Pause/Resume; the danger fill makes it the obvious way out of a failure.
+              }),
+          // Same place and focus order as Pause/Resume; the fill makes it the obvious way out of a failure.
           if (status == TaskStatus.failed)
-            TvControl(child: HoverIcon(child: IconButton(
-              tooltip: 'Retry download',
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              style: IconButton.styleFrom(
-                foregroundColor: fc.danger,
-                backgroundColor: fc.danger.withValues(alpha: 0.14),
-              ),
-              icon: const Icon(Icons.refresh),
+            FlickButton.icon(Icons.refresh, kind: FlickButtonKind.secondary, label: 'Retry download', tooltip: 'Retry download',
               onPressed: () async {
                 try {
                   if (r != null) {
@@ -298,10 +278,9 @@ class _DownloadRowState extends State<DownloadRow> {
                 } catch (_) {
                   if (mounted) setState(() => _error = 'Could not retry this download. Try again.');
                 }
-              },
-            ))),
-          Builder(builder: (anchor) => TvControl(child: HoverIcon(child: IconButton(tooltip: 'More actions',
-            onPressed: _deleting ? null : () => _more(anchor), icon: const Icon(Icons.more_vert))))),
+              }),
+          Builder(builder: (anchor) => FlickButton.icon(Icons.more_vert, label: 'More actions', tooltip: 'More actions',
+            onPressed: _deleting ? null : () => _more(anchor))),
         ]),
       ),
     ))));

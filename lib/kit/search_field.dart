@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
-import 'hover_icon.dart';
+import 'pressable.dart';
 
 /// The one search field: Discover (phone and TV), Home and Anime share it.
 ///
@@ -146,17 +146,8 @@ class _FlickSearchFieldState extends State<FlickSearchField> {
                             opacity: hasText ? 1 : 0,
                             duration: fade,
                             curve: FlickTokens.curveIn,
-                            child: HoverIcon(
-                              child: IconButton(
-                                tooltip: 'Clear search',
-                                constraints: const BoxConstraints(
-                                  minWidth: FlickTokens.minTouchTarget,
-                                  minHeight: FlickTokens.minTouchTarget,
-                                ),
-                                onPressed: _clear,
-                                icon: const Icon(Icons.cancel_rounded, size: 20),
-                              ),
-                            ),
+                            child: FlickButton.icon(Icons.cancel_rounded,
+                              label: 'Clear search', tooltip: 'Clear search', onPressed: _clear),
                           ),
                         ),
                       ),

@@ -4,9 +4,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../backup.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../theme.dart';
 import '../kit/sheet.dart';
-import '../kit/tv_surface.dart';
 import '../state.dart';
 import 'backup_sheet.dart';
 import 'sources.dart';
@@ -158,21 +159,17 @@ class _BackupRowsState extends State<BackupRows> {
   /// so reduced motion leaves it out (as Settings' auto-skip row does).
   Widget _failure(({String message, VoidCallback? retry})? error) {
     final retry = error?.retry;
-    final line = error == null ? const SizedBox(width: double.infinity) : InlineFailure(
-      message: error.message,
+    final line = error == null ? const SizedBox(width: double.infinity) : FlickNotice(
+      layout: NoticeLayout.inline,
+      glyph: LedgerGlyph.source,
+      sentence: error.message,
       // Without its own Retry, the row's button above is the way to try again.
-      semanticLabel: retry == null ? null : '${error.message} Retry available.',
-      action: retry == null
-          ? const SizedBox.shrink()
-          : TvControl(child: TextButton(onPressed: retry, child: const Text('Retry'))),
+      actions: [if (retry != null) FlickButton('Retry', onPressed: retry)],
     );
     return MediaQuery.disableAnimationsOf(context)
         ? line
         : AnimatedSize(duration: FlickTokens.stateDuration, curve: FlickTokens.curveIn, alignment: Alignment.topLeft, child: line);
   }
-
-  Widget _label(String text) => MediaQuery.disableAnimationsOf(context) ? Text(text) : AnimatedSwitcher(
-    duration: FlickTokens.stateDuration, switchInCurve: FlickTokens.curveIn, child: Text(text, key: ValueKey(text)));
 
   @override
   Widget build(BuildContext context) {
@@ -183,17 +180,18 @@ class _BackupRowsState extends State<BackupRows> {
         title: 'Back up to a file',
         subtitle: _saving ?? _saved ?? 'My List, sources, history and settings.',
         crossfade: true,
-        trailing: TvControl(child: TextButton(onPressed: busy ? null : _backUp, child: const Text('Back up'))),
+        trailing: FlickButton('Back up', onPressed: busy ? null : _backUp),
       )),
       _failure(_saveError),
       Semantics(liveRegion: true, child: LedgerRow(
         title: 'Restore from a file',
         subtitle: _restoring ?? _restored ?? 'Replaces My List, sources, history and settings here.',
         crossfade: true,
-        trailing: TvControl(child: TextButton(
+        trailing: FlickButton(
+          undo ? 'Undo' : 'Restore',
+          kind: undo ? FlickButtonKind.quiet : FlickButtonKind.secondary,
           onPressed: busy ? null : undo ? _undoRestore : _pick,
-          child: _label(undo ? 'Undo' : 'Restore'),
-        )),
+        ),
       )),
       _failure(_restoreError),
     ]);

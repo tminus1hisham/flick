@@ -19,7 +19,7 @@ Follows `design/RULES.md`. Uses the existing Afterglow tokens and kit: no new di
 
 ## The setting
 
-**On mobile data**, a row in Settings' App stop beside Maximum quality (Playback has no room at 360×640), using the existing `_link` and `_choose` sheet. Persisted as `Settings.meteredPlayback`; a bad saved value reads as the default. A failed save keeps the old value and shows the existing inline failure with Retry.
+**On mobile data**, a row in Settings' App stop, inside the Maximum quality fold-out (Playback and App must both fit 360×640; placement to confirm), using the existing `_link` and `_choose` sheet. Persisted as `Settings.meteredPlayback`; a bad saved value reads as the default. A failed save keeps the old value and shows the existing inline failure with Retry.
 
 | Choice | Starting playback on metered | Wi-Fi drops during playback |
 |---|---|---|

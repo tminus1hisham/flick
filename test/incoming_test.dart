@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flick/addons.dart';
 import 'package:flick/incoming.dart';
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/screens/incoming.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -183,7 +184,7 @@ void main() {
       await pumpSheet(tester, const IncomingLink.unsupported('Nope.'));
       expect(find.text('Nope.'), findsOneWidget);
       expect(find.text('Close'), findsOneWidget);
-      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byWidgetPredicate((w) => w is FlickButton && w.kind == FlickButtonKind.primary), findsNothing);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(find.text('Nope.'), findsNothing);

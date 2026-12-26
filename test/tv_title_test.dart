@@ -142,7 +142,7 @@ void main() {
     metadata.completeError(AddonException(AddonError.unreachable));
     await tester.pumpAndSettle();
     expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
-    expect(focusedText(), 'Try again');
+    expect(focusedText(), 'Retry');
   });
 
   testWidgets('no stream sources opens on Add a source', (tester) async {

@@ -3,11 +3,11 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../kit/hover_icon.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/cached_image.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../kit/refresh.dart';
 import '../kit/route.dart';
 import '../kit/search_field.dart';
@@ -242,7 +242,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
       if (_searchOpen) Expanded(child: FlickSearchField(controller: _search, focusNode: _searchFocus,
         compact: context.tv, showClear: !context.tv,
         onChanged: _typed, onSubmitted: (text) { _searchTimer?.cancel(); setState(() => _query = text.trim()); },
-        trailing: HoverIcon(child: IconButton(tooltip: 'Close search', onPressed: _closeSearch, icon: const Icon(Icons.close))),
+        trailing: FlickButton.icon(Icons.close, label: 'Close search', tooltip: 'Close search', onPressed: _closeSearch),
       )),
       if (!context.tv) const CompanionButton(),
       MouseRegion(onEnter: device.desktop ? (_) => _openSearch(focus: false) : null,
@@ -277,6 +277,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     final featured = _type == 'series' ? series : movies;
     final rows = [?movies, ?series,
       ...catalogs.where((c) => c != movies && c != series)].where((c) => _type == null || c.type == _type).toList();
+    final inset = EdgeInsets.fromLTRB(context.tv ? FlickTv.gridPad : FlickTokens.pageGutter,
+      context.tv ? FlickTv.insetV : 8, context.tv ? FlickTv.insetH : FlickTokens.pageGutter, 0);
     return SafeArea(bottom: false, child: Actions(actions: {
       if (_searchOpen) DismissIntent: CallbackAction<DismissIntent>(onInvoke: (_) { _closeSearch(); return true; }),
     }, child: FocusTraversalGroup(
@@ -284,14 +286,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
       child: Column(children: [
         if (_searchOpen) MouseRegion(onEnter: (_) => _searchHover = true,
           onExit: (_) { _searchHover = false; _searchExit(); },
-          child: Padding(padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter), child: _header(context))),
+          // Where the scrolling header was, so the button that opened it stays under the pointer.
+          child: Padding(padding: inset, child: _header(context))),
         Expanded(key: const ValueKey('home-content'), child: Stack(children: [
         Offstage(offstage: _searchOpen && _query.isNotEmpty, child: FlickRefresh(onRefresh: _refresh,
         child: ListenableBuilder(listenable: saved, builder: (context, _) => ListView.builder(
         key: _viewportBounds,
         controller: _scroll,
-        padding: EdgeInsets.fromLTRB(context.tv ? FlickTv.gridPad : FlickTokens.pageGutter,
-          context.tv ? FlickTv.insetV : 8, context.tv ? FlickTv.insetH : FlickTokens.pageGutter, FlickTokens.sectionGap),
+        padding: inset.copyWith(top: _searchOpen ? 0 : null, bottom: FlickTokens.sectionGap),
         itemCount: 6 + rows.length,
         itemBuilder: (context, index) {
           if (index == 0) { return _searchOpen ? const SizedBox.shrink() : _header(context); }
@@ -428,7 +430,8 @@ class HomeAction extends StatelessWidget {
       : Semantics(button: true, label: iconOnly ? label : null, onTap: iconOnly ? onTap : null,
           excludeSemantics: iconOnly, child: Material(color: pill ? background.withValues(alpha: 0) : background,
           borderRadius: radius,
-          child: InkWell(borderRadius: radius, onTap: onTap, child: pill ? target : content)))));
+          child: InkWell( // stock:allow poster/row ripple, follow-up
+              borderRadius: radius, onTap: onTap, child: pill ? target : content)))));
     return context.tv && iconOnly ? Align(alignment: AlignmentDirectional.centerStart,
       widthFactor: 1, heightFactor: 1, child: control) : control;
   }

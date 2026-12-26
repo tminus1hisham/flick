@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
+import '../kit/pressable.dart';
 import '../theme.dart';
 
 /// Controls stay in safe bands; only the unobstructed video owns feed gestures.
@@ -25,10 +26,8 @@ class DramaPortraitControls extends StatefulWidget {
 class _DramaPortraitControlsState extends State<DramaPortraitControls> {
   double _drag = 0;
 
-  Widget _button(String label, IconData icon, VoidCallback callback) => IconButton(
-    tooltip: label, onPressed: widget.enabled ? callback : null,
-    constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-    icon: Icon(icon, color: FlickTokens.textPrimary));
+  Widget _button(String label, IconData icon, VoidCallback callback) =>
+    FlickButton.icon(icon, label: label, tooltip: label, onPressed: widget.enabled ? callback : null);
 
   @override
   Widget build(BuildContext context) => SafeArea(child: Stack(children: [
@@ -60,9 +59,7 @@ class _DramaPortraitControlsState extends State<DramaPortraitControls> {
     Positioned(top: 0, left: 0, right: 0, child: DecoratedBox(
       decoration: BoxDecoration(color: FlickTokens.background.withValues(alpha: .7)),
       child: Row(children: [
-        IconButton(tooltip: 'Back', onPressed: widget.onBack,
-          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-          icon: const Icon(Icons.arrow_back, color: FlickTokens.textPrimary)),
+        FlickButton.icon(Icons.arrow_back, label: 'Back', tooltip: 'Back', onPressed: widget.onBack),
         Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: FlickTokens.grid * 2),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickText.button),

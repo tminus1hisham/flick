@@ -8,12 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/kit/sidebar.dart';
 import 'package:flick/desktop_fullscreen.dart';
 import 'package:flick/kit/sheet.dart';
 import 'package:flick/player_keys.dart';
 import 'package:flick/screens/buffering.dart';
 import 'package:flick/screens/player_toast.dart';
+import 'package:flick/screens/playback_failure.dart';
 import 'package:flick/screens/skip_button.dart';
 import 'package:flick/screens/tv_player.dart';
 import 'package:flick/screens/volume.dart';
@@ -169,7 +171,8 @@ void main() {
     return harness;
   }
   String? focused() => FocusManager.instance.primaryFocus?.context
-      ?.findAncestorWidgetOfExactType<FocusFrame>()?.semanticLabel;
+      ?.findAncestorWidgetOfExactType<FocusFrame>()?.semanticLabel ??
+      FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FlickButton>()?.label;
   Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyEvent(key); await tester.pumpAndSettle();
   }
@@ -890,6 +893,34 @@ void main() {
     await key(tester, LogicalKeyboardKey.select);
     expect(h.currentState!.retry, 1);
   });
+
+  for (final reduced in [false, true]) {
+    testWidgets('the failure layer fades out over its exit${reduced ? ' (instantly with reduced motion)' : ''}', (tester) async {
+      device.tv = true;
+      addTearDown(() => device.tv = false);
+      final error = ValueNotifier<String?>('Failed');
+      addTearDown(error.dispose);
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: MediaQuery(
+        data: MediaQueryData(size: const Size(1280, 720), disableAnimations: reduced),
+        child: Scaffold(body: ValueListenableBuilder<String?>(valueListenable: error, builder: (context, e, _) => TvPlayerControls(
+          title: 'Severance', position: Duration.zero, duration: const Duration(minutes: 10), buffer: Duration.zero,
+          playing: true, panel: false, tracks: const SizedBox(), muted: false, onVolume: (_) async {},
+          buffering: (phase: BufferPhase.starting, progress: null), error: e,
+          onToggle: () {}, onSeek: (_) {}, onExit: () {}, onTracks: () {}, onCloseTracks: () {}, onRetry: () {}))))));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(PlaybackFailure), findsOneWidget);
+      error.value = null;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(find.byType(PlaybackFailure), reduced ? findsNothing : findsOneWidget);
+      if (!reduced) {
+        expect(find.descendant(of: find.byType(PlaybackFailure), matching: find.byType(IgnorePointer)), findsWidgets);
+        await tester.pump(FlickTokens.noticeExit);
+      }
+      expect(find.byType(PlaybackFailure), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('controls, Up Next and tracks fit 900x500 at 1.3x text', (tester) async {
     final h = await pump(tester, size: const Size(900, 500), scale: 1.3);

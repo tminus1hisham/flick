@@ -85,7 +85,7 @@ class _DownloadButtonState extends State<DownloadButton> {
               FlickTokens.controlRadius,
             ),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
+            child: InkWell( // stock:allow poster/row ripple, follow-up
               excludeFromSemantics: true,
               onTap: widget.onPressed,
               onHighlightChanged: (down) {

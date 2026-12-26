@@ -12,6 +12,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../kit/hover_icon.dart';
 import '../kit/route.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart' show FlickNotice, LedgerGlyph, NoticeLayout;
+import '../kit/pressable.dart' show FlickButton;
 import '../history.dart';
 import '../addons.dart' show Subtitle, dramaWaveId, DramaWaveException;
 import '../addons.dart' as catalog show Video, Meta;
@@ -63,6 +65,7 @@ import '../sleep_timer.dart';
 import 'sleep_row.dart';
 import '../widgets.dart';
 import 'buffering.dart';
+import 'playback_failure.dart';
 import '../kit/live_loading.dart';
 import 'seek.dart';
 import 'skip_button.dart';
@@ -4116,32 +4119,37 @@ class _PlayerScreenState extends State<PlayerScreen>
             ),
             position: const MaterialPositionIndicator(),
             actions: [
-              IconButton(
+              FlickButton.icon(
+                Icons.video_library_outlined,
+                label: 'Episodes',
                 tooltip: 'Episodes',
                 onPressed: _feedClear && widget.resolveEpisode != null
                     ? () => _showEpisodes(context)
                     : null,
-                icon: const Icon(Icons.video_library_outlined),
               ),
-              IconButton(
+              FlickButton.icon(
+                Icons.closed_caption_outlined,
+                label: 'Subtitles',
                 tooltip: 'Subtitles',
                 onPressed: _feedClear ? _openTracks : null,
-                icon: const Icon(Icons.closed_caption_outlined),
               ),
-              IconButton(
+              FlickButton.icon(
+                Icons.skip_next,
+                label: 'Next episode',
                 tooltip: 'Next episode',
                 onPressed: _feedClear ? () => _feedMove(1) : null,
-                icon: const Icon(Icons.skip_next),
               ),
-              IconButton(
+              FlickButton.icon(
+                Icons.fullscreen,
+                label: 'Fullscreen',
                 tooltip: 'Fullscreen',
                 onPressed: _feedClear ? () => state.enterFullscreen() : null,
-                icon: const Icon(Icons.fullscreen),
               ),
-              IconButton(
+              FlickButton.icon(
+                Icons.tune,
+                label: 'Player tools',
                 tooltip: 'Player tools',
                 onPressed: _feedClear ? () => _showTools(context) : null,
-                icon: const Icon(Icons.tune),
               ),
             ],
           ),
@@ -4340,9 +4348,9 @@ class _PlayerScreenState extends State<PlayerScreen>
               : Semantics(
                   label: 'Subtitles, $_activeSubtitle',
                   button: true,
-                  child: TextButton.icon(
+                  child: TextButton.icon(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                     focusNode: _entryFocus,
-                    style: TextButton.styleFrom(
+                    style: TextButton.styleFrom(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                       fixedSize: const Size(96, 48),
                       padding: EdgeInsets.zero,
                       foregroundColor: FlickTokens.textPrimary,
@@ -4358,7 +4366,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     ];
     final tools = Builder(
       builder: (routeContext) => HoverIcon(
-        child: IconButton(
+        child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
           tooltip: 'Player tools',
           onPressed: () => _showTools(routeContext),
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -4408,7 +4416,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (_hasQueue)
           Builder(
             builder: (routeContext) => HoverIcon(
-              child: IconButton(
+              child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                 tooltip: widget.live
                     ? 'Live queue and servers'
                     : 'Playback queue',
@@ -4425,9 +4433,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (!widget.live)
           StreamBuilder<double>(
             stream: _player.stream.rate,
-            builder: (context, _) => TextButton(
+            builder: (context, _) => TextButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
               focusNode: _speedEntryFocus,
-              style: TextButton.styleFrom(
+              style: TextButton.styleFrom(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                 foregroundColor: FlickTokens.textPrimary,
                 minimumSize: const Size(48, 48),
               ),
@@ -4444,7 +4452,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             // The controls reuse this widget after hiding, so read live state.
             final muted = _player.state.volume == 0;
             return HoverIcon(
-              child: IconButton(
+              child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                 tooltip: muted ? 'Volume (muted)' : 'Volume',
                 onPressed: () => _showVolume(context),
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -4454,7 +4462,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           },
         ),
         HoverIcon(
-          child: IconButton(
+          child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
             tooltip: 'Subtitles',
             focusNode: _portraitLive ? _entryFocus : null,
             onPressed: _openTracks,
@@ -4466,7 +4474,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (widget.resolveEpisode != null)
           Builder(
             builder: (routeContext) => HoverIcon(
-              child: IconButton(
+              child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                 tooltip: 'Episodes',
                 onPressed: () => _showEpisodes(routeContext),
                 icon: const Icon(Icons.video_library_outlined),
@@ -4491,7 +4499,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   stream: _player.stream.playing,
                   initialData: _player.state.playing,
                   builder: (_, playing) => HoverIcon(
-                    child: IconButton(
+                    child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
                       tooltip: 'Picture-in-picture',
                       onPressed: playing.data == true ? _enterPip : null,
                       icon: const Icon(Icons.picture_in_picture_alt),
@@ -4655,8 +4663,13 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ),
               ),
             ),
-          if (!_portraitLive && !_pip.active && _error != null)
-            Positioned.fill(child: _playbackFailure()),
+          Positioned.fill(
+            key: const ValueKey('failure-slot'),
+            child: FailureSlot(
+              show: !_portraitLive && !_pip.active && _error != null,
+              failure: _playbackFailure,
+            ),
+          ),
         ],
       ),
     );
@@ -4769,61 +4782,34 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
-  Widget _playbackFailure() => ColoredBox(
-    color: FlickTokens.background,
-    child: Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(FlickTokens.pageGutter),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.report_outlined, color: context.flick.danger),
-            if (widget.live && _retrying)
-              LiveLoading(
-                sport: _loadingSport!,
-                label: 'Opening live stream…',
-                compact: true,
-              ),
-            const SizedBox(height: 12),
-            const Text("Couldn't play this video"),
-            const SizedBox(height: 8),
-            const Text(
-              "The source didn't respond or the file can't be played.",
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              children: [
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: _retrying ? null : _retry,
-                  child: const Text('Retry'),
-                ),
-                TextButton(
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: widget.resumingExact
-                      ? () => Navigator.pop(context, const ChooseResumeServer())
-                      : widget.live && _hasQueue
-                      ? () => _showQueue(context)
-                      : () => Navigator.pop(context),
-                  child: Text(
-                    widget.resumingExact
-                        ? 'Choose another server'
-                        : widget.live && _hasQueue
-                        ? 'Choose another source'
-                        : 'Back',
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+  Widget _playbackFailure() {
+    final playback = widget.playback;
+    return PlaybackFailure(
+      cause: "The source didn't respond or the file can't be played.",
+      retrying: _retrying,
+      onRetry: _retry,
+      escapeLabel: widget.resumingExact
+          ? 'Choose another server'
+          : widget.live && _hasQueue
+          ? 'Choose another source'
+          : 'Back',
+      onEscape: widget.resumingExact
+          ? () => Navigator.pop(context, const ChooseResumeServer())
+          : widget.live && _hasQueue
+          ? () => _showQueue(context)
+          : () => Navigator.pop(context),
+      episode: failureEpisode(playback),
+      context: failureContext(playback),
+      poster: playback?.poster,
+      live: widget.live && _retrying
+          ? LiveLoading(
+              sport: _loadingSport!,
+              label: 'Opening live stream…',
+              compact: true,
+            )
+          : null,
+    );
+  }
 
   Widget _buildTv() => Scaffold(
     backgroundColor: FlickTokens.background,
@@ -4930,6 +4916,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                 panelShown: widget.panelShown,
                 panelHeld: _noticeOpen,
                 error: _error,
+                failureEpisode: failureEpisode(widget.playback),
+                failureContext: failureContext(widget.playback),
                 retrying: _retrying,
                 subtitlesOn: _activeSubtitle != 'Off',
                 onToggle: () => _player.playOrPause().catchError(_showError),
@@ -4991,6 +4979,18 @@ class _PlayerScreenState extends State<PlayerScreen>
     final language = _language ?? languages.firstOrNull;
     final active = _selected ?? _player.state.track.subtitle;
     final audio = _audioTracks;
+    Widget retryNotice(
+      String sentence,
+      String label,
+      VoidCallback? onTap,
+      LedgerGlyph glyph,
+    ) => FlickNotice(
+      sentence: sentence,
+      glyph: glyph,
+      layout: NoticeLayout.inline,
+      actions: [FlickButton(label, notice: true, onPressed: onTap)],
+    );
+
     Widget row(
       String label,
       VoidCallback? onTap, {
@@ -5209,12 +5209,13 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ),
                 if (audio.isEmpty) row('No alternate audio tracks', null),
                 if (_audioFailure != null)
-                  row(
+                  retryNotice(
+                    _audioFailure!,
                     'Retry audio',
                     _failedAudio == null
                         ? null
                         : () => _chooseAudio(_failedAudio!),
-                    detail: _audioFailure,
+                    LedgerGlyph.playback,
                   ),
               ] else ...[
                 row(
@@ -5250,26 +5251,33 @@ class _PlayerScreenState extends State<PlayerScreen>
                     child: Skeleton(height: 48),
                   ),
                 if (_catalogueError != null)
-                  row(
+                  retryNotice(
+                    _catalogueError!,
                     'Retry subtitles',
                     _fetchSubtitles,
-                    detail: _catalogueError,
+                    LedgerGlyph.source,
                   ),
                 if (_subtitleError != null)
-                  row('Retry subtitle file', () {
+                  retryNotice(_subtitleError!, 'Retry subtitle file', () {
                     if (_failed case final caption?) _choose(caption);
-                  }, detail: _subtitleError),
+                  }, LedgerGlyph.playback),
                 if (_notice != null)
-                  row(
+                  retryNotice(
+                    _notice!,
                     'Choose language',
                     languages.isEmpty ? null : () => _tvLanguages(true),
-                    detail: _notice,
+                    LedgerGlyph.empty,
                   ),
                 if (!_loading && _catalogueError == null && captions.isEmpty)
-                  row('Retry subtitles', () {
-                    _fetched = false;
-                    _fetchSubtitles();
-                  }, detail: 'No subtitles found for this episode'),
+                  retryNotice(
+                    'No subtitles found for this episode',
+                    'Retry subtitles',
+                    () {
+                      _fetched = false;
+                      _fetchSubtitles();
+                    },
+                    LedgerGlyph.empty,
+                  ),
                 for (final caption in captions.where((c) => c.lang == language))
                   row(
                     caption.label,
@@ -5355,7 +5363,7 @@ class _SeekButton extends StatelessWidget {
       return ExcludeSemantics(
         excluding: buffering.data ?? false,
         child: HoverIcon(
-          child: IconButton(
+          child: IconButton(  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
             tooltip: back ? 'Back 10 seconds' : 'Forward 10 seconds',
             onPressed: onPressed,
             iconSize: 28,
@@ -5443,7 +5451,7 @@ class _TopBar extends StatelessWidget {
               dimension: 48,
               child: BackButton(
                 color: FlickTokens.textPrimary,
-                style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+                style: IconButton.styleFrom(minimumSize: const Size.square(48)),  // stock:allow media_kit bar (out of scope, design/stock-brief.md)
               ),
             ),
             Expanded(

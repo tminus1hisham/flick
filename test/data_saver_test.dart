@@ -1,6 +1,6 @@
 import 'package:flick/addons.dart';
 import 'package:flick/data_saver.dart';
-import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/screens/settings.dart';
 import 'package:flick/screens/torrent_notice.dart';
 import 'package:flick/state.dart';
@@ -344,8 +344,8 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         for (final label in ['Not now', 'Play this one']) {
-          final target = find.ancestor(of: find.text(label), matching: tv ? find.byType(TvActionButton) : find.byWidgetPredicate((w) => w is ButtonStyleButton));
-          expect(tester.getSize(target.first).height, greaterThanOrEqualTo(48), reason: label);
+          final target = find.widgetWithText(FlickButton, label);
+          expect(tester.getSize(target).height, greaterThanOrEqualTo(48), reason: label);
         }
       });
     }

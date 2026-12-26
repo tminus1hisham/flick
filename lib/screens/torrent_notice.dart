@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data_saver.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart' show FlickButton, FlickButtonKind;
 import '../kit/sheet.dart';
 import '../kit/task_panel.dart';
 import '../state.dart';
@@ -60,17 +61,10 @@ class NoticeSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final tv = context.tv;
 
-    Widget button(String label, bool first) {
-      void activate() => Navigator.pop(context, first);
-
-      if (!tv) {
-        return first
-            ? FilledButton(onPressed: activate, child: Text(label))
-            : OutlinedButton(onPressed: activate, child: Text(label));
-      }
-
-      return TvActionButton(label, onActivate: activate, primary: first, autofocus: first);
-    }
+    FlickButton button(String label, bool first) => FlickButton(label,
+      kind: first ? FlickButtonKind.primary : FlickButtonKind.quiet,
+      autofocus: tv && first,
+      onPressed: () => Navigator.pop(context, first));
 
     return InitialFocus(child: FlickTaskPanel(title: title, announce: announce, details: [
       Text(body, style: (tv ? FlickTv.body : FlickText.body).copyWith(color: FlickTokens.textSecondary)),

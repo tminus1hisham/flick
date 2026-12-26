@@ -8,6 +8,7 @@ import 'package:flick/screens/backup.dart';
 import 'package:flick/screens/backup_sheet.dart';
 import 'package:flick/backup.dart';
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flutter/material.dart';
@@ -87,11 +88,11 @@ void main() {
     };
     Future<void> restoreFile(BuildContext _, String file, {bool commit = false}) async {
       picked = file;
-      await tester.tap(find.widgetWithText(TextButton, 'Restore'));
+      await tester.tap(find.widgetWithText(FlickButton, 'Restore'));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       if (!commit) return;
-      await tester.tap(find.widgetWithText(FilledButton, 'Restore'));
+      await tester.tap(find.widgetWithText(FlickButton, 'Restore').last);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
     }

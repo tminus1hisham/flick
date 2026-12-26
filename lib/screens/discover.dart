@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../kit/hover_icon.dart';
 import '../addons.dart';
 import '../history.dart';
 import '../kit/focus.dart';
+import '../kit/notice.dart';
+import '../kit/pressable.dart';
 import '../kit/choice.dart';
 import '../kit/refresh.dart';
 import '../kit/route.dart';
@@ -347,11 +348,10 @@ class _DiscoverScreenState extends State<BrowseScreen> {
         header: header,
         slivers: [
           SliverToBoxAdapter(
-            child: TvNotice(
-              Icons.search,
-              "Your sources can't search these titles.",
-              action: 'Clear search',
-              onAction: _clear,
+            child: FlickNotice(
+              glyph: LedgerGlyph.source,
+              sentence: "Your sources can't search these titles.",
+              actions: [FlickButton('Clear search', kind: FlickButtonKind.primary, onPressed: _clear)],
             ),
           ),
         ],
@@ -377,11 +377,10 @@ class _DiscoverScreenState extends State<BrowseScreen> {
         header: header,
         slivers: [
           SliverToBoxAdapter(
-            child: TvNotice(
-              Icons.video_library_outlined,
-              'No catalogs for this type yet.',
-              action: 'Add sources',
-              onAction: _addSources,
+            child: FlickNotice(
+              glyph: LedgerGlyph.empty,
+              sentence: 'No catalogs for this type yet.',
+              actions: [FlickButton('Add sources', kind: FlickButtonKind.primary, onPressed: _addSources)],
             ),
           ),
         ],
@@ -444,8 +443,8 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                       onClear: _clear,
                     ),
                   ),
-                  HoverIcon(child: IconButton(tooltip: 'Playback queue', onPressed: _queue, icon: const Icon(Icons.playlist_play))),
-                  HoverIcon(child: IconButton(tooltip: 'Viewing history', onPressed: _history, icon: const Icon(Icons.history))),
+                  FlickButton.icon(Icons.playlist_play, label: 'Playback queue', tooltip: 'Playback queue', onPressed: _queue),
+                  FlickButton.icon(Icons.history, label: 'Viewing history', tooltip: 'Viewing history', onPressed: _history),
                 ]),
               ),
               const SizedBox(height: 8),
@@ -512,8 +511,8 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                         // Keyed by the list so unfavouriting on Title shows here on return.
                         ? CatalogFeed.saved(favourites, key: ValueKey(favourites.map((f) => f.id).join(',')))
                         : selected == null
-                            ? FlickRefresh(onRefresh: () async { setState(() {}); },
-                                child: const CatalogNotice(Icons.video_library_outlined, 'No catalogs for this type yet.'))
+                            ? FlickRefresh(onRefresh: () async { setState(() {}); }, scrollable: false,
+                                child: const FlickNotice(glyph: LedgerGlyph.empty, sentence: 'No catalogs for this type yet.'))
                             : CatalogFeed(selected, key: ValueKey(_key(selected))),
                   ),
                   HeroMode(
@@ -521,9 +520,9 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                     child: !searching
                         ? const SizedBox.shrink()
                         : searchable.isEmpty
-                            ? FlickRefresh(onRefresh: () async { setState(() {}); },
-                                child: CatalogNotice(Icons.search, "Your sources can't search these titles.",
-                                  action: 'Clear search', onAction: _clear))
+                            ? FlickRefresh(onRefresh: () async { setState(() {}); }, scrollable: false,
+                                child: FlickNotice(glyph: LedgerGlyph.source, sentence: "Your sources can't search these titles.",
+                                  actions: [FlickButton('Clear search', kind: FlickButtonKind.primary, onPressed: _clear)]))
                             : CatalogFeed.search(searchable,
                                 query: _query, onClear: _clear,
                                 key: ValueKey((Object.hashAll(searchable.map(_key)), _query))),
@@ -551,7 +550,7 @@ class _Segment extends StatelessWidget {
           color: selected ? FlickTokens.surface2 : FlickTokens.background,
           borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
+          child: InkWell( // stock:allow poster/row ripple, follow-up
             onTap: selected ? null : onTap,
             child: Container(
               constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
@@ -912,20 +911,22 @@ class _CatalogFeedState extends State<CatalogFeed> {
 
     if (_items.isEmpty && _error != null) {
       slivers.add(SliverToBoxAdapter(
-        child: TvNotice(
-          Icons.report_outlined,
-          _errorMessage("Couldn't load these titles."),
-          action: 'Retry',
-          onAction: _more,
+        child: FlickNotice(
+          glyph: LedgerGlyph.source,
+          sentence: _errorMessage("Couldn't load these titles."),
+          actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _more)],
         ),
       ));
     } else if (_items.isEmpty && _done) {
       slivers.add(SliverToBoxAdapter(
-        child: TvNotice(
-          widget.query == null ? Icons.video_library_outlined : Icons.search,
-          widget.query == null ? 'No titles in this catalog yet.' : 'Nothing found for “${widget.query}”',
-          action: widget.query == null ? 'Add sources' : 'Clear search',
-          onAction: widget.query == null ? widget.onAddSources : widget.onClear,
+        child: FlickNotice(
+          glyph: widget.query == null ? LedgerGlyph.empty : null,
+          resultCount: widget.query == null ? null : 0,
+          sentence: widget.query == null ? 'No titles in this catalog yet.' : 'Nothing found for “${widget.query}”',
+          actions: [
+            if (widget.query == null ? widget.onAddSources : widget.onClear case final onAction?)
+              FlickButton(widget.query == null ? 'Add sources' : 'Clear search', kind: FlickButtonKind.primary, onPressed: onAction),
+          ],
         ),
       ));
     } else {
@@ -950,12 +951,11 @@ class _CatalogFeedState extends State<CatalogFeed> {
       }
       if (_items.isNotEmpty && _error != null) {
         slivers.add(SliverToBoxAdapter(
-          child: TvNotice(
-            Icons.report_outlined,
-            widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('Try again.')}" :
+          child: FlickNotice(
+            glyph: LedgerGlyph.source,
+            sentence: widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('')}".trim() :
                 _errorMessage("Couldn't load more titles."),
-            action: 'Retry',
-            onAction: _more,
+            actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _more)],
           ),
         ));
       }
@@ -1002,14 +1002,15 @@ class _CatalogFeedState extends State<CatalogFeed> {
 
         if (_items.isEmpty) {
           if (_error != null) {
-            return CatalogNotice(Icons.report_outlined, _errorMessage("Couldn't load these titles"),
-                action: 'Try again', onAction: _more);
+            return SingleChildScrollView(child: FlickNotice(glyph: LedgerGlyph.source,
+                sentence: _errorMessage("Couldn't load these titles"),
+                actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _more)]));
           }
           if (!_done) return GridSkeleton(padding: gutters, delegate: grid);
-          return widget.query == null
-              ? const CatalogNotice(Icons.video_library_outlined, 'No titles in this catalog yet.')
-              : CatalogNotice(Icons.search, 'Nothing found for “${widget.query}”',
-                  action: 'Clear search', onAction: widget.onClear);
+          return SingleChildScrollView(child: widget.query == null
+              ? const FlickNotice(glyph: LedgerGlyph.empty, sentence: 'No titles in this catalog yet.')
+              : FlickNotice(resultCount: 0, sentence: 'Nothing found for “${widget.query}”',
+                  actions: [FlickButton('Clear search', kind: FlickButtonKind.primary, onPressed: widget.onClear)]));
         }
         return NotificationListener<ScrollNotification>(
           onNotification: (n) {
@@ -1034,22 +1035,12 @@ class _CatalogFeedState extends State<CatalogFeed> {
               ),
             if (_error != null)
               SliverToBoxAdapter(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 12, FlickTokens.pageGutter, 0),
-                    child: Row(children: [
-                      const Icon(Icons.report_outlined, color: FlickTokens.textSecondary),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('Try again.')}" :
-                            _errorMessage("Couldn't load more titles"),
-                            style: FlickText.body),
-                      ),
-                      const SizedBox(width: 8),
-                      TextButton(onPressed: _more, child: const Text('Retry')),
-                    ]),
-                  ),
+                child: FlickNotice(
+                  glyph: LedgerGlyph.source,
+                  sentence: widget.searchCatalogs != null ? "Some sources couldn't be searched. ${_errorMessage('')}".trim() :
+                      _errorMessage("Couldn't load more titles"),
+                  layout: NoticeLayout.inline,
+                  actions: [FlickButton('Retry', onPressed: _more)],
                 ),
               ),
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -1085,7 +1076,7 @@ class _TvPoster extends StatelessWidget {
         onActivate: open,
         child: Material(
           type: MaterialType.transparency,
-          child: InkWell(
+          child: InkWell( // stock:allow poster/row ripple, follow-up
             canRequestFocus: false,
             excludeFromSemantics: true,
             borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
@@ -1196,7 +1187,7 @@ class _PosterState extends State<_Poster> {
           scale: !still && _pressed ? 0.97 : 1,
           duration: still ? Duration.zero : FlickTokens.stateDuration,
           curve: FlickTokens.curveIn,
-          child: InkWell(
+          child: InkWell( // stock:allow poster/row ripple, follow-up
             borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
             onTap: _open,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1226,67 +1217,3 @@ class _PosterState extends State<_Poster> {
   }
 }
 
-/// TV feedback is a sliver child, so it scrolls with the header and grid.
-class TvNotice extends StatelessWidget {
-  const TvNotice(this.icon, this.text, {this.action, this.onAction, super.key});
-  final IconData icon;
-  final String text;
-  final String? action;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        liveRegion: true,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(FlickTv.gridPad, 16, FlickTv.gridPad, 24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: device.desktop ? 24 : 32, color: FlickTokens.textSecondary),
-            const SizedBox(height: 12),
-            Text(text, style: FlickTv.body),
-            if (action != null && onAction != null) ...[
-              const SizedBox(height: 12),
-              // Becomes the target only when focus was lost: autofocus never takes it from a focused item.
-              FocusFrame.button(
-                autofocus: true,
-                onActivate: onAction,
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: FlickTokens.outline),
-                    borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-                  ),
-                  child: Text(action!, style: FlickTv.body),
-                ),
-              ),
-            ],
-          ]),
-        ),
-      );
-}
-
-/// A state that starts in the grid area: icon, sentence, optional action.
-class CatalogNotice extends StatelessWidget {
-  const CatalogNotice(this.icon, this.text, {this.action, this.onAction, super.key});
-  final IconData icon;
-  final String text;
-  final String? action;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(FlickTokens.pageGutter, 16, FlickTokens.pageGutter, 24),
-        child: Semantics(
-          liveRegion: true,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: device.desktop ? 24 : 32, color: FlickTokens.textSecondary),
-            const SizedBox(height: 12),
-            Text(text, style: FlickText.body),
-            if (action != null) ...[
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: onAction, child: Text(action!)),
-            ],
-          ]),
-        ),
-      );
-}

@@ -90,6 +90,20 @@ void main() {
     expect(restored.position('series', 'tt123:1:9'), Duration.zero);
   });
 
+  test('a later checkpoint without artwork keeps the poster and artwork an earlier one saved', () async {
+    final history = ViewingHistory();
+    await history.load();
+    await history.save(const WatchProgress(type: 'series', videoId: 'tt123:1:2', title: 'A title',
+      poster: 'https://img/p.jpg', artwork: 'https://img/a.jpg',
+      position: Duration(seconds: 100), duration: Duration(seconds: 1200)));
+    await history.save(progress(seconds: 450));
+    final restored = ViewingHistory();
+    await restored.load();
+    expect(restored.entries.single.poster, 'https://img/p.jpg');
+    expect(restored.entries.single.artwork, 'https://img/a.jpg');
+    expect(restored.position('series', 'tt123:1:2'), const Duration(seconds: 450));
+  });
+
   test('the same identity updates progress across online and offline sources', () async {
     final history = ViewingHistory();
     await history.load();

@@ -322,6 +322,15 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 - **Remaining (needs devices):** Bluetooth headset buttons, lock-screen/quick-settings controls and the notification's actions on Android 13+, the Android TV Now playing card; the Windows media flyout, keyboard media keys while unfocused and in PiP. Window placement when closing from PiP or fullscreen and after a GPU-reset relaunch. Hash-matched OpenSubtitles results for a real torrent and download, and that the tail read doesn't slow torrent startup. Time to first peers on the first torrent after launch, before and after. Whether the Android and Windows libmpv builds include dynaudnorm, and how it sounds. A real `flick.log` copied from the installed release. A TV place for the Hide spoilers switch that keeps the Title page's remote focus order; TalkBack/Narrator on the new controls.
 - **Done when:** the checks above pass; record evidence in `design/status-history.md`.
 
+### 38. Stock-widget redesign (Reel Ledger kit): device acceptance
+
+- **Implemented:** `FlickButton`/`Pressable` (press scale 0.97, no ripple, sprocket busy mark, focus plate) and `FlickNotice` (ledger glyph gutter, block/inline) replace every Material button, `ListTile`, `Card` and the old notices in `lib/screens` and `lib/kit`; Up Next redesign; `PlaybackFailure` layer in the phone and TV players. Guard: `test/stock_guard_test.dart`. Spec: `design/stock-spec.md`.
+- **Remaining on a phone:** press feel and haptics on every kind, TalkBack labels/hints on icon-only buttons and busy buttons, 1.3x text on notices (trail vs stack), the failure screen on a real failing source (Retry busy → recovered, server/source escape, Back), portrait and landscape.
+- **Remaining on TV:** remote focus and the focus plate on every migrated screen at viewing distance; the single-stop Sources user row, season-action row and live queue rows; Back from the failure layer.
+- **Remaining on Windows:** mouse hover and keyboard focus plate, tooltips on icon buttons, the desktop failure layer.
+- **Up Next:** a screen recording of counting → finding → idle (the critic asked for one), on phone and TV.
+- **Evidence:** `lib/kit/pressable.dart`, `lib/kit/notice.dart`, `lib/screens/upnext.dart`, `lib/screens/playback_failure.dart`, renders from `test/stock_export_test.dart` in `build/stock-visual/`.
+
 ## Scope notes
 
 Live multiview, movie playback queues and the live Queue/Server sidebar, favourites/watchlist, movie/series filtering, basic subtitle/audio selection, Up Next/autoplay, buffering feedback/source-switch guidance, download pause/resume/retry and picture-in-picture already exist and are intentionally absent as new-feature suggestions. The items above describe specific remaining gaps. Do not reintroduce removed accounts or Jellyfin based on obsolete handoff entries.

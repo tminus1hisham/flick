@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../kit/hover_icon.dart';
+import '../kit/notice.dart' show FlickNotice, LedgerGlyph;
+import '../kit/pressable.dart' show FlickButton, FlickButtonKind;
 import '../addons.dart' show Subtitle;
 import '../kit/route.dart';
 import '../kit/sheet.dart';
@@ -44,11 +45,8 @@ class MagnetButton extends StatelessWidget {
   const MagnetButton({super.key});
 
   @override
-  Widget build(BuildContext context) => TvControl(child: HoverIcon(child: IconButton(
-      icon: const Icon(Icons.add_link),
-      tooltip: 'Stream a link',
-      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      onPressed: () => openMagnet(context))));
+  Widget build(BuildContext context) =>
+      FlickButton.icon(Icons.add_link, label: 'Stream a link', tooltip: 'Stream a link', onPressed: () => openMagnet(context));
 }
 
 class _MagnetDialog extends StatefulWidget {
@@ -106,16 +104,8 @@ class _MagnetDialogState extends State<_MagnetDialog> {
             )),
             const SizedBox(height: 16),
             Wrap(spacing: 12, children: [
-              TvControl(child: TextButton(
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: _close,
-                child: const Text('Cancel'),
-              )),
-              TvControl(child: FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: _submit,
-                child: const Text('Continue'),
-              )),
+              FlickButton('Cancel', kind: FlickButtonKind.quiet, onPressed: _close),
+              FlickButton('Continue', kind: FlickButtonKind.primary, onPressed: _submit),
             ]),
           ],
         ),
@@ -358,27 +348,22 @@ class _TorrentScreenState extends State<TorrentScreen> {
           if (_opening) return;
           if (_error != null) { await _retry(); } else { await _refresh(); }
         }, child: error != null
-          ? _Notice(
-              icon: Icons.report_outlined,
-              title: widget.download ? "Couldn't download this torrent" : "Couldn't play this torrent",
-              detail: error is PlatformException ? error.message ?? error.code : '$error',
-              danger: true,
-              action: Wrap(spacing: 12, children: [
-                TvControl(child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-                    onPressed: _retry, child: const Text('Retry'))),
-                TvControl(child: TextButton(
-                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Choose another source'))),
-              ]),
-            )
+          ? _centred(FlickNotice(
+              sentence: widget.download ? "Couldn't download this torrent" : "Couldn't play this torrent",
+              cause: error is PlatformException ? error.message ?? error.code : '$error',
+              glyph: LedgerGlyph.playback,
+              actions: [
+                FlickButton('Retry', kind: FlickButtonKind.primary, notice: true, onPressed: _retry),
+                FlickButton('Choose another source', kind: FlickButtonKind.quiet, notice: true,
+                    onPressed: () => Navigator.pop(context)),
+              ],
+            ))
           : files != null && files.isEmpty
-              ? const _Notice(
-                  icon: Icons.movie_outlined,
-                  title: 'No playable video in this torrent',
-                  detail: 'It has no video files the player can stream.',
-                )
+              ? _centred(const FlickNotice(
+                  sentence: 'No playable video in this torrent',
+                  cause: 'It has no video files the player can stream.',
+                  glyph: LedgerGlyph.noStreams,
+                ))
               : ListView(
                   padding: const EdgeInsets.fromLTRB(
                       FlickTokens.pageGutter, 8, FlickTokens.pageGutter, FlickTokens.sectionGap),
@@ -514,7 +499,7 @@ class _FileRow extends StatelessWidget {
       button: true,
       enabled: onTap != null,
       label: '${download ? 'Download' : 'Play'} ${label ?? file.name}, ${_size(file.size)}${suggested ? ', suggested' : ''}',
-      child: RevealArea(child: TvControl(child: InkWell(
+      child: RevealArea(child: TvControl(child: InkWell( // stock:allow poster/row ripple, follow-up
         onTap: onTap,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: context.tv ? 88 : 56),
@@ -569,41 +554,9 @@ class _FileRow extends StatelessWidget {
   }
 }
 
-/// Centred empty or error state: icon plus a written label, never colour alone.
-class _Notice extends StatelessWidget {
-  const _Notice(
-      {required this.icon, required this.title, this.detail, this.danger = false, this.action});
-  final IconData icon;
-  final String title;
-  final String? detail;
-  final bool danger;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final secondary = Theme.of(context).colorScheme.onSurfaceVariant;
-    final tone = danger ? context.flick.danger : secondary;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(FlickTokens.pageGutter),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 32, color: tone),
-          const SizedBox(height: 12),
-          Text(title,
-              textAlign: TextAlign.center,
-              style: t.titleMedium?.copyWith(color: danger ? tone : null)),
-          if (detail != null) ...[
-            const SizedBox(height: 8),
-            Text(detail!,
-                textAlign: TextAlign.center, style: t.bodyMedium?.copyWith(color: secondary)),
-          ],
-          if (action != null) ...[const SizedBox(height: 16), action!],
-        ]),
-      ),
-    );
-  }
-}
+/// A notice alone on the screen; scrolls so pull to refresh still works.
+Widget _centred(Widget notice) => Center(
+    child: SingleChildScrollView(padding: const EdgeInsets.all(FlickTokens.pageGutter), child: notice));
 
 String _size(int bytes) => bytes >= 1 << 30
     ? '${(bytes / (1 << 30)).toStringAsFixed(2)} GB'

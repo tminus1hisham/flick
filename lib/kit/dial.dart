@@ -462,7 +462,7 @@ class _SettingsStopState extends State<_SettingsStop> {
             )
           : Material(
               type: MaterialType.transparency,
-              child: InkWell(
+              child: InkWell( // stock:allow poster/row ripple, follow-up
                 focusNode: _node,
                 onTap: widget.onSelect,
                 excludeFromSemantics: true,
