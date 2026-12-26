@@ -3,9 +3,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flick/addons.dart';
+import 'package:flick/playback.dart' show Playback;
+import 'package:flick/state.dart' show addons, device;
+import 'package:flick/stream_start.dart';
 import 'package:flick/torrent.dart';
 import 'package:flick/torrent_engine.dart';
-import 'package:flick/state.dart' show device;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +35,9 @@ class _Bridge {
   final String dir;
   final have = Uint8List(17);
   final calls = <MethodCall>[];
+
+  /// Status polls still to answer with no peers connected.
+  int noPeerPolls = 0;
   String? badPath;
 
   List<Map<Object?, Object?>> get deadlines =>
@@ -56,7 +62,7 @@ class _Bridge {
           ],
         };
       case 'status':
-        return {'peers': 3, 'rate': 2048, 'hasMetadata': true, 'error': null};
+        return {'peers': noPeerPolls-- > 0 ? 0 : 3, 'rate': 2048, 'hasMetadata': true, 'error': null};
       case 'pieces':
         return Uint8List.fromList(have);
       default:
@@ -99,6 +105,12 @@ Future<({int status, Map<String, String> headers, Uint8List body})> _get(String 
     headers: {for (final l in lines.skip(1)) l.substring(0, l.indexOf(':')).toLowerCase(): l.substring(l.indexOf(':') + 1).trim()},
     body: all.sublist(end + 4),
   );
+}
+
+/// No fallback sources, so a dropped torrent ends the start instead of asking the network.
+class _NoSources extends Addons {
+  @override
+  List<Addon> autoSources(String type, String videoId) => const [];
 }
 
 void main() {
@@ -361,6 +373,24 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(paths, null);
     }
+  });
+
+  test('a torrent with metadata and no peer yet stays in the race until a peer connects', () async {
+    bridge.noPeerPolls = 3;
+    addons = _NoSources();
+    addTearDown(() => addons = Addons());
+    const Playback movie = (title: 'Film', subtitle: null, logo: null, poster: null, type: 'movie', videoId: 'tt1',
+        season: null, episode: null, scope: null, meta: null);
+    final AddonStream tapped = (name: 'Source', title: 'Film', infoHash: '0123456789abcdef0123456789abcdef01234567',
+        fileIdx: 0, url: null, externalUrl: null, trackers: const [], filename: null, headers: const {},
+        subtitles: const [], videoSize: null, videoHash: null, bingeGroup: null);
+    final started = await StreamStarter(movie, first: tapped,
+        addon: Addon({'id': 'org.test', 'name': 'Test', 'resources': const []}, 'https://example.invalid'),
+        engine: () async => engine, dir: () async => (path: dir.path, delete: () async {}),
+        window: const Duration(seconds: 5), poll: const Duration(milliseconds: 1)).start();
+    expect(started?.torrent?.id, 7, reason: 'the race waits for a peer');
+    expect(bridge.calls.where((c) => c.method == 'status').length, greaterThan(3));
+    expect(bridge.calls.where((c) => c.method == 'remove'), isEmpty);
   });
 
   test('off Android torrentEngine() is the shared Dart engine', () async {
