@@ -332,6 +332,15 @@ class SlashMarker extends StatelessWidget {
   }
 }
 
+/// Half the room a pill's slash and its gap take: one on each side keeps an unselected label in the middle, at the
+/// width it has when selected.
+class HalfSlash extends StatelessWidget {
+  const HalfSlash({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(right: 4), child: ClipRect(child: Align(
+    widthFactor: .5, child: Visibility.maintain(visible: false, child: const SlashMarker()))));
+}
+
 class _SlashPainter extends CustomPainter {
   const _SlashPainter();
 
@@ -360,8 +369,11 @@ class FocusMemory {
 /// Marks [child]'s focusables as the initial target of the enclosing tab or screen scope: [enterScope] lands
 /// on the first of them when the scope has nothing remembered.
 class InitialFocus extends StatelessWidget {
-  const InitialFocus({required this.child, super.key});
+  const InitialFocus({required this.child, this.enabled = true, super.key});
   final Widget child;
+
+  /// Off without leaving the tree, so what is focused inside keeps its place.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) => child;
@@ -376,7 +388,7 @@ void enterScope(FocusScopeNode scope) {
   final remembered = scope.focusedChild;
   final target = remembered != null && !_isText(remembered)
       ? remembered
-      : nodes.where((n) => n.context?.findAncestorWidgetOfExactType<InitialFocus>() != null).firstOrNull ??
+      : nodes.where((n) => n.context?.findAncestorWidgetOfExactType<InitialFocus>()?.enabled == true).firstOrNull ??
           nodes.firstOrNull;
   target?.requestFocus();
 }

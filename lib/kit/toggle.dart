@@ -52,10 +52,8 @@ class _ToggleActionState extends State<ToggleAction> {
     final label = on ? widget.onLabel : widget.label;
     final color = !enabled
         ? FlickTokens.textSecondary
-        : on
-            // With a caption, the filled icon and the words say it, and red stays the page's main button's.
-            ? widget.caption == null ? FlickTokens.accent : FlickTokens.textPrimary
-            : FlickTokens.textPrimary;
+        // On is the filled icon and its words; red stays the page's main button's.
+        : FlickTokens.textPrimary;
 
     return FlickTooltip(message: label, child: Semantics(
       container: true,

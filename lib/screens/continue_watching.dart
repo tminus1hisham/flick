@@ -36,13 +36,14 @@ class ContinueWatching extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(listenable: history, builder: (context, _) {
     final entries = shown(type);
     if (entries.isEmpty) return const SizedBox.shrink();
-    // Home's list already has the phone's page gutter.
-    final gutter = context.tv ? (home ? 8.0 : FlickTv.gridPad) : home ? 0.0 : FlickTokens.pageGutter;
+    final gutter = context.tv ? (home ? 8.0 : FlickTv.gridPad) : FlickTokens.pageGutter;
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: home && context.tv ? FlickTokens.sectionGap / 2 : FlickTokens.railGap),
+      // On the phone's Home the row's own 12 below makes this the section gap.
+      padding: home && !context.tv ? const EdgeInsets.only(bottom: FlickTokens.sectionGap - FlickTokens.railGap)
+        : EdgeInsets.symmetric(vertical: home ? FlickTokens.sectionGap / 2 : FlickTokens.railGap),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(padding: EdgeInsets.symmetric(horizontal: gutter),
-          child: Text('Continue Watching', style: context.tv ? (home ? FlickHome.heading : FlickTv.railHeading) : FlickText.railHeading)),
+          child: Semantics(header: true, child: Text('Continue Watching', style: context.tv ? (home ? FlickHome.heading : FlickTv.railHeading) : FlickText.railHeading))),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: gutter,
@@ -51,8 +52,10 @@ class ContinueWatching extends StatelessWidget {
             key: ValueKey(progress.key), padding: const EdgeInsets.only(right: FlickTokens.railGap),
             child: Builder(builder: (context) {
               void open() => Navigator.push(context, MaterialPageRoute(builder: (_) => WatchSourcesScreen(progress)));
-              final label = '${progress.title}, ${progress.subtitle ?? ''}, '
-                  '${progress.isNext ? 'next episode' : 'resume at ${playerTime(progress.position)}'}';
+              final kind = progress.subtitle ?? (progress.type == 'movie' ? 'Movie' : 'Series');
+              final left = progress.isNext ? 'Next episode' : progress.duration > Duration.zero
+                  ? '${playerTime(progress.duration - progress.position)} left' : 'Resume · ${playerTime(progress.position)}';
+              final label = [progress.title, kind, left].join(', ');
               final content = Container(
                 width: context.tv ? 320 : 260,
                 clipBehavior: Clip.antiAlias,
@@ -79,12 +82,10 @@ class ContinueWatching extends StatelessWidget {
                   Text(progress.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: context.tv ? FlickTv.body.copyWith(fontWeight: FontWeight.w700) : FlickText.cardTitle),
                   const SizedBox(height: FlickTokens.grid),
-                  Text(progress.subtitle ?? (progress.type == 'movie' ? 'Movie' : 'Series'), maxLines: 1,
+                  Text(kind, maxLines: 1,
                     overflow: TextOverflow.ellipsis, style: context.tv ? FlickTv.meta : FlickText.metadata),
                   const SizedBox(height: FlickTokens.grid),
-                  Text(progress.isNext ? 'Next episode' : progress.duration > Duration.zero
-                      ? '${playerTime(progress.duration - progress.position)} left' : 'Resume · ${playerTime(progress.position)}',
-                    style: context.tv ? FlickTv.meta : FlickText.metadata),
+                  Text(left, style: context.tv ? FlickTv.meta : FlickText.metadata),
                   ])),
                 ]),
               );

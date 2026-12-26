@@ -1,5 +1,6 @@
 import 'package:flick/kit/notice.dart';
 import 'package:flick/kit/pressable.dart';
+import 'package:flick/kit/progress.dart';
 import 'package:flick/kit/choice.dart';
 
 import 'dart:async';
@@ -19,6 +20,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// A row's release name may break after its dots and dashes.
+Finder _release(String name) => find.text(name.replaceAllMapped(RegExp(r'[.\-_](?=\w)'), (m) => '${m[0]}\u200B'));
 
 class _Addon implements Addon {
   @override
@@ -366,7 +370,7 @@ void main() {
         'movie');
 
     expect(find.text('Northstar'), findsWidgets); // group heading + filter chip
-    expect(find.text('The.Kid.1921.1080p'), findsOneWidget);
+    expect(_release('The.Kid.1921.1080p'), findsOneWidget);
     expect(find.text("Open Reel didn't answer"), findsOneWidget);
     expect(find.text('Check your connection.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
@@ -384,11 +388,11 @@ void main() {
           }),
           'movie');
 
-      expect(find.text('The.Kid.1921.1080p'), findsOneWidget);
+      expect(_release('The.Kid.1921.1080p'), findsOneWidget);
       expect(find.textContaining('need the Android app'), findsNothing);
       expect(find.bySemanticsLabel(RegExp('Download torrent')), findsWidgets);
       expect(find.byTooltip('Download torrent'), findsNWidgets(2));
-      expect(find.text('The.Kid.direct'), findsOneWidget);
+      expect(_release('The.Kid.direct'), findsOneWidget);
       expect(_downloadButton(), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -406,10 +410,10 @@ void main() {
           }),
           'movie');
 
-      expect(find.text('The.Kid.1921.1080p'), findsNothing);
+      expect(_release('The.Kid.1921.1080p'), findsNothing);
       expect(find.text('2 torrent streams need the Android app'), findsOneWidget);
       expect(find.text('Nothing found'), findsNothing);
-      expect(find.text('The.Kid.direct'), findsOneWidget);
+      expect(_release('The.Kid.direct'), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
@@ -680,6 +684,16 @@ void main() {
       expect(mainPlay(show), isNull, reason: 'the third episode has not aired');
     });
 
+    testWidgets('Resume shows how far the film got and what is left', (tester) async {
+      addons = _Addons(_meta('movie'), sources: [_Addon('Northstar')], results: {'Northstar': [_stream('Film 1080p')]});
+      await history.save(at('movie', 'tt1', const Duration(minutes: 15)));
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: const TitleScreen(
+        (id: 'tt1', type: 'movie', name: 'Film', poster: null, scope: null, releaseInfo: null))));
+      await tester.pumpAndSettle();
+      expect(find.text('45:00 left'), findsOneWidget);
+      expect(tester.widget<FlickProgress>(find.byType(FlickProgress)).value, 0.25);
+    });
+
     test('nothing without a source that can start by itself', () {
       addons = _Addons(_meta('movie'));
       expect(mainPlay(_meta('movie')), isNull);
@@ -697,7 +711,7 @@ void main() {
           logo: null, description: 'What happens in it. ' * 30, scope: null, releaseInfo: '2013', runtime: '148 min',
           imdbRating: '8.8', credits: (directors: ['Ada Example'], cast: ['Ben Example', 'Cy Example']),
           genres: const ['Action'], trailers: const <Trailer>[], videos: const <Video>[]);
-        addons = _Addons(film, sources: [_Addon('Northstar')], results: {'Northstar': <AddonStream>[]});
+        addons = _Addons(film, sources: [_Addon('Northstar')], results: {'Northstar': [_stream('Film 1080p')]});
         await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: const TitleScreen(
           (id: 'tt1', type: 'movie', name: 'Film', poster: null, scope: null, releaseInfo: null))));
         await tester.pumpAndSettle();

@@ -1,5 +1,14 @@
 # Flick: work history
 
+## Home and Title: the critic's second round (2026-12-27, branch `browse-refresh`)
+
+- **Round 2 (on commit 58850dc, approved by the user): Home FAIL, Title FAIL** (`design/critic/title-home.md`). Lowest scores were motion 5 on both and theme 5 on Title. The user then asked for everything it found to be fixed. No third round has run, so neither page has passed.
+- **Motion:** the featured artwork travels from Home to the Title page's backdrop and back, over a fade instead of the platform's push. The carousel decodes the next artwork first and waits for it, 300 ms at most.
+- **Title:** Play hides when every source answered with nothing, and TV focus moves to Refresh streams. Resume shows the played bar and what is left. On TV and Windows the backdrop sits behind the left pane. Dark discs behind Back, Cast and Sources. Pill chips, one left edge in the right pane, 78 dp episode rows, release names that break at their dots.
+- **Home:** phone rows run to the screen's edge with smaller captions and even gaps; row names are headings and See all says of what; TV without history starts on Watch Now.
+- **Checks:** all 1,831 Flutter tests (four parallel groups, `build/int/crit2full-g*.log` in the main checkout), app/test analysis, design gates with zero violations. The new behaviour tests were each seen to fail with their fix broken. Renders of every state on phone, TV and Windows at 1.0x and 1.3x, plus Home to Title on all three (`build/browse-refresh-visual/`). Windows release and debug APK builds pass (`build/int/critic2b-*.log`).
+- **Not checked:** a real window, phone, TV, TalkBack, Narrator or a recording of the motion (`improvements.md` item 45). No merge, push or installation.
+
 ## Title page, Home, Live and Search (2026-12-26, branch `browse-refresh`)
 
 Chosen by the user from eight ideas ranked with Codex. Specs: `design/title-home.md`, `design/live-search.md`.

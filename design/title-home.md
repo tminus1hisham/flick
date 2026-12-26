@@ -21,12 +21,19 @@ With nothing unfinished the hero comes straight after the header. Movies and Sho
 - Carousel, TV and Windows: keeps previous, next and pause.
 - My List has See all, which opens Browse on My List.
 - Continue Watching card: three lines (title; episode or Movie; what is left). The played bar ends in the slash.
+- Rows on the phone run to the screen's edge. Poster captions are `metadata`, two lines only where a title in the row needs them.
+- Row names are headings to a screen reader, and See all says of what.
+- TV focus, nothing unfinished: Search while the featured titles load, then Watch Now unless the viewer has moved.
 
 ## Title
 Order: artwork, name, facts, main button, secondary actions, synopsis, then All sources (film) or episodes (series).
 
 - Main button: Play, Resume 12:34, Play S1 E4, Resume S1 E4. It starts playback; it never opens a list.
-  Hidden when no source can be chosen automatically. While the details load, a skeleton holds its place.
+  Hidden when no source can be chosen automatically, or when every source has answered with nothing to play. A failed source may
+  still have it, so the button stays. On TV its focus goes to the list (Refresh streams); it comes back without taking focus.
+  While the details load, a skeleton holds its place.
+- Under Resume: the played bar with its slash, and what is left.
+- Buttons on the artwork stand on a 40 dp dark disc; on the phone it fades as the artwork scrolls away.
 - Secondary: My List, Like, Trailer (if there is one), Restart once a film or show has been started, Rewatch for a finished film.
 - Facts line: IMDb rating, year, runtime or Series. Below it: Director and Cast names, when the source sends them.
 - Synopsis: three lines on the phone; a press shows the rest in place. TV: as many lines as fit; Select on a cut one opens all of it.
@@ -34,6 +41,8 @@ Order: artwork, name, facts, main button, secondary actions, synopsis, then All 
 - Where a source below starts: chips "From 1:02:05" and "From the beginning", only with a saved position.
 - Film sources: heading All sources. Sources that answered with nothing get no filter chip and become one quiet line at the end:
   "No streams from WatchHub, Public Domain Movies". A failed source keeps its own Retry.
+- Filter and season chips: 32 dp pills in 48 dp targets, as on Home. A source that failed reads "Comet · no answer".
+- TV shows the focused action's name after the icons. On and off are filled and outlined icons, never red.
 - TV focus starts on the main button when it exists, otherwise where it starts today. Right goes to what is beside it.
 
 ## States
@@ -49,7 +58,10 @@ Order: artwork, name, facts, main button, secondary actions, synopsis, then All 
 - 48 dp targets, press feedback from the kit, haptics only on My List and Like when saved.
 - White outline only on title cards and episode rows. The slash means selected or reached, never focused.
 - Reduced motion: no slash movement, no carousel rotation. A screen reader also stops the rotation.
-- Carousel: artwork and words crossfade; the buttons stay put.
+- Carousel: artwork crossfades; one title's words leave before the next one's arrive; the buttons stay put. A press waits for the
+  next picture, 300 ms at most.
+- Home to Title (280 ms): Home goes dark, the featured artwork travels to the backdrop and dissolves into it, the page comes up.
+  The same way back. Other posters open on the fade alone. Reduced motion: at once.
 - Allowed to scroll: both pages. The main button must be visible without scrolling at 360x640, 1.0x and 1.3x text.
 
 ## Applied guidelines
@@ -73,8 +85,10 @@ Title, phone: backdrop, 80x120 poster beside the name and facts, 16, main button
 24 dp icons over captions in equal columns, 12, synopsis, credits, genres. Main button bottom at 1.0x with a 24 dp status
 bar: 24 + 68 + 120 + 16 + 48 = 276 of 640. A name and facts taller than the poster push it down by the difference.
 
-Title, TV and Windows: left pane 264: artwork (100 to 148), name (two lines), facts (one line), main button, secondary icons,
+Title, TV and Windows: the backdrop runs from the screen's corner to the end of the left pane, 16:9, fading out to the right and
+below. Left pane 264: a gap over the artwork (100 to 148), name (two lines), facts (one line), main button, secondary icons,
 then synopsis and credits in what height is left. The synopsis keeps two lines; credits go first, never the buttons.
+Right pane: headings, chips, rows and the saga strip share one left edge (430 on TV). Episode rows are 78 apart. Windows lists stop at 720.
 
 Reached slash: the mark's slash, 12 high, standing on the 4 dp track at the end of the played part.
 
@@ -87,11 +101,12 @@ Reached slash: the mark's slash, 12 high, standing on the 4 dp track at the end 
 - Opt-in trailer previews on Home stay, and so do the kit's button haptics.
 
 ## Design critic
-Round 1 (2026-12-26, commit a94915c): Home FAIL, Title FAIL. Report: `design/critic/title-home.md`. Most findings are fixed;
-no second round has run, so neither page has passed. Not done, on purpose:
-- The poster does not fly from Home to Title (Home 3): it needs its own tags on every row, for one transition.
-- Phone rows stop at the page gutter instead of the screen edge (Home 12), and poster captions keep their size (Home 13).
-- The slash does not slide between dots or pills (Home 2).
-- TV focus on the main button stays quiet (Title 7): the user asked for quiet highlights in November.
-- The name stays text and the poster stays (Title 8).
+Two rounds, both Home FAIL and Title FAIL. **Neither page has passed.** Reports: `design/critic/title-home-round1.md` (commit
+a94915c) and `design/critic/title-home.md` (round 2, commit 58850dc). Every round 2 finding that kept a score below 8 is fixed, and
+so is its optional polish; no third round has looked at the result. Left as they are, on purpose:
+- Opening a poster from a row fades; only the featured artwork travels.
+- The slash does not slide between dots or pills.
+- TV focus on the main button stays quiet: the user asked for quiet highlights in November.
+- The name stays text and the phone keeps its poster.
 - Skeletons and the TV panes swap without a crossfade.
+- A notice on TV keeps the shared kit's wide gutter, so its mark stands inside the pane's edge.

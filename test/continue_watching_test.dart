@@ -277,14 +277,14 @@ void main() {
       expect(find.textContaining('Resume'), findsNothing);
       if (tv) {
         final frame = tester.widget<FocusFrame>(find.widgetWithText(FocusFrame, 'Next episode').first);
-        expect(frame.semanticLabel, 'Saved title, Saved episode, next episode');
+        expect(frame.semanticLabel, 'Saved title, Saved episode, Next episode');
         final detector = find.descendant(of: find.widgetWithText(FocusFrame, 'Next episode').first,
           matching: find.byType(FocusableActionDetector));
         tester.widget<FocusableActionDetector>(detector).focusNode!.requestFocus();
         await tester.pump();
         await tester.sendKeyEvent(LogicalKeyboardKey.select);
       } else {
-        expect(find.bySemanticsLabel('Saved title, Saved episode, next episode'), findsOneWidget);
+        expect(find.bySemanticsLabel('Saved title, Saved episode, Next episode'), findsOneWidget);
         await tester.tap(find.text('Next episode'));
       }
       await tester.pumpAndSettle();
@@ -299,7 +299,7 @@ void main() {
       await pump(tester, const Scaffold(body: DiscoverScreen()), tv: tv);
       await tester.scrollUntilVisible(find.text('Continue Watching'), 250, scrollable: find.byType(Scrollable).first);
       expect(find.text('Continue Watching'), findsOneWidget);
-      final target = find.bySemanticsLabel('Saved title, Saved episode, resume at 2:03');
+      final target = find.bySemanticsLabel('Saved title, Saved episode, 17:57 left');
       if (tv) {
         final detector = find.descendant(of: find.widgetWithText(FocusFrame, 'Saved title').first,
           matching: find.byType(FocusableActionDetector));

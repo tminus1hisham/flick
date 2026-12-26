@@ -397,7 +397,8 @@ Everything else from the audit is built; device checks are items 41 and 42.
 - **Windows, real window:** Home, Title, Play, Search and Live by mouse and keyboard, on a copy with its own data (the entry says how).
 - **Upgrade:** a real install with Favourites and My List shows both in My List, in order, after the update.
 - **Real sources:** Play and Resume from the Title page for a film, a half-watched episode and a finished one.
-- **Design:** the critic failed Home and Title in round 1. The fixes since have had no second round.
+- **Motion:** Home to Title and back on all three (the artwork's journey, no dropped frames), and the carousel on a slow connection.
+- **Design:** the critic failed Home and Title in rounds 1 and 2. Round 2's findings are fixed; no third round has run.
 - **Done when:** the checks pass; record evidence in `design/status-history.md`.
 
 ## Scope notes

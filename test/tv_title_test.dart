@@ -181,6 +181,37 @@ void main() {
   });
 
 
+  testWidgets('Play goes when no source has anything, hands the remote to the list, and returns without taking it back', (tester) async {
+    final response = Completer<List<AddonStream>>();
+    final fake = _Addons(Future.value(_meta(type: 'movie')))..response = response.future;
+    await pump(tester, fake, type: 'movie');
+    expect(focusedText(), 'Play');
+    response.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.text('Play'), findsNothing);
+    expect(focusedText(), 'Refresh streams');
+    fake.response = Future.value([_stream]);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(find.text('Play'), findsOneWidget);
+    expect(focusedText(), isNot('Play'));
+  });
+
+  testWidgets('Play stays while a source failed: it may still have the title', (tester) async {
+    final fake = _Addons(Future.value(_meta(type: 'movie')));
+    await pump(tester, fake..response = (Future<List<AddonStream>>.error(AddonException(AddonError.unreachable))..ignore()), type: 'movie');
+    expect(find.text('Play'), findsOneWidget);
+  });
+
+  testWidgets('the focused action says its name on TV', (tester) async {
+    await pump(tester, _Addons(Future.value(_meta(type: 'movie'))), type: 'movie');
+    expect(find.text('Like'), findsNothing);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(focused(), 'Like title');
+    expect(find.text('Like'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(find.text('Liked'), findsOneWidget);
+  });
+
   testWidgets('empty episodes focus Refresh', (tester) async {
     await pump(tester, _Addons(Future.value(_meta(videos: []))));
     expect(find.text('No episodes listed yet'), findsOneWidget);

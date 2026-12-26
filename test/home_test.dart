@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flick/addons.dart';
 import 'package:flick/history.dart';
+import 'package:flick/kit/cached_image.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/progress.dart';
 import 'package:flick/screens/home.dart';
@@ -19,6 +20,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const film = (id: 'tt123', type: 'movie', name: 'Featured film', poster: null, scope: null, releaseInfo: '2026');
@@ -113,6 +116,74 @@ void main() {
     await mouse.removePointer();
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  for (final moved in [false, true]) {
+    testWidgets('TV without history starts on Watch Now, unless the viewer moved first (moved: $moved)', (tester) async {
+      fake.hold = null;
+      final pending = Completer<List<MetaPreview>>();
+      fake.hold = pending.future;
+      final scope = FocusScopeNode(); addTearDown(scope.dispose);
+      await pump(tester, FocusScope(node: scope, child: const DiscoverScreen()), tv: true, reduce: true, scale: 1);
+      enterScope(scope); await tester.pump();
+      if (moved) { await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight); await tester.pump(); }
+      final before = primaryFocus;
+      pending.complete([film, other]); await tester.pumpAndSettle();
+      if (moved) { expect(primaryFocus, same(before)); }
+      else { expect(primaryFocus?.debugLabel, 'Watch Now'); }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('rows are headings, and See all says of what', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester, const DiscoverScreen(), scale: 1, reduce: true);
+    final row = find.byType(HomeRow, skipOffstage: false).first;
+    await tester.ensureVisible(row); await tester.pumpAndSettle();
+    final name = tester.widget<HomeRow>(row).label;
+    expect(tester.getSemantics(find.text(name).first), isSemantics(label: name, isHeader: true));
+    expect(find.bySemanticsLabel('See all, $name'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    semantics.dispose();
+  });
+
+  testWidgets('the carousel waits for the next artwork, but not for long', (tester) async {
+    addTearDown(() => CachedImage.client = http.Client());
+    final answers = <String, Completer<http.Response>>{};
+    CachedImage.client = MockClient((r) => (answers[r.url.path] ??= Completer()).future);
+    MetaPreview pick(int i) => (id: 'tt$i', type: 'movie', name: 'Film $i', poster: 'https://art.test/$i', scope: null, releaseInfo: null);
+    await pump(tester, FeaturedTitles(candidates: Future.value([pick(1), pick(2), pick(3)]), active: true, autoplay: false,
+      onOpen: (_) {}, onWatch: (_) {}, onRetry: () {}), tv: true, reduce: true, scale: 1);
+    await tester.tap(find.byTooltip('Next')); await tester.pump();
+    expect(counter('1 of 3'), findsOneWidget, reason: 'its picture is not here yet');
+    answers['/2']!.complete(http.Response('', 404)); await tester.pump(); await tester.pump();
+    expect(counter('2 of 3'), findsOneWidget, reason: 'answered, so shown at once');
+    await tester.tap(find.byTooltip('Next')); await tester.pump(const Duration(milliseconds: 299));
+    expect(counter('2 of 3'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2));
+    expect(counter('3 of 3'), findsOneWidget, reason: 'a slow picture does not hold the press');
+    for (final a in answers.values) { if (!a.isCompleted) a.complete(http.Response('', 404)); }
+    await tester.pump(); await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the featured artwork travels to the title page; reduced motion opens it at once', (tester) async {
+    for (final reduce in [false, true]) {
+      await pump(tester, const DiscoverScreen(), scale: 1, reduce: reduce);
+      await tester.ensureVisible(find.byTooltip('More Info')); await tester.pumpAndSettle();
+      expect(find.byType(TitleArt), findsOneWidget);
+      await tester.tap(find.byTooltip('More Info')); await tester.pump(); await tester.pump();
+      if (reduce) {
+        expect(find.byType(DiscoverScreen), findsNothing, reason: 'the page is already there');
+      } else {
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(find.byType(DiscoverScreen), findsOneWidget);
+      }
+      await tester.pumpAndSettle();
+      expect(tester.widget<TitleScreen>(find.byType(TitleScreen)).art, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('without a catalog the phone still offers Add a source', (tester) async {

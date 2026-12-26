@@ -60,12 +60,18 @@ Widget? sagaSection(BuildContext context, MetaPreview current,
 }
 
 /// The Title page through the shared fade route.
-Future<void> openTitleDetails(BuildContext context, MetaPreview m) {
+Future<void> openTitleDetails(BuildContext context, MetaPreview m) => openTitlePage(context, TitleScreen(_normal(m)));
+
+/// Every way into a Title page from Home: the page below goes dark, then this one comes up, so two pages of words never
+/// overlap. The featured title's artwork travels across meanwhile ([TitleArt]).
+Future<void> openTitlePage(BuildContext context, TitleScreen page) {
   final d = MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.sheetDuration;
   return Navigator.push(context, PageRouteBuilder<void>(transitionDuration: d, reverseTransitionDuration: d,
-    pageBuilder: (_, _, _) => TitleScreen(_normal(m)),
-    transitionsBuilder: (_, a, _, child) =>
-      FadeTransition(opacity: a.drive(CurveTween(curve: FlickTokens.curveIn)), child: child)));
+    pageBuilder: (_, _, _) => page,
+    transitionsBuilder: (_, a, _, child) => AnimatedBuilder(animation: a, child: FadeTransition(
+        opacity: a.drive(CurveTween(curve: const Interval(.3, 1, curve: FlickTokens.curveIn))), child: child),
+      builder: (_, child) => ColoredBox(color: FlickTokens.background.withValues(alpha: const Interval(0, .4).transform(a.value)),
+        child: child))));
 }
 
 /// Warm metadata on press-down; failures surface in the card.
@@ -850,7 +856,7 @@ class _SagaStripState extends State<SagaStrip> {
   Object? _scrollKey, _layoutKey;
   bool _recenter = false;
   int _centerVersion = 0;
-  double _viewport = 0, _width = 88, _right = FlickTokens.pageGutter;
+  double _viewport = 0, _width = 88, _left = FlickTokens.pageGutter, _right = FlickTokens.pageGutter;
   bool _tv = false;
 
   ScrollController _controller(Object key, double offset) {
@@ -919,13 +925,13 @@ class _SagaStripState extends State<SagaStrip> {
   double _offsetFor(int index, int count) {
     final stride = _width + FlickTokens.railGap;
     final extent = count * _width + math.max(0, count - 1) * FlickTokens.railGap +
-      FlickTokens.pageGutter + _right;
+      _left + _right;
     final maximum = math.max(0.0, extent - _viewport);
-    var offset = (index * stride - (_viewport - _width) / 2 + FlickTokens.pageGutter)
+    var offset = (index * stride - (_viewport - _width) / 2 + _left)
       .clamp(0.0, maximum).toDouble();
 
-    if (_tv && offset > FlickTokens.pageGutter) {
-      final phase = (offset - FlickTokens.pageGutter) % stride;
+    if (_tv && offset > _left) {
+      final phase = (offset - _left) % stride;
       if (phase > 0 && phase < _width) {
         final visible = _width - phase;
         final minimum = _width * 0.4;
@@ -1017,6 +1023,7 @@ class _SagaStripState extends State<SagaStrip> {
           _layoutKey = layoutKey;
           _viewport = constraints.maxWidth;
           _width = geometry.width;
+          _left = padding.left;
           _right = padding.right;
           _tv = context.tv;
           final offset = _offsetFor(math.max(0, index), entries.length);
@@ -1390,11 +1397,15 @@ class _QuickLookInsets extends InheritedWidget {
     top != oldWidget.top || right != oldWidget.right || bottom != oldWidget.bottom;
 }
 
+/// On the TV Title page the strip stands on the same edge as the list above it.
+double _start(BuildContext context) => context.tv && context.dependOnInheritedWidgetOfExactType<_QuickLookInsets>() == null
+  ? FlickTv.gridPad : FlickTokens.pageGutter;
+
 EdgeInsets _gutter(BuildContext context) => EdgeInsets.only(
-  left: FlickTokens.pageGutter, right: FlickTokens.pageGutter + _QuickLookInsets.of(context).right);
+  left: _start(context), right: FlickTokens.pageGutter + _QuickLookInsets.of(context).right);
 
 EdgeInsets _railPadding(BuildContext context, double vertical) => EdgeInsets.only(
-  left: FlickTokens.pageGutter, right: FlickTokens.pageGutter + _QuickLookInsets.of(context).right,
+  left: _start(context), right: FlickTokens.pageGutter + _QuickLookInsets.of(context).right,
   top: vertical, bottom: vertical);
 
 /// Numbered groups keep Retry after actions without moving the inline note.
