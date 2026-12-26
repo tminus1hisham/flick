@@ -8,6 +8,7 @@
 - **Proved on a phone emulator** (read-only session, a local stand-in for GitHub's answer): a release-signed 1.0.1 test build found 1.0.2, downloaded 142 MB, passed the checksum, opened Android's installer, updated, and the real 1.0.2 release build started on Home. Android asks once to allow installs from Flick; changing that switch by hand closes Flick, so Check is pressed again.
 - **On GitHub:** the trial build on `release-check` passed in 7 minutes (run 51977744377): right key, 1.0.2+2, nothing published.
 - **Published:** v1.0.2, 2026-12-26 (run 51979131821), the first release. The plugin's own check finds it from 1.0.1 and says up to date on 1.0.2; the downloaded APK has the upload key and GitHub's checksum.
+- **Actions updated (same day):** checkout v7, setup-java v6, upload-artifact v7; both workflows passed on GitHub (runs 51982433327 and 51982433444) with no outdated-action warnings. A change to `release.yml` now runs it too.
 - **Not verified:** installing an update from a real GitHub release, a TV, a real phone. A debug-signed Flick (the Redmi's) can't update in place: it must be uninstalled once, which clears its data.
 
 ## Windows exit crash (2026-12-26, merged into `main`, not pushed)

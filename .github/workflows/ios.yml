@@ -11,7 +11,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with: { channel: stable, flutter-version: 3.41.2, cache: true }
       - run: flutter build ios --release --no-codesign
@@ -19,7 +19,7 @@ jobs:
         run: |
           mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qry flick-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: flick-ios-unsigned
           path: flick-unsigned.ipa
