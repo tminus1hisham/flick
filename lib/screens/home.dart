@@ -728,14 +728,16 @@ class _FeaturedTitlesState extends State<FeaturedTitles> with AutomaticKeepAlive
               child: ConstrainedBox(constraints: BoxConstraints(minHeight: context.tv ? FlickHome.heroHeight : _phoneHero),
                 child: Stack(key: widget.previewKey, alignment: Alignment.bottomLeft, children: [
                 Positioned.fill(child: ClipRRect(borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
-                  child: artwork == null ? const Skeleton() : NetImage(artwork, icon: false))),
-                Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-                  begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                  colors: [FlickTokens.background.withValues(alpha: 0.05), FlickTokens.background.withValues(alpha: 0.85), FlickTokens.background],
-                  stops: const [0, 0.65, 1])))),
-                if (context.tv) Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-                  colors: [FlickTokens.background.withValues(alpha: 0.8), FlickTokens.background.withValues(alpha: 0)],
-                  stops: const [0, 1])))),
+                  child: Stack(fit: StackFit.expand, children: [
+                    artwork == null ? const Skeleton() : NetImage(artwork, icon: false),
+                    DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+                      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                      colors: [FlickTokens.background.withValues(alpha: 0.05), FlickTokens.background.withValues(alpha: 0.85), FlickTokens.background],
+                      stops: const [0, 0.65, 1]))),
+                    if (context.tv) DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+                      colors: [FlickTokens.background.withValues(alpha: 0.8), FlickTokens.background.withValues(alpha: 0)],
+                      stops: const [0, 1]))),
+                  ]))),
                 Padding(padding: EdgeInsets.all(context.tv ? 24 : 16), child: _detailsPanel(p, meta)),
               ]))),
             if (_picks!.length > 1) Padding(padding: const EdgeInsets.only(top: 8),
