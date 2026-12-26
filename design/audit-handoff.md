@@ -4,9 +4,9 @@ For the next session. Read this first, then `CLAUDE.md` for the project as a who
 
 ## Where things stand
 
-- **Done:** every audit fix that can be built and tested on this PC. Details: the top two viewing-quality entries in `design/status-history.md`. The second set, with Live recovery, is on branch `live-recovery`.
-- **Left:** the iOS native channels, which need a Mac (`improvements.md` item 40), and the device checks in items 36 to 39, 41 and 42. **Nothing from 2026-12-26 has run on a real phone, TV or Windows window.**
-- The Windows picture freeze (item 32) and the unfocused stutter (item 33) need `flick.log` from the user's PC before any code changes.
+- **Done:** every audit fix that can be built and tested on this PC. Details: the top two viewing-quality entries in `design/status-history.md`. All of it is on `main`.
+- **Left:** compiling the iOS native channels, written on branch `ios-native` (`improvements.md` item 40), and the device checks in items 36 to 39, 41 and 42. **Nothing from 2026-12-26 has run on a real phone, TV or Windows window.**
+- **Windows log read 2026-12-26:** the freeze (item 32) did not recur in 124 player starts; the unfocused stutter (item 33) needs a new installed build, whose stall lines now say whether the window had focus; the log also showed broken screen-reader updates (item 43).
 
 ## Decisions already made
 
@@ -18,7 +18,7 @@ For the next session. Read this first, then `CLAUDE.md` for the project as a who
 
 ## Working on this machine
 
-- **Worktree:** `.worktrees/audio-talkback` has a warm Android build and is on `live-recovery`. In a brand-new worktree run `flutter pub get --offline` first; without it, analysis silently reads the main checkout's code and reports confusing type errors.
+- **Worktree:** `.worktrees/audio-talkback` has a warm Android build and is used for this work. In a brand-new worktree run `flutter pub get --offline` first; without it, analysis silently reads the main checkout's code and reports confusing type errors.
 - `windows/flutter/generated_*` changes by itself after `pub get`. Restore it with `git checkout -- windows/flutter`; don't commit it.
 - **Full suite in under 4 minutes:** four parallel groups, with the script below (a copy is in the main checkout's `build/int/par.sh`, which git ignores). Run it as `bash <path>/par.sh <tag> 4` from the worktree. It writes one log per group.
 - **Memory:** the PC has 16 GB. Don't run a Gradle or Windows build beside the test groups.
