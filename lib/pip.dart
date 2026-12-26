@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 class PictureInPicture extends ChangeNotifier {
-  PictureInPicture({required this.onStop});
+  PictureInPicture({required this.onStop, this.onCommand});
 
   static const _channel = MethodChannel('flick/pip');
   static PictureInPicture? _owner;
@@ -11,6 +11,10 @@ class PictureInPicture extends ChangeNotifier {
   static bool get desktopActive => _desktop;
   static bool _desktop = false;
   final VoidCallback onStop;
+
+  /// A button in Android's picture-in-picture window: the same action names as
+  /// the system media controls.
+  final ValueChanged<String>? onCommand;
   bool supported = false, active = false;
   bool _disposed = false;
 
@@ -23,6 +27,8 @@ class PictureInPicture extends ChangeNotifier {
         notifyListeners();
       } else if (call.method == 'stopped') {
         onStop();
+      } else if (call.method == 'command' && call.arguments is String) {
+        onCommand?.call(call.arguments as String);
       }
     });
     supported = await _invoke<bool>('supported') ?? false;
@@ -43,6 +49,9 @@ class PictureInPicture extends ChangeNotifier {
   }
 
   Future<void> playing(bool value) async => _invoke<void>('playing', value);
+
+  /// Android only: whether its seek buttons can do anything.
+  Future<void> seekable(bool value) async => _invoke<void>('seekable', value);
   Future<bool> enter({double? aspect}) async =>
       await _invoke<bool>('enter', aspect == null ? null : {'aspect': aspect}) ??
       false;

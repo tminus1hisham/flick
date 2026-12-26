@@ -1,9 +1,15 @@
 package dev.local.flick
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.provider.Settings
 import android.util.Rational
@@ -24,6 +30,8 @@ internal fun windowBrightness(level: Double): Float =
 internal fun systemBrightnessLevel(raw: Int, max: Int): Double =
     (raw.toDouble() / max.coerceAtLeast(1)).coerceIn(0.0, 1.0)
 
+private const val PIP_PREFIX = "dev.local.flick.PIP_"
+
 class MainActivity : FlutterActivity() {
     private var companionChannel: MethodChannel? = null
     private var companionPermission: MethodChannel.Result? = null
@@ -37,16 +45,52 @@ class MainActivity : FlutterActivity() {
     private var intro: IntroSound? = null
     private var pip: MethodChannel? = null
     private var pipPlaying = false
+    private var pipSeekable = true
+    private var pipReceiver: BroadcastReceiver? = null
     private val supportsPip: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
     private fun pipParams(): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+            .setActions(
+                listOf(
+                    pipAction(android.R.drawable.ic_media_rew, "Back 10 seconds", "seekBackward", pipSeekable),
+                    if (pipPlaying) pipAction(android.R.drawable.ic_media_pause, "Pause", "pause")
+                    else pipAction(android.R.drawable.ic_media_play, "Play", "play"),
+                    pipAction(android.R.drawable.ic_media_ff, "Forward 10 seconds", "seekForward", pipSeekable),
+                ),
+            )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setAutoEnterEnabled(pipPlaying)
         }
         return builder.build()
+    }
+
+    /** A button in the mini window; the press comes back to Dart on `flick/pip` as `command`. */
+    private fun pipAction(icon: Int, label: String, command: String, enabled: Boolean = true): RemoteAction {
+        val intent = Intent(PIP_PREFIX + command).setPackage(packageName)
+        val pending = PendingIntent.getBroadcast(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+        return RemoteAction(Icon.createWithResource(this, icon), label, label, pending)
+            .apply { isEnabled = enabled }
+    }
+
+    private fun listenForPipActions() {
+        if (!supportsPip || pipReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                intent.action?.removePrefix(PIP_PREFIX)?.let { pip?.invokeMethod("command", it) }
+            }
+        }
+        val filter = IntentFilter().apply {
+            listOf("seekBackward", "play", "pause", "seekForward").forEach { addAction(PIP_PREFIX + it) }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(receiver, filter)
+        }
+        pipReceiver = receiver
     }
 
     private fun enterPip(): Boolean {
@@ -123,11 +167,17 @@ class MainActivity : FlutterActivity() {
                         if (supportsPip) setPictureInPictureParams(pipParams())
                         result.success(null)
                     }
+                    "seekable" -> {
+                        pipSeekable = call.arguments == true
+                        if (supportsPip) setPictureInPictureParams(pipParams())
+                        result.success(null)
+                    }
                     "enter" -> result.success(enterPip())
                     else -> result.notImplemented()
                 }
             }
         }
+        listenForPipActions()
         setUpIncoming(flutterEngine)
         // Anti-clone: a repackaged/re-signed mirror is caught here. No-op unless a release build's
         // signing cert is configured and mismatches (see Integrity.kt, design/hardening.md).
@@ -194,6 +244,8 @@ class MainActivity : FlutterActivity() {
         trailers = null
         incoming?.setMethodCallHandler(null)
         incoming = null
+        pipReceiver?.let { unregisterReceiver(it) }
+        pipReceiver = null
         pip?.setMethodCallHandler(null)
         pip = null
         miruroBrowser?.dispose()

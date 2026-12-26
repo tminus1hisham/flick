@@ -60,6 +60,19 @@ void main() {
     },
   );
 
+  test('the mini window buttons reach the player, and seek availability reaches Android', () async {
+    final commands = <String>[];
+    final pip = PictureInPicture(onStop: () {}, onCommand: commands.add);
+    await pip.init();
+    await native('command', 'seekBackward');
+    await native('command', 'pause');
+    await native('command', 'seekForward');
+    expect(commands, ['seekBackward', 'pause', 'seekForward']);
+    await pip.seekable(false);
+    expect((calls.last.method, calls.last.arguments), ('seekable', false));
+    pip.dispose();
+  });
+
   test('unsupported platforms and denied entry fail gracefully', () async {
     messenger.setMockMethodCallHandler(
       channel,
@@ -114,9 +127,10 @@ void main() {
   group('DesktopPipControls', () {
     late List<String> actions;
 
-    Future<void> pump(WidgetTester tester, {bool playing = false, bool failed = false}) async {
+    Future<void> pump(WidgetTester tester, {bool playing = false, bool failed = false,
+        bool seek = true, bool timeline = true, int pending = 0, Size size = const Size(400, 225)}) async {
       actions = [];
-      tester.view.physicalSize = const Size(400, 225);
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: true), home: Scaffold(
@@ -126,6 +140,9 @@ void main() {
           onToggle: () => actions.add('toggle'), onExpand: () => actions.add('expand'),
           onClose: () => actions.add('close'), onDrag: () => actions.add('drag'),
           onResize: (edge) => actions.add('resize $edge'),
+          pending: pending,
+          onNudge: seek ? (seconds) => actions.add('nudge $seconds') : null,
+          onSeek: timeline ? (target) => actions.add('seek ${target.inMinutes}') : null,
         ))));
     }
 
@@ -170,6 +187,52 @@ void main() {
       await tester.dragFrom(const Offset(2, 2), const Offset(-40, -40));
       await tester.pump(const Duration(milliseconds: 400));
       expect(actions, ['drag', 'resize ${PipEdge.right}', 'resize ${PipEdge.bottomRight}', 'resize ${PipEdge.topLeft}']);
+    });
+
+    testWidgets('the 10 second buttons and the arrow keys seek', (tester) async {
+      await pump(tester);
+      await tester.tap(find.byTooltip('Back 10 seconds'));
+      await tester.tap(find.byTooltip('Forward 10 seconds'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      expect(actions, ['nudge -10', 'nudge 10', 'nudge -10', 'nudge 10']);
+    });
+
+    testWidgets('the seek bar seeks on a click and a drag without moving the window', (tester) async {
+      await pump(tester);
+      final bar = tester.getRect(find.byKey(const ValueKey('pip-timeline')));
+      await tester.tapAt(Offset(bar.left + bar.width / 4, bar.center.dy));
+      await tester.dragFrom(bar.center, Offset(bar.width / 4, 0));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(actions, ['seek 14', 'seek 44']);
+    });
+
+    testWidgets('a pending seek shows how far it will go', (tester) async {
+      await pump(tester, pending: -20);
+      expect(find.text('-20 s'), findsOneWidget);
+    });
+
+    testWidgets('without a seekable range there is nothing to seek with', (tester) async {
+      await pump(tester, seek: false, timeline: false);
+      expect(find.byTooltip('Back 10 seconds'), findsNothing);
+      expect(find.byTooltip('Forward 10 seconds'), findsNothing);
+      expect(find.byKey(const ValueKey('pip-timeline')), findsNothing);
+      expect(find.byTooltip('Play'), findsOneWidget);
+    });
+
+    testWidgets('the smallest wide-film mini window keeps every control apart', (tester) async {
+      await pump(tester, size: const Size(320, 133));
+      expect(tester.takeException(), isNull);
+      final rects = [
+        for (final label in ['Back to full window', 'Close player', 'Back 10 seconds', 'Play', 'Forward 10 seconds'])
+          tester.getRect(find.byTooltip(label)),
+        tester.getRect(find.byKey(const ValueKey('pip-timeline'))),
+      ];
+      for (var i = 0; i < rects.length; i++) {
+        for (var j = i + 1; j < rects.length; j++) {
+          expect(rects[i].overlaps(rects[j]), isFalse, reason: '$i ${rects[i]} / $j ${rects[j]}');
+        }
+      }
     });
 
     testWidgets('a failure points back to the full window', (tester) async {
