@@ -127,6 +127,8 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
           user.insert(e.value.clamp(0, user.length), e.key);
         }
         return ListView(
+          // Every row, so the end is measured rather than guessed from the rows built so far: a jump there clears the dial.
+          cacheExtent: 4000,
           padding: panelPadding(context),
           children: [
             Padding(
