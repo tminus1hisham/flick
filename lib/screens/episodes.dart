@@ -78,7 +78,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
               final current = video.id == widget.current;
               final future = video.released?.isAfter(DateTime.now()) == true;
               final label = '${episodeLabel(video.season, video.episode)} · ${video.title}';
-              return Semantics(selected: current, child: FocusFrame.button(outline: true, compact: false,
+              return Semantics(selected: current, child: FocusFrame.button(outline: true, compact: false,  // stock:allow row
                 key: current ? _current : ValueKey(video.id), autofocus: current && context.tv,
                 semanticLabel: '$label${current ? ', Playing' : future ? ', Not released' : ''}',
                 onActivate: future || _opening != null ? null : () => _select(video),

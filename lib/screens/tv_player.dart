@@ -402,8 +402,9 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   Widget _barView() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     if (!widget.live) _timeline(),
     Row(children: [
-      _button(widget.playing ? Icons.pause : Icons.play_arrow_rounded, widget.playing ? 'Pause' : 'Play',
-        () { widget.onToggle(); _arm(); }, node: _play, disc: true),
+      FlickButton.icon(widget.playing ? Icons.pause : Icons.play_arrow_rounded, kind: FlickButtonKind.play,
+        label: widget.playing ? 'Pause' : 'Play', tooltip: widget.playing ? 'Pause' : 'Play',
+        onPressed: () { widget.onToggle(); _arm(); }, focusNode: _play),
       if (device.desktop) ...[
         const SizedBox(width: 8),
         _button(Icons.replay_10, 'Back 10 seconds',
@@ -547,3 +548,4 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     ))),
   );
 }
+  // stock:allow row

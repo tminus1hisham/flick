@@ -74,10 +74,11 @@ class _DesktopPipControlsState extends State<DesktopPipControls> {
     return KeyEventResult.ignored;
   }
 
-  Widget _button(IconData icon, String label, VoidCallback onPressed) => FlickButton.icon(
+  Widget _button(IconData icon, String label, VoidCallback onPressed, {FlickButtonKind kind = FlickButtonKind.quiet}) => FlickButton.icon(
     icon,
     label: label,
     tooltip: label,
+    kind: kind,
     onPressed: () {
       onPressed();
       _reveal();
@@ -112,11 +113,8 @@ class _DesktopPipControlsState extends State<DesktopPipControls> {
             child: Text("Playback stopped. Open the full window to retry.",
               textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
               style: FlickText.body.copyWith(color: FlickTokens.textPrimary)))
-        : DecoratedBox(
-            decoration: BoxDecoration(shape: BoxShape.circle,
-              color: FlickTokens.surface1.withValues(alpha: 0.6)),
-            child: _button(widget.playing ? Icons.pause : Icons.play_arrow_rounded,
-              widget.playing ? 'Pause' : 'Play', widget.onToggle))),
+        : _button(widget.playing ? Icons.pause : Icons.play_arrow_rounded,
+            widget.playing ? 'Pause' : 'Play', widget.onToggle, kind: FlickButtonKind.play)),
       if (!widget.failed && widget.duration > Duration.zero)
         Positioned(left: 0, right: 0, bottom: 0, child: ExcludeSemantics(
           child: Align(alignment: Alignment.centerLeft, child: FractionallySizedBox(

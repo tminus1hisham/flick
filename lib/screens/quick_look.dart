@@ -701,7 +701,7 @@ class _ListAction extends StatelessWidget {
     final toggle = ToggleAction(on: on, icon: Icons.playlist_add, onIcon: Icons.playlist_add_check,
       label: 'Add to My List', onLabel: 'Remove from My List', onPressed: onToggle);
     if (!context.tv) return toggle;
-    return MergeSemantics(child: Semantics(toggled: on, child: FocusFrame.button(
+    return MergeSemantics(child: Semantics(toggled: on, child: FocusFrame.button(  // stock:allow toggle
       semanticLabel: on ? 'Remove from My List' : 'Add to My List',
       onActivate: () { onToggle(); },
       child: ExcludeFocus(child: IgnorePointer(child: ExcludeSemantics(child: toggle))),
@@ -765,7 +765,7 @@ class _QuietActionState extends State<_QuietAction> {
 
     return AnimatedScale(scale: lifted ? FlickTv.lift : 1,
       duration: still ? Duration.zero : FlickTv.liftDuration, curve: FlickTokens.curveIn,
-      child: FocusFrame.button(focusNode: _focus, semanticLabel: widget.label, autofocus: widget.autofocus,
+      child: FocusFrame.button(focusNode: _focus, semanticLabel: widget.label, autofocus: widget.autofocus,  // stock:allow card action (own TV lift)
         iconOnly: widget.iconOnly, compact: false, onActivate: widget.onPressed,
         child: AnimatedContainer(duration: still ? Duration.zero : FlickTv.liftDuration,
           curve: FlickTokens.curveIn, decoration: BoxDecoration(color: bg,
@@ -1099,7 +1099,7 @@ class _SagaOrderSwitch extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             for (final value in [false, true])
               Expanded(child: MergeSemantics(child: Semantics(selected: story == value,
-                child: FocusFrame.button(compact: false,
+                child: FocusFrame.button(compact: false,  // stock:allow chip
                   semanticLabel: value ? 'Story order' : 'Release order',
                   onActivate: () => onChanged(value),
                   child: Center(child: ExcludeSemantics(child: Padding(

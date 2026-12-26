@@ -53,6 +53,7 @@ FlickButton.icon(IconData icon, {required VoidCallback? onPressed, required Stri
 | secondary | `surface2` | `textPrimary` | radius 8 |
 | quiet | none | `textPrimary` | radius 8 (fill appears only on hover/focus) |
 | danger | `danger` | `background` | radius 8 |
+| dangerQuiet | none | `danger` | radius 8 (fill appears only on hover/focus); removing an item from a row (Remove, Forget) |
 | play | `playBg` | `playFg` | **circle** (icon only) |
 
 - **Icon geometry:** `FlickButton.icon` defaults to **quiet**, never secondary. Its target is 48 (TV 64). Its visual is 24 dp on phone and TV, and **32 dp on desktop inside a 48 dp hit target**. `play` is a circular disc of 48 (TV 64).
@@ -181,8 +182,8 @@ Every `TextButton`, `FilledButton`, `OutlinedButton`, `ElevatedButton`, `IconBut
 - One **primary** per surface (the action the surface exists for).
 - **play** for white-disc play controls.
 - **secondary** for inline Retry (C2) and for alternatives.
-- **danger** for destructive intent (Remove, Delete, Clear).
-- **quiet** for escapes (Back, Cancel, Not now, Watch credits).
+- **danger** (filled) for destructive confirms only (Delete download, Clear all). **dangerQuiet** for removing an item in a row (Remove source, Forget screen).
+- **quiet** for escapes (Back, Cancel, Not now, Watch credits, Choose another source).
 
 Labels, callbacks, semantics, tooltips, keys, focus nodes and autofocus are kept exactly. Each batch's report lists the role chosen per call site.
 
@@ -265,3 +266,5 @@ The failure layer covers the whole player on phone and TV, so the player chrome'
 
 ## Inline notice: trail or stack (2026-11-27, rollout)
 A lone action in an inline notice trails the sentence only while it takes at most 40% of the room beside the gutter. Otherwise it stacks under the sentence like a block's actions, so long labels and large text never overflow. Only that case uses a LayoutBuilder; every other notice reports intrinsic sizes, so a block can sit in `SliverFillRemaining`.
+
+- **Guard:** `FocusFrame.button(` in `lib/screens` is allowed only on cards, rows, chips and toggles, marked `// stock:allow <row|card|chip|toggle>`; anything that acts as a button is a `FlickButton` (`test/stock_guard_test.dart`).

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../theme.dart';
 
 /// Persistent feedback above the video, including media_kit's fullscreen route.
@@ -21,8 +22,7 @@ class PlayerFeedback extends StatelessWidget {
             Expanded(child: Semantics(liveRegion: true,
               child: Text(message, style: context.tv ? FlickTv.body : FlickText.body))),
             const SizedBox(width: 12),
-            FocusFrame.button(iconOnly: true, autofocus: context.tv, semanticLabel: 'Dismiss message', onActivate: onDismiss,
-              child: const SizedBox.square(dimension: 48, child: Icon(Icons.close))),
+            FlickButton.icon(Icons.close, label: 'Dismiss message', autofocus: context.tv, onPressed: onDismiss),
           ])),
       ),
     )),

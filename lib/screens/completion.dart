@@ -93,7 +93,7 @@ class _CompletionPanelState extends State<CompletionPanel> {
     ]);
     return Builder(builder: (itemContext) => Focus(skipTraversal: true,
       onFocusChange: (focused) { if (focused) Scrollable.ensureVisible(itemContext, duration: Duration.zero); },
-      child: FocusFrame.button(outline: true, key: ValueKey(previewKey(title)), compact: false,
+      child: FocusFrame.button(outline: true, key: ValueKey(previewKey(title)), compact: false,  // stock:allow card
         semanticLabel: 'Play ${title.name}, $format${title.releaseInfo == null ? '' : ', ${title.releaseInfo}'}${watched ? ', Watched' : ''}',
         onActivate: _busy ? null : () => _select(title),
         child: ExcludeSemantics(child: Padding(padding: const EdgeInsets.all(8), child: featured

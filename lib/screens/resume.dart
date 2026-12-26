@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../kit/sheet.dart';
 import '../kit/task_panel.dart';
 import '../playback.dart';
@@ -16,10 +16,9 @@ Future<bool?> chooseStartOver(BuildContext context, Playback playback) async {
     title: playback.title,
     details: [if (playback.subtitle != null) Text(playback.subtitle!, style: context.tv ? FlickTv.meta : FlickText.metadata)],
     actions: [
-      for (final (over, label) in [(false, 'Resume · ${playerTime(position)}'), (true, 'Start over')])
-        FocusFrame.button(semanticLabel: label, autofocus: !over, onActivate: () => Navigator.pop(context, over),
-          child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-            child: Padding(padding: const EdgeInsets.all(12), child: Text(label, style: context.tv ? FlickTv.body : FlickText.button)))),
+      FlickButton('Resume · ${playerTime(position)}', kind: FlickButtonKind.primary, autofocus: true,
+        onPressed: () => Navigator.pop(context, false)),
+      FlickButton('Start over', kind: FlickButtonKind.quiet, onPressed: () => Navigator.pop(context, true)),
     ],
   )));
 }

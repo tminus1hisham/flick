@@ -141,9 +141,10 @@ class _LiveQueuePanelState extends State<LiveQueuePanel> {
           if (!_server) ...[
             _heading('Queued games', count: liveQueue.items.length),
             if (liveQueue.items.isEmpty) _empty('No games queued yet.', LedgerGlyph.empty),
-            if (liveQueue.items.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: QueueTextButton(
-              onPressed: _switching ? null : () => _loadChannels(liveQueue.items.first),
-              kind: FlickButtonKind.primary, icon: Icons.skip_next_rounded, label: 'Next game')),
+            if (liveQueue.items.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Align(alignment: Alignment.centerLeft,
+              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: QueueTextButton(
+                onPressed: _switching ? null : () => _loadChannels(liveQueue.items.first),
+                kind: FlickButtonKind.primary, icon: Icons.skip_next_rounded, label: 'Next game')))),
             for (final (i, event) in liveQueue.items.indexed) RevealArea(child: KeyedSubtree(
               key: ValueKey((event.sport, event.id)),
               child: _ledger(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

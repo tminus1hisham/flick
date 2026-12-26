@@ -164,7 +164,7 @@ class ToolRow extends StatelessWidget {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       activate == null
           ? MergeSemantics(child: heading)
-          : RevealArea(child: FocusFrame.button(compact: false,
+          : RevealArea(child: FocusFrame.button(compact: false,  // stock:allow row
               semanticLabel: value == null ? label : '$label, $value',
               focusNode: scope?.entry(label),
               onActivate: activate,
@@ -269,7 +269,7 @@ class ChapterTile extends StatelessWidget {
   // FocusFrame makes its own node, so the state has to be merged into it to be read with the label.
   Widget build(BuildContext context) => MergeSemantics(child: Semantics(
     selected: current,
-    child: RevealArea(child: FocusFrame.button(
+    child: RevealArea(child: FocusFrame.button(  // stock:allow row
       autofocus: current,
       semanticLabel: '$title, $time',
       onActivate: onTap,
@@ -593,7 +593,7 @@ class _ToolButton extends StatelessWidget {
       selected: selected,
       child: ExcludeFocus(
         excluding: !enabled,
-        child: RevealArea(child: FocusFrame.button(
+        child: RevealArea(child: FocusFrame.button(  // stock:allow row
           autofocus: autofocus,
           semanticLabel: label,
           onActivate: onPressed,

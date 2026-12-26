@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'focus.dart';
+import 'pressable.dart';
 
 /// Couch-distance spacing and type for the utility screens; phone layout stays local.
 class TvSurface extends StatelessWidget {
@@ -39,8 +40,7 @@ class TvSurface extends StatelessWidget {
             if (title != null) ...[
               Row(children: [
                 if (back) ...[
-                  FocusFrame.button(iconOnly: true, onActivate: () => Navigator.pop(context), semanticLabel: 'Back',
-                    child: const SizedBox.square(dimension: 48, child: Icon(Icons.arrow_back))),
+                  FlickButton.icon(Icons.arrow_back, label: 'Back', onPressed: () => Navigator.pop(context)),
                   const SizedBox(width: FlickTv.contentGap),
                 ],
                 Expanded(child: Text(title!, style: FlickTv.page)),

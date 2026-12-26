@@ -516,8 +516,8 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (video != null) ...[
-          FocusFrame.button(onActivate: _backToEpisodes,
-            child: Padding(padding: const EdgeInsets.all(12), child: Text('Back to episodes', style: FlickTv.body))),
+          Align(alignment: Alignment.centerLeft,
+            child: FlickButton('Back to episodes', kind: FlickButtonKind.quiet, onPressed: _backToEpisodes)),
           const SizedBox(height: 12),
         ],
         Text('Streams', style: FlickTv.railHeading),
@@ -615,7 +615,7 @@ class _TvTitleAction extends StatelessWidget {
   final bool? selected;
 
   @override
-  Widget build(BuildContext context) => Tooltip(message: label, excludeFromSemantics: true, child: Semantics(toggled: selected, child: FocusFrame.button(iconOnly: true,
+  Widget build(BuildContext context) => Tooltip(message: label, excludeFromSemantics: true, child: Semantics(toggled: selected, child: FocusFrame.button(iconOnly: true,  // stock:allow toggle
     semanticLabel: label, onActivate: onActivate,
     child: SizedBox.square(dimension: FlickTokens.minTouchTarget,
       child: Icon(icon, size: 20, color: selected == true ? FlickTokens.accent : FlickTokens.textPrimary)),
@@ -1449,7 +1449,7 @@ class _PressState extends State<_Press> {
 
   @override
   Widget build(BuildContext context) => context.tv
-      ? FocusFrame.button(
+      ? FocusFrame.button(  // stock:allow card
           outline: widget.outline,
           semanticLabel: widget.label,
           onActivate: widget.onTap,

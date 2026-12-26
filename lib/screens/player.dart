@@ -4923,7 +4923,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       final item = Semantics(
         selected: selected,
         child: RevealArea(
-          child: FocusFrame.button(
+          child: FocusFrame.button(  // stock:allow row
             compact: false,
             semanticLabel: [label, ?detail].join(', '),
             onActivate: onTap,
@@ -4997,20 +4997,16 @@ class _PlayerScreenState extends State<PlayerScreen>
         Row(
           children: [
             if (_languages || _trackView == _TracksView.adjustments)
-              FocusFrame.button(
-                iconOnly: true,
-                semanticLabel: 'Back to subtitles',
-                onActivate: () {
+              FlickButton.icon(
+                Icons.arrow_back,
+                label: 'Back to subtitles',
+                onPressed: () {
                   if (_languages) {
                     _tvLanguages(false);
                   } else {
                     setState(() => _trackView = _TracksView.subtitles);
                   }
                 },
-                child: const SizedBox.square(
-                  dimension: 48,
-                  child: Icon(Icons.arrow_back, size: 20),
-                ),
               ),
             Expanded(
               child: Focus(
@@ -5030,18 +5026,12 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ),
               ),
             ),
-            Tooltip(
-              message: 'Close subtitles',
-              child: FocusFrame.button(
-                iconOnly: true,
-                semanticLabel: 'Close subtitles',
-                focusNode: _trackCloseFocus,
-                onActivate: () => _togglePanel(false),
-                child: const SizedBox.square(
-                  dimension: 48,
-                  child: Icon(Icons.close, size: 20),
-                ),
-              ),
+            FlickButton.icon(
+              Icons.close,
+              label: 'Close subtitles',
+              tooltip: 'Close subtitles',
+              focusNode: _trackCloseFocus,
+              onPressed: () => _togglePanel(false),
             ),
           ],
         ),
