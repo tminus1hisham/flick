@@ -275,6 +275,13 @@ EncodableValue Torrents::Impl::Handle(const std::string& method, const Encodable
     Find(args).pause();
     return EncodableValue();
   }
+  if (method == "holdStream") {
+    auto it = torrents_.find(static_cast<int>(Int(Arg(args, "id"))));
+    if (it == torrents_.end() || !it->second.is_valid()) return EncodableValue(false);
+    if (std::get<bool>(Arg(args, "on"))) it->second.pause(); else it->second.resume();
+    return EncodableValue(true);
+  }
+  if (method == "mobileData") return EncodableValue(static_cast<int64_t>(-1));
   if (method == "recheck") {
     Find(args).force_recheck();
     return EncodableValue();
