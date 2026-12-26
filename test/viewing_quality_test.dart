@@ -256,6 +256,21 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('a stall is logged with where it happened and whether the window had focus', (tester) async {
+      final lines = <String>[], print = debugPrint;
+      debugPrint = (message, {wrapWidth}) => lines.add(message ?? '');
+      await live(tester);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      engine.buffering(true);
+      await tester.pump();
+      engine.buffering(false);
+      await tester.pump();
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await close(tester);
+      debugPrint = print;
+      expect(lines.where((l) => l.startsWith('flick-metric stall')).single, matches(r' ms at 3 s inactive$'));
+    });
+
     test('the waits back off and run out', () {
       expect([for (var i = 0; i < 4; i++) liveRetryDelay(i)?.inSeconds], [2, 4, 6, null]);
     });

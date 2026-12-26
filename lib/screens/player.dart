@@ -2037,6 +2037,13 @@ class _PlayerScreenState extends State<PlayerScreen>
     _opening = opening;
     _since = DateTime.now();
     _liveStall = Duration.zero;
+    _stallContext = opening
+        ? ''
+        : ' at ${_player.state.position.inSeconds} s'
+              ' ${WidgetsBinding.instance.lifecycleState?.name ?? 'unknown'}'
+              '${_pip.active ? ' pip' : ''}'
+              '${_pauseWait.seeking ? ' seek' : ''}'
+              '${_stuck.stuck ? ' frozen' : ''}';
     _lastProgress = null;
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
     // A stall's panel appears at 600 ms, not at the next tick.
@@ -2048,13 +2055,16 @@ class _PlayerScreenState extends State<PlayerScreen>
     _poll();
   }
 
+  /// What the player was doing when the stall began, for flick.log: on Windows `inactive` means another window had focus.
+  String _stallContext = '';
+
   void _endEpisode() {
     final since = _since;
     if (since != null) {
       // Device measurement (adb logcat -s flutter): time to first frame, stall length.
       final kind = _error != null ? 'failed' : (_opening ? 'start' : 'stall');
       final ms = DateTime.now().difference(since).inMilliseconds;
-      debugPrint('flick-metric $kind $ms ms');
+      debugPrint('flick-metric $kind $ms ms$_stallContext');
     }
     _endTimers();
     _opening = false;
