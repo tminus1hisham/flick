@@ -16,7 +16,7 @@ class _Addons extends Addons {
   @override
   Future<Meta> scopedMeta(String type, String id, ContentScope? scope) async => (id: id, type: type, name: 'Show',
     poster: null, background: null, logo: null, description: null, scope: null, releaseInfo: null, runtime: null,
-    imdbRating: null, genres: const <String>[], trailers: const <Trailer>[], videos: [_v(1), _v(2), _v(3), _v(4)]);
+    imdbRating: null, credits: null, genres: const <String>[], trailers: const <Trailer>[], videos: [_v(1), _v(2), _v(3), _v(4)]);
   @override
   Future<Meta> meta(String type, String id) => scopedMeta(type, id, null);
   @override

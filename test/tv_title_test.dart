@@ -21,7 +21,7 @@ const _stream = (name: 'Test release', title: '1080p Blu-ray', infoHash: 'abc', 
 Meta _meta({String type = 'series', List<Video> videos = const [_video]}) => (
   id: 'kitsu:1', type: type, name: 'A very long title that takes two lines on television',
   poster: null, background: null, logo: null, description: 'A description of this title. ' * 40,
-  scope: null, releaseInfo: '2026', runtime: '24 min', imdbRating: null, genres: ['Animation'], trailers: const <Trailer>[], videos: videos,
+  scope: null, releaseInfo: '2026', runtime: '24 min', imdbRating: null, credits: null, genres: ['Animation'], trailers: const <Trailer>[], videos: videos,
 );
 
 class _Addons extends Addons {
@@ -95,6 +95,8 @@ void main() {
   testWidgets('series opens on season; episode streams stay in the pane; Back restores episode focus', (tester) async {
     final fake = _Addons(Future.value(_meta()));
     await pump(tester, fake);
+    expect(focusedText(), 'Play S1 E1', reason: 'the page opens on its main button');
+    await key(tester, LogicalKeyboardKey.arrowRight);
     expect(focusedText(), 'S1');
     expect(fake.requests, isEmpty);
     await key(tester, LogicalKeyboardKey.arrowDown);
@@ -111,10 +113,21 @@ void main() {
     expect(find.byType(TitleScreen), findsOneWidget);
   });
 
+  testWidgets('streams that answer late leave focus on Play', (tester) async {
+    final response = Completer<List<AddonStream>>();
+    await pump(tester, _Addons(Future.value(_meta(type: 'movie')))..response = response.future, type: 'movie');
+    response.complete([_stream]);
+    await tester.pumpAndSettle();
+    expect(focusedText(), 'Play');
+    expect(find.text('All sources'), findsOneWidget);
+  });
+
   testWidgets('movie loading slot hands focus to stream, not filters or download', (tester) async {
     final response = Completer<List<AddonStream>>();
     final fake = _Addons(Future.value(_meta(type: 'movie')))..response = response.future;
     await pump(tester, fake, type: 'movie');
+    expect(focusedText(), 'Play');
+    await key(tester, LogicalKeyboardKey.arrowRight);
     expect(focused(), 'Loading streams');
     response.complete([_stream]);
     await tester.pumpAndSettle();
@@ -196,6 +209,7 @@ void main() {
     final response = Completer<List<AddonStream>>();
     final fake = _Addons(Future.value(_meta(type: 'movie')))..response = response.future;
     await pump(tester, fake, type: 'movie');
+    await key(tester, LogicalKeyboardKey.arrowRight);
     response.completeError(AddonException(AddonError.unreachable));
     await tester.pumpAndSettle();
     expect(focusedText(), 'Retry');

@@ -8,6 +8,8 @@ import 'package:flick/addons.dart';
 import 'package:flick/moviepire.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/playback.dart';
+import 'package:flick/history.dart';
+import 'package:flick/screens/replay.dart';
 import 'package:flick/screens/title.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -15,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Addon implements Addon {
   @override
@@ -129,7 +132,7 @@ Meta _meta(String type, [List<Video> videos = const [], bool artwork = false]) =
       description: null,
       scope: null, releaseInfo: '2013',
       runtime: null,
-      imdbRating: null,
+      imdbRating: null, credits: null,
       genres: const ['Animation'],
       trailers: const <Trailer>[],
       videos: videos,
@@ -616,6 +619,90 @@ void main() {
     expect(p.episode, 2);
     expect(p.subtitle, 'S4 E2 · The Old Man and the Seat');
     expect(find.text('Queued'), findsOneWidget);
+  });
+
+  testWidgets('sources that answered with nothing share one line under the ones that have streams', (tester) async {
+    await _open(tester, _Addons(_meta('movie'), sources: [_Addon('Empty A'), _Addon('Northstar'), _Addon('Empty B')],
+      results: {'Empty A': <AddonStream>[], 'Northstar': [_stream('Found')], 'Empty B': <AddonStream>[]}), 'movie');
+    expect(find.text('All sources'), findsOneWidget);
+    expect(find.text('No streams from Empty A, Empty B'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('No streams from Empty A, Empty B')).dy,
+      greaterThan(tester.getTopLeft(find.text('Found')).dy));
+    expect(find.text('Nothing found'), findsNothing);
+  });
+
+  group('main button', () {
+    Video ep(int s, int e, {DateTime? released}) => (id: 'tt1:$s:$e', title: 'Episode $e', season: s, episode: e,
+      released: released ?? DateTime(2013), thumbnail: null, imdb: null);
+    WatchProgress at(String type, String id, Duration position) => WatchProgress(type: type, videoId: id,
+      title: 'Rick and Morty', position: position, duration: const Duration(hours: 1));
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      await history.load();
+      addons = _Addons(_meta('movie'), sources: [_Addon('Northstar')]);
+    });
+    tearDown(() => history.clear());
+
+    test('a film: Play, then where it resumes, then Play once finished', () async {
+      final film = _meta('movie');
+      expect(mainPlay(film)?.label, 'Play');
+      await history.save(at('movie', 'tt1', const Duration(minutes: 30)));
+      expect(mainPlay(film)?.label, 'Resume 30:00');
+      await history.setWatched('movie', 'tt1', true);
+      expect(mainPlay(film)?.label, 'Play');
+      expect(replayLabel(film), 'Rewatch');
+    });
+
+    test('a show: the first episode, the half-watched one, the one after a finished one, nothing when caught up', () async {
+      final show = _meta('series', [ep(1, 1), ep(1, 2), ep(1, 3, released: DateTime(2099))]);
+      expect(mainPlay(show)?.label, 'Play S1 E1');
+      await history.save(at('series', 'tt1:1:1', const Duration(minutes: 20)));
+      expect(mainPlay(show)?.label, 'Resume S1 E1');
+      await history.setWatched('series', 'tt1:1:1', true);
+      expect(mainPlay(show)?.playback.videoId, 'tt1:1:2');
+      expect(mainPlay(show)?.label, 'Play S1 E2');
+      await history.setWatched('series', 'tt1:1:2', true);
+      expect(mainPlay(show), isNull, reason: 'the third episode has not aired');
+    });
+
+    test('nothing without a source that can start by itself', () {
+      addons = _Addons(_meta('movie'));
+      expect(mainPlay(_meta('movie')), isNull);
+    });
+
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('Play is above the fold on a small phone at ${scale}x, and the long synopsis opens in place', (tester) async {
+        final semantics = tester.ensureSemantics();
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final Meta film = (id: 'tt1', type: 'movie', name: 'A Fairly Long Film Title That Wraps', poster: null, background: null,
+          logo: null, description: 'What happens in it. ' * 30, scope: null, releaseInfo: '2013', runtime: '148 min',
+          imdbRating: '8.8', credits: (directors: ['Ada Example'], cast: ['Ben Example', 'Cy Example']),
+          genres: const ['Action'], trailers: const <Trailer>[], videos: const <Video>[]);
+        addons = _Addons(film, sources: [_Addon('Northstar')], results: {'Northstar': <AddonStream>[]});
+        await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: const TitleScreen(
+          (id: 'tt1', type: 'movie', name: 'Film', poster: null, scope: null, releaseInfo: null))));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.getBottomLeft(find.widgetWithText(FlickButton, 'Play')).dy, lessThan(400));
+        expect(find.text('IMDb 8.8 · 2013 · 148 min'), findsOneWidget);
+        expect(find.text('Director  Ada Example', findRichText: true, skipOffstage: false), findsOneWidget);
+        expect(find.text('Cast  Ben Example, Cy Example', findRichText: true, skipOffstage: false), findsOneWidget);
+
+        final synopsis = find.bySemanticsLabel(film.description!);
+        expect(tester.getSemantics(synopsis), isSemantics(hasExpandedState: true, isExpanded: false));
+        await tester.ensureVisible(find.text('More'));
+        await tester.tap(find.text('More'));
+        await tester.pumpAndSettle();
+        expect(find.text('Less'), findsOneWidget);
+        expect(tester.getSemantics(synopsis), isSemantics(hasExpandedState: true, isExpanded: true));
+        semantics.dispose();
+      });
+    }
   });
 
   testWidgets('a series shows season chips and episodes; a future episode is not tappable', (tester) async {

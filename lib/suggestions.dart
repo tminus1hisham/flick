@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'addons.dart';
 import 'history.dart';
+import 'saved.dart';
 
 // Verified 2026-11-18. Release order within each continuity; sources in design/completion.md.
 const viewingOrders = [
@@ -28,6 +29,29 @@ typedef TitleSuggestions = ({MetaPreview? story, List<MetaPreview> others});
 const TitleSuggestions noSuggestions = (story: null, others: []);
 MetaPreview metaPreview(Meta meta) => (id: meta.id, type: meta.type, name: meta.name,
   poster: meta.poster, releaseInfo: meta.releaseInfo, scope: meta.scope);
+
+/// Home's "Because you liked X": the newest like that still opens and has something like it. Null without one.
+Future<({String name, List<MetaPreview> items})?> becauseYouLiked(Saved saved, Addons addons, ViewingHistory history) async {
+  for (final like in saved.likesLatestFirst.take(3)) {
+    // A shared id doesn't say whether it is a film or a show; asking for the wrong one answers with nothing.
+    for (final type in like.type != null ? [like.type!] : like.id.startsWith('tt') ? ['movie', 'series'] : ['series', 'movie']) {
+      final Meta meta;
+      try {
+        meta = await addons.scopedMeta(type, like.id, like.scope);
+      } catch (_) {
+        continue;
+      }
+      if (meta.name.isEmpty) continue;
+      final items = [
+        for (final p in (await suggestTitles(meta, addons, history)).others)
+          if (!saved.isLiked(p.id, scope: p.scope, type: p.type)) p,
+      ];
+      if (items.isNotEmpty) return (name: meta.name, items: items);
+      break;
+    }
+  }
+  return null;
+}
 
 bool titleWatched(MetaPreview title, ViewingHistory history) => history.watchedLatestFirst.any((key) {
   if (key.$1 != title.type || key.$3 != videoScope(title.id, title.scope)) return false;

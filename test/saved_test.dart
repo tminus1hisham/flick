@@ -41,7 +41,7 @@ class _Addons extends Addons {
         description: null,
         scope: null, releaseInfo: '1921',
         runtime: null,
-        imdbRating: null,
+        imdbRating: null, credits: null,
         genres: const <String>[],
         trailers: const <Trailer>[],
         videos: const <Video>[],

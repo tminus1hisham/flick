@@ -17,7 +17,7 @@ class _SeasonAddons extends Addons {
   @override
   Future<Meta> scopedMeta(String type, String id, ContentScope? scope) async => (
     scope: null, id: id, type: type, name: 'The season', poster: null, background: null, logo: null,
-    description: null, releaseInfo: null, runtime: null, imdbRating: null, genres: const <String>[], trailers: const <Trailer>[],
+    description: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null, genres: const <String>[], trailers: const <Trailer>[],
     videos: [for (var n = 1; n <= 8; n++)
       (id: '$id:2:$n', title: 'Episode $n', season: 2, episode: n, released: null, thumbnail: null, imdb: null)],
   );

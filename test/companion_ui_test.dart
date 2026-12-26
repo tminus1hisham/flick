@@ -56,7 +56,7 @@ class _TitleAddons extends Addons {
   @override
   Future<Meta> meta(String type, String id) async => (id: id, type: type, name: 'The Kid', poster: null,
     background: null, logo: null, scope: null, description: null, releaseInfo: null, runtime: null,
-    imdbRating: null, genres: <String>[], trailers: <Trailer>[], videos: type == 'series' ? <Video>[
+    imdbRating: null, credits: null, genres: <String>[], trailers: <Trailer>[], videos: type == 'series' ? <Video>[
       (id: '$id:1:1', title: 'First episode', season: 1, episode: 1, released: null, thumbnail: null, imdb: null),
     ] : <Video>[]);
   @override

@@ -39,7 +39,7 @@ class _Addons extends Addons {
   @override
   Future<Meta> meta(String type, String id) async => (
         id: 'tt1', type: 'movie', name: 'The Kid', poster: null, background: null, logo: null,
-        description: null, scope: null, releaseInfo: '1921', runtime: null, imdbRating: null, genres: <String>[], trailers: const <Trailer>[], videos: <Video>[],
+        description: null, scope: null, releaseInfo: '1921', runtime: null, imdbRating: null, credits: null, genres: <String>[], trailers: const <Trailer>[], videos: <Video>[],
       );
   @override
   List<Addon> streamSources(String type, String videoId) => const [];

@@ -19,7 +19,7 @@ class _Addons extends Addons {
   @override
   Future<Meta> scopedMeta(String type, String id, ContentScope? scope) async => (id: id, type: type, name: 'Slow Horses',
     poster: null, background: null, logo: null, description: null, scope: null, releaseInfo: '2022', runtime: '45 min',
-    imdbRating: null, genres: const <String>[], trailers: const <Trailer>[], videos: [
+    imdbRating: null, credits: null, genres: const <String>[], trailers: const <Trailer>[], videos: [
       for (var e = 1; e <= 6; e++) (id: 'tt1:1:$e', title: _titles[e - 1], season: 1, episode: e,
         released: DateTime(2022, 4, e), thumbnail: null, imdb: null),
       (id: 'tt1:1:7', title: 'Not yet', season: 1, episode: 7, released: DateTime(2099), thumbnail: null, imdb: null),

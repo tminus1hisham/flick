@@ -25,7 +25,7 @@ Video _ep(int n, {int season = 1}) =>
     (id: 'tt1:$season:$n', title: 'Ep $n', season: season, episode: n, released: null, thumbnail: null, imdb: null);
 
 Meta _meta(List<Video> videos) => (scope: null, id: 'tt1', type: 'series', name: 'Show', poster: null, background: null,
-    logo: null, description: null, releaseInfo: null, runtime: null, imdbRating: null, genres: const [], trailers: const [],
+    logo: null, description: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null, genres: const [], trailers: const [],
     videos: videos);
 
 TorrentFile _f(int index, String name, [int size = 1000]) => (index: index, name: name, size: size);

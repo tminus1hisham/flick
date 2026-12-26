@@ -37,7 +37,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     final warmed = List.of(loading.requested);
     loading.details.complete((id: 'tt0012349', type: 'movie', name: 'The Kid', poster: null, background: null,
-      logo: null, scope: null, description: null, releaseInfo: null, runtime: null, imdbRating: null,
+      logo: null, scope: null, description: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null,
       genres: <String>[], trailers: <Trailer>[], videos: <Video>[]));
     await result;
     expect(warmed, ['tt0012349']);

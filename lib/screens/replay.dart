@@ -7,11 +7,14 @@ import '../kit/pressable.dart';
 import '../kit/sheet.dart';
 import '../kit/task_panel.dart';
 import '../playback.dart';
+import '../player_keys.dart' show playerTime;
 import '../state.dart';
 import '../upnext.dart';
 import 'episodes.dart';
+import 'watch_now.dart' show videoToWatch;
 
-Playback titlePlayback(Meta meta) => (title: meta.name, subtitle: null, logo: meta.logo, poster: meta.poster,
+/// [poster] is what the caller already shows, for a source whose details carry none.
+Playback titlePlayback(Meta meta, {String? poster}) => (title: meta.name, subtitle: null, logo: meta.logo, poster: meta.poster ?? poster,
   type: meta.type, videoId: meta.id, season: null, episode: null, scope: videoScope(meta.id, meta.scope), meta: meta);
 
 Widget replayAction(BuildContext context, String label, VoidCallback? action,
@@ -42,16 +45,29 @@ Future<void> replayTitle(BuildContext context, Meta meta) async {
     start: Duration.zero, restart: video != null, preferDownload: true, local: true);
 }
 
-class ReplayTitleAction extends StatelessWidget {
-  const ReplayTitleAction(this.meta, {super.key});
-  final Meta meta;
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: history, builder: (context, _) {
-    final series = meta.type == 'series';
-    if (!series && (meta.type != 'movie' || !history.isWatched(meta.type, meta.id, scope: meta.scope))) {
-      return const SizedBox.shrink();
-    }
-    return Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child:
-      replayAction(context, series ? 'Restart' : 'Rewatch', () => replayTitle(context, meta)));
-  });
+/// Restart is always there for a show; Rewatch only once the film has been watched.
+String? replayLabel(Meta meta) => meta.type == 'series' ? 'Restart'
+  : meta.type == 'movie' && history.isWatched(meta.type, meta.id, scope: meta.scope) ? 'Rewatch' : null;
+
+/// What the main button says, the same on Quick Look and the Title page: Play or Resume, then the episode, or for a
+/// film where it resumes.
+String playLabel(String type, String videoId, {ContentScope? scope, int? season, int? episode}) {
+  final at = history.position(type, videoId, scope: scope);
+  final verb = at > Duration.zero ? 'Resume' : 'Play';
+  if (season != null && episode != null) return '$verb ${episodeLabel(season, episode)}';
+  return at > Duration.zero && type != 'series' ? '$verb ${playerTime(at)}' : verb;
+}
+
+/// What the Title page's main button starts: [video], or the film, or the episode Watch Now would open. Null when
+/// nothing can start by itself: no automatic source, an episode still to air or locked, or a show that is caught up.
+({Playback playback, String label})? mainPlay(Meta meta, {Video? video, String? poster}) {
+  final series = meta.type == 'series';
+  if (series) video ??= videoToWatch(meta, history.entries, watched: history.watchedLatestFirst);
+  if (series && video == null || video?.released?.isAfter(DateTime.now()) == true) return null;
+  final playback = video == null ? titlePlayback(meta, poster: poster) : episodePlayback(meta, video);
+  if (addons.autoSources(playback.type, playback.videoId).isEmpty) return null;
+  if (meta.scope?.provider == 'bundled:$dramaWaveId' && video != null &&
+      addons.dramaWave.access(video.id) != DramaWaveAccess.free) { return null; }
+  return (playback: playback, label: playLabel(playback.type, playback.videoId, scope: playback.scope,
+    season: playback.season, episode: playback.episode));
 }

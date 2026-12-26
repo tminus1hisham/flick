@@ -19,7 +19,7 @@ const MetaPreview _show = (id: 'tt1', type: 'series', name: 'Show', poster: null
 class _Addons extends Addons {
   @override
   Future<Meta> scopedMeta(String type, String id, ContentScope? scope) async => (id: id, type: type, name: 'Show', poster: null,
-    background: null, logo: null, description: null, scope: null, releaseInfo: null, runtime: null, imdbRating: null,
+    background: null, logo: null, description: null, scope: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null,
     genres: const <String>[], trailers: const <Trailer>[], videos: [_v(1, 1), _v(1, 2), _v(2, 1), _v(2, 2)]);
   @override
   Future<Meta> meta(String type, String id) => scopedMeta(type, id, null);

@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 Video episode(int season, int number) => (id: 'tt1:$season:$number', title: 'Episode $number', season: season,
   episode: number, released: null, thumbnail: null, imdb: null);
 final meta = (id: 'tt1', type: 'series', name: 'Show', poster: null, background: null, logo: null, description: null,
-  scope: null, releaseInfo: null, runtime: null, imdbRating: null, genres: <String>[], trailers: <Trailer>[],
+  scope: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null, genres: <String>[], trailers: <Trailer>[],
   videos: [episode(1, 1), episode(1, 2), episode(2, 1)]);
 final owner = Addon({'id': 'test', 'name': 'Current source'}, 'https://example.invalid');
 AddonStream source({String? hash = 'abc', String? url, String? group = 'release'}) => (name: '720p', title: 'Release',

@@ -65,6 +65,25 @@ class Saved extends ChangeNotifier {
   bool isLiked(String id, {ContentScope? scope, String type = 'movie'}) =>
       _likes.contains(_likeKey(id, scope, type));
 
+  /// Newest first. An id the catalogs share carries neither a type nor an owner.
+  List<({String id, String? type, ContentScope? scope})> get likesLatestFirst => [
+    for (final key in _likes.toList().reversed)
+      ?_like(key),
+  ];
+
+  static ({String id, String? type, ContentScope? scope})? _like(String key) {
+    try {
+      return switch (jsonDecode(key)) {
+        [final String id] => (id: id, type: null, scope: null),
+        [final String type, final String id, final String provider, final String titleId] =>
+          (id: id, type: type, scope: (provider: provider, titleId: titleId)),
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+
   Future<void> toggleMyList(MetaPreview p) async {
     final previous = myList;
     final items = [...previous];

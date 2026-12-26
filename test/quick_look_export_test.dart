@@ -52,7 +52,7 @@ class _Addons extends Addons {
       final series = id == wanda.id;
       return Future.value((id: id, type: type, name: series ? wanda.name : standalone.name, scope: null, poster: null,
         background: null, logo: null, description: 'A preview description for this title.', releaseInfo: series ? '2021' : '2020',
-        runtime: series ? null : '98 min', imdbRating: '7.9', genres: const ['Action'], trailers: const <Trailer>[],
+        runtime: series ? null : '98 min', imdbRating: '7.9', credits: null, genres: const ['Action'], trailers: const <Trailer>[],
         videos: series ? <Video>[for (var e = 1; e <= 9; e++) (id: '${wanda.id}:1:$e', title: 'Episode $e', season: 1, episode: e,
           released: DateTime(2021, 1, e), thumbnail: null, imdb: null)] : const <Video>[]));
     }
@@ -61,7 +61,7 @@ class _Addons extends Addons {
       poster: File('$art/$id.jpg').existsSync() ? 'https://ql.test/$id.jpg' : null,
       background: main ? 'https://ql.test/tt1843866-bg.jpg' : null, logo: null,
       description: main ? info['description'] as String : null, releaseInfo: main ? '2014' : years[id],
-      runtime: main ? info['runtime'] as String : null, imdbRating: main ? info['imdbRating'] as String : null,
+      runtime: main ? info['runtime'] as String : null, imdbRating: main ? info['imdbRating'] as String : null, credits: null,
       genres: const ['Action', 'Adventure', 'Sci-Fi'], trailers: const <Trailer>[], videos: const <Video>[]));
   }
 }

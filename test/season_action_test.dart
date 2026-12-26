@@ -20,7 +20,7 @@ Video _ep(int season, int n) =>
     (id: 'tt1:$season:$n', title: 'Ep $n', season: season, episode: n, released: null, thumbnail: null, imdb: null);
 
 Meta _meta() => (scope: null, id: 'tt1', type: 'series', name: 'Show', poster: null, background: null, logo: null,
-    description: null, releaseInfo: null, runtime: null, imdbRating: null, genres: const [], trailers: const [],
+    description: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null, genres: const [], trailers: const [],
     videos: [_ep(1, 1), _ep(1, 2), _ep(2, 1), _ep(2, 2)]);
 
 final _source = Addon({'id': 'org.test', 'name': 'Test', 'resources': const []}, 'https://example.invalid');
@@ -339,7 +339,12 @@ void main() {
       await page(tester, tv: true);
       bool onAction() =>
           FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<SeasonAction>() != null;
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      // The page opens on Play; Right enters the episodes at the row straight across.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pump();
       expect(onAction(), isTrue, reason: 'one stop between the chips and the first episode');
       await tester.sendKeyEvent(LogicalKeyboardKey.select);

@@ -47,7 +47,7 @@ class HomeAddons extends Addons {
   @override
   Future<Meta> meta(String type, String id) async => (
     id: id, type: type, name: id, poster: null, background: null, logo: null, description: 'A featured story.',
-    scope: null, releaseInfo: null, runtime: null, imdbRating: null, genres: const <String>['Fantasy', 'Horror', 'Drama', 'Adventure'],
+    scope: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null, genres: const <String>['Fantasy', 'Horror', 'Drama', 'Adventure'],
     trailers: [(source: 'P6AaSMfXHbA', youtube: true)], videos: const <Video>[],
   );
 }

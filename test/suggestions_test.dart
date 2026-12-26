@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 Meta meta(String id, {List<String> genres = const ['Action'], String type = 'movie'}) => (id: id, type: type, name: id,
   scope: null, poster: null, background: null, logo: null, description: null, releaseInfo: null,
-  runtime: null, imdbRating: null, genres: genres, trailers: [], videos: []);
+  runtime: null, imdbRating: null, credits: null, genres: genres, trailers: [], videos: []);
 MetaPreview preview(String id, {ContentScope? scope, String type = 'movie'}) => (id: id, type: type, name: id, scope: scope,
   poster: null, releaseInfo: null);
 

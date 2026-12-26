@@ -17,6 +17,7 @@ import '../state.dart';
 import '../suggestions.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'replay.dart' show playLabel;
 import 'title.dart' show TitleScreen;
 import 'watch_now.dart' show videoToWatch;
 
@@ -312,14 +313,10 @@ class _QuickLookBodyState extends State<_QuickLookBody> {
   }
 
   String get _playLabel {
-    final m = widget.meta;
-    if (m != null && m.type == 'series') {
-      final v = videoToWatch(m, history.entries, watched: history.watchedLatestFirst);
-      if (v?.season != null && v?.episode != null) return 'Play S${v!.season} E${v.episode}';
-    }
-    final title = widget.title;
-    final at = history.position(title.type, title.id, scope: videoScope(title.id, title.scope));
-    return at > Duration.zero ? 'Resume ${_clock(at)}' : 'Play';
+    final m = widget.meta, title = widget.title;
+    final v = m?.type == 'series' ? videoToWatch(m!, history.entries, watched: history.watchedLatestFirst) : null;
+    final id = v?.id ?? title.id;
+    return playLabel(title.type, id, scope: videoScope(id, title.scope), season: v?.season, episode: v?.episode);
   }
 
   @override
@@ -827,12 +824,6 @@ class _Recommendations extends StatelessWidget {
       ]));
     });
   }
-}
-
-String _clock(Duration d) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  final h = d.inHours, m = d.inMinutes.remainder(60), s = d.inSeconds.remainder(60);
-  return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
 }
 
 /// The franchise order shared by Quick Look and Title.

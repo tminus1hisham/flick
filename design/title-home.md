@@ -71,7 +71,7 @@ Title, phone: backdrop, 80x120 poster beside the name and facts, 16, main button
 bar: 24 + 68 + 120 + 16 + 48 = 276 of 640. A name and facts taller than the poster push it down by the difference.
 
 Title, TV and Windows: left pane 264: artwork (100 to 148), name (two lines), facts (one line), main button, secondary icons,
-then credits and synopsis in what height is left. Synopsis lines go first, then credits; never the buttons.
+then synopsis and credits in what height is left. The synopsis keeps two lines; credits go first, never the buttons.
 
 Reached slash: the mark's slash, 12 high, standing on the 4 dp track at the end of the played part.
 

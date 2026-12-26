@@ -20,7 +20,7 @@ WatchProgress _next(String id) => WatchProgress(type: 'series', videoId: id, tit
 Video _v(int season, int episode, {DateTime? released}) => (id: 'tt1:$season:$episode', title: 'E$episode', season: season,
     episode: episode, released: released, thumbnail: null, imdb: null);
 Meta _meta(List<Video> videos, {String type = 'series'}) => (id: 'tt1', type: type, name: 'Show', poster: null, background: null,
-    logo: null, description: null, scope: null, releaseInfo: null, runtime: null, imdbRating: null, genres: const <String>[],
+    logo: null, description: null, scope: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null, genres: const <String>[],
     trailers: const <Trailer>[], videos: videos);
 
 /// Counts writes, and fails them on request.

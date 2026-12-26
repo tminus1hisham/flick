@@ -20,6 +20,8 @@ typedef MetaPreview = ({String id, String type, String name, String? poster, Str
 Object previewKey(MetaPreview p) => videoScope(p.id, p.scope) == null ? p.id : (p.type, p.id, p.scope);
 
 typedef Video = ({String id, String title, int? season, int? episode, DateTime? released, String? thumbnail, ImdbRef? imdb});
+/// Who made a title, as its source names them (Cinemeta sends about three actors and no photos).
+typedef Credits = ({List<String> directors, List<String> cast});
 typedef Meta = ({
   ContentScope? scope,
   String id,
@@ -32,6 +34,7 @@ typedef Meta = ({
   String? releaseInfo,
   String? runtime,
   String? imdbRating,
+  Credits? credits,
   List<String> genres,
   List<Trailer> trailers,
   List<Video> videos,
@@ -421,6 +424,16 @@ class Addons extends ChangeNotifier {
     return _metaFrom(a, _titleType(type), id);
   }
 
+  static Credits? _credits(Map m) {
+    // A list, or one comma-separated string from older addons.
+    List<String> names(Object? raw) => [
+      for (final n in raw is List ? raw : raw is String ? raw.split(',') : const [])
+        if (n is String && n.trim().isNotEmpty) n.trim(),
+    ];
+    final directors = names(m['director']), cast = names(m['cast']);
+    return directors.isEmpty && cast.isEmpty ? null : (directors: directors, cast: cast);
+  }
+
   Future<Meta> _metaFrom(Addon a, String type, String id) async {
     final m = (await (a.isDramaWave ? dramaWave.meta(id)
         : _recentGet('${a.base}/meta/${_seg(type)}/${_seg(id)}.json', _life)))['meta'];
@@ -437,6 +450,7 @@ class Addons extends ChangeNotifier {
       releaseInfo: _str(m['releaseInfo']),
       runtime: _str(m['runtime']),
       imdbRating: _str(m['imdbRating']),
+      credits: _credits(m),
       genres: [for (final g in (m['genres'] ?? m['genre'] ?? const []) as List) '$g'],
       trailers: {...parseTrailers(m['trailers']), ...parseTrailers(m['trailerStreams'])}.toList(),
       videos: [

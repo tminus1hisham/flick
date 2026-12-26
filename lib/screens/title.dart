@@ -26,6 +26,7 @@ import '../queue.dart';
 import '../player_keys.dart' show playerTime;
 import '../state.dart';
 import '../theme.dart';
+import '../trailers.dart' show trailerLink;
 import '../upnext.dart';
 import '../widgets.dart';
 import 'season_action.dart';
@@ -289,9 +290,7 @@ class _TitleScreenState extends State<TitleScreen> {
             ListenableBuilder(listenable: history, builder: (context, _) => FutureBuilder<Meta>(future: _meta, builder: (context, snapshot) {
               final m = snapshot.data;
               final v = m == null || !_series ? null : videoToWatch(m, history.entries, watched: history.watchedLatestFirst);
-              final Playback? p = m == null ? null : _series ? v == null ? null : episodePlayback(m, v) :
-                (scope: videoScope(m.id, m.scope), title: m.name, subtitle: null, logo: m.logo, poster: m.poster,
-                  type: m.type, videoId: m.id, season: null, episode: null, meta: m);
+              final Playback? p = m == null ? null : _series ? v == null ? null : episodePlayback(m, v) : titlePlayback(m);
               if (p == null) {
                 final reason = m == null ? 'Loading title details' : 'No episode available to cast';
                 return FlickButton.icon(Icons.cast, label: reason, tooltip: reason, onPressed: null);
@@ -310,14 +309,17 @@ class _TitleScreenState extends State<TitleScreen> {
     final p = widget.preview;
     final backdrop = m?.background ?? m?.poster ?? p.poster;
     final poster = p.poster ?? m?.poster;
-    final facts = [?(m?.releaseInfo ?? p.releaseInfo), if (_series) 'Series' else ?m?.runtime];
     final meta = FlickText.metadata.merge(_muted);
+    final top = MediaQuery.paddingOf(context).top + 68;
     return Stack(fit: StackFit.passthrough, children: [
-      Positioned.fill(child: backdrop == null ? const SizedBox() : NetImage(backdrop, icon: false)),
-      Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: context.flick.scrimTop))),
-      Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: context.flick.scrimBottom))),
+      // Behind the name only: stretched under the synopsis too, a wide picture would be cropped to a sliver.
+      Positioned(top: 0, left: 0, right: 0, height: top + 136, child: Stack(fit: StackFit.expand, children: [
+        if (backdrop != null) NetImage(backdrop, icon: false),
+        DecoratedBox(decoration: BoxDecoration(gradient: context.flick.scrimTop)),
+        DecoratedBox(decoration: BoxDecoration(gradient: context.flick.scrimBottom)),
+      ])),
       Padding(
-        padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 68, 20, 0),
+        padding: EdgeInsets.fromLTRB(20, top, 20, 0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Hero(
@@ -335,32 +337,36 @@ class _TitleScreenState extends State<TitleScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(m?.name ?? p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: FlickText.detailTitle),
-                if (facts.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(facts.join(' · '), style: meta),
-                ],
+                const SizedBox(height: 4),
+                Text(_factsOf(p, m).join(' · '), style: meta),
               ]),
             ),
           ]),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
+          if (m != null) _PlayButton(m, poster: p.poster)
+          else if (loading) const Padding(padding: EdgeInsets.only(bottom: FlickTokens.railGap),
+            child: Skeleton(height: FlickTokens.minTouchTarget, radius: FlickTokens.buttonRadius)),
+          // Outside the loading branch: the preview is enough to save while the meta loads.
+          _TitleActions(p, m),
           if (loading) ...[
-            const Skeleton(width: 160, height: 12, radius: 4),
             const SizedBox(height: 12),
             const Skeleton(height: 14, radius: 4),
             const SizedBox(height: 6),
             const Skeleton(width: 200, height: 14, radius: 4),
           ] else if (m != null) ...[
-            if (m.genres.isNotEmpty) Text(m.genres.join(' · '), style: meta),
             if ((m.description ?? '').isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(m.description!, maxLines: 2, overflow: TextOverflow.ellipsis, style: FlickText.body),
+              const SizedBox(height: 12),
+              _Synopsis(m.description!),
+            ],
+            if (_creditLines(m) case final lines when lines.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              for (final line in lines) _Credit(line),
+            ],
+            if (m.genres.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(m.genres.join(' · '), style: meta),
             ],
           ],
-          // Outside the loading branch: the preview is enough to save while the meta loads.
-          const SizedBox(height: FlickTokens.grid * 4),
-          _Saving(p),
-          if (m != null) ReplayTitleAction(m),
-          const SizedBox(height: FlickTokens.grid),
         ]),
       ),
     ]);
@@ -394,10 +400,8 @@ class _TitleScreenState extends State<TitleScreen> {
     }
     if (!_series) {
       return [
-        const SliverToBoxAdapter(child: _Heading('Streams', style: FlickText.railHeading)),
-        _StreamList(
-            (title: m.name, subtitle: null, logo: m.logo, poster: m.poster ?? widget.preview.poster,
-                type: m.type, videoId: m.id, season: null, episode: null, scope: videoScope(m.id, m.scope), meta: m),
+        const SliverToBoxAdapter(child: _Heading('All sources', style: FlickText.railHeading)),
+        _StreamList(titlePlayback(m, poster: widget.preview.poster),
             poster: m.poster ?? widget.preview.poster, key: _streams),
       ];
     }
@@ -481,32 +485,49 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
   Widget _facts(Meta? meta, BoxConstraints box) {
     final p = widget.preview;
     final art = meta?.background ?? meta?.poster ?? p.poster;
-    final facts = [?(meta?.releaseInfo ?? p.releaseInfo), ?meta?.runtime, ...?meta?.genres];
+    final large = MediaQuery.textScalerOf(context).scale(10) > 11.5;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       ClipRRect(
         borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
-        child: SizedBox(width: FlickTv.artPane, height: (box.maxHeight * 0.3).clamp(100, FlickTv.artPane * 9 / 16),
+        // Larger text takes its room from the artwork before the synopsis.
+        child: SizedBox(width: FlickTv.artPane,
+          height: large ? 100 : (box.maxHeight * 0.3).clamp(100, FlickTv.artPane * 9 / 16),
           child: art == null ? const Skeleton(radius: 0) : NetImage(art)),
       ),
       const SizedBox(height: 16),
       Text(meta?.name ?? p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: FlickTv.title),
       const SizedBox(height: 8),
-      Text(facts.join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: FlickTv.meta.merge(_muted)),
+      Text([..._factsOf(p, meta), ...?meta?.genres].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: FlickTv.meta.merge(_muted)),
       const SizedBox(height: 12),
-      Expanded(child: LayoutBuilder(builder: (context, space) {
-        final line = MediaQuery.textScalerOf(context).scale(FlickTv.body.fontSize!) * FlickTv.body.height!;
-        final lines = (space.maxHeight / line).floor().clamp(1, MediaQuery.sizeOf(context).height < 520 ? 2 : 4);
-        return Align(alignment: Alignment.topLeft,
-          child: Text(meta?.description ?? '', maxLines: lines, overflow: TextOverflow.ellipsis, style: FlickTv.body));
-      })),
+      if (meta != null) _PlayButton(meta, video: _video, poster: p.poster),
+      _TitleActions(p, meta),
       const SizedBox(height: 12),
-      _Saving(p),
-      if (meta != null) ReplayTitleAction(meta),
+      Expanded(child: _story(meta)),
     ]);
   }
 
-  Widget _pane(List<Widget> slivers, {Key? key}) => _TvPaneFocus(
+  /// The synopsis and credits in the height left over. The synopsis keeps two lines before any credit shows.
+  Widget _story(Meta? meta) => LayoutBuilder(builder: (context, space) {
+    if (meta == null) return const SizedBox.shrink();
+    double line(TextStyle style) => MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    final body = line(FlickTv.body), small = line(FlickTv.meta);
+    final description = meta.description ?? '';
+    final wanted = description.isEmpty ? 0 : 2;
+    final credits = _creditLines(meta).take(((space.maxHeight - wanted * body - 8) / small).floor().clamp(0, 2)).toList();
+    final left = space.maxHeight - (credits.isEmpty ? 0 : credits.length * small + 8);
+    final lines = (left / body).floor();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (description.isNotEmpty && lines > 0)
+        Text(description, maxLines: lines, overflow: TextOverflow.ellipsis, style: FlickTv.body),
+      if (credits.isNotEmpty) const SizedBox(height: 8),
+      for (final credit in credits) _Credit(credit, maxLines: 1),
+    ]);
+  });
+
+  Widget _pane(List<Widget> slivers, {Key? key, bool autofocus = true}) => _TvPaneFocus(
     key: key,
+    autofocus: autofocus,
     child: CustomScrollView(
       cacheExtent: MediaQuery.sizeOf(context).height,
       slivers: [...slivers, ?_saga(context, widget.preview), const SliverToBoxAdapter(child: SizedBox(height: FlickTv.insetV))],
@@ -522,15 +543,15 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
             child: FlickButton('Back to episodes', kind: FlickButtonKind.quiet, onPressed: _backToEpisodes)),
           const SizedBox(height: 12),
         ],
-        Text('Streams', style: FlickTv.railHeading),
+        Text(video == null ? 'All sources' : 'Streams', style: FlickTv.railHeading),
         if (video != null) Text('${episodeLabel(video.season, video.episode)} · ${video.title}',
           style: FlickTv.meta.merge(_muted)),
       ]),
     )),
     _StreamList(video == null
-        ? (title: meta.name, subtitle: null, logo: meta.logo, poster: meta.poster ?? widget.preview.poster, type: meta.type, videoId: meta.id, season: null, episode: null, scope: videoScope(meta.id, meta.scope), meta: meta)
+        ? titlePlayback(meta, poster: widget.preview.poster)
         : episodePlayback(meta, video), poster: meta.poster ?? widget.preview.poster),
-  ], key: ValueKey(video?.id ?? meta.id));
+  ], key: ValueKey(video?.id ?? meta.id), autofocus: video != null || mainPlay(meta) == null);
 
   Widget _right(AsyncSnapshot<Meta> snapshot) {
     if (snapshot.hasError) { return _pane([
@@ -577,7 +598,7 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
                 onSelect: () => setState(() => _video = video)))),
           ]);
         }),
-      ], key: _episodes),
+      ], key: _episodes, autofocus: _video != null || mainPlay(meta) == null),
       if (_video != null) _streams(meta, _video),
     ]);
   }
@@ -663,45 +684,166 @@ class _TvPaneFocusState extends State<_TvPaneFocus> {
   Widget build(BuildContext context) => FocusScope(node: _scope, includeSemantics: false, child: widget.child);
 }
 
-/// My List + like for a Discover title, saved on this device.
-class _Saving extends StatefulWidget {
-  const _Saving(this.preview);
-  final MetaPreview preview;
+/// Rating, year and length: what decides whether a title is worth opening.
+List<String> _factsOf(MetaPreview p, Meta? m) => [
+  if ((m?.imdbRating ?? '').isNotEmpty) 'IMDb ${m!.imdbRating}',
+  ?(m?.releaseInfo ?? p.releaseInfo),
+  if (p.type == 'series') 'Series' else ?m?.runtime,
+];
+
+List<({String role, String names})> _creditLines(Meta m) => [
+  if (m.credits?.directors case final people? when people.isNotEmpty)
+    (role: people.length > 1 ? 'Directors' : 'Director', names: people.join(', ')),
+  if (m.credits?.cast case final people? when people.isNotEmpty) (role: 'Cast', names: people.join(', ')),
+];
+
+class _Credit extends StatelessWidget {
+  const _Credit(this.line, {this.maxLines = 2});
+  final ({String role, String names}) line;
+  final int maxLines;
+
   @override
-  State<_Saving> createState() => _SavingState();
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(children: [
+      TextSpan(text: '${line.role}  ', style: _muted),
+      TextSpan(text: line.names),
+    ]),
+    maxLines: maxLines, overflow: TextOverflow.ellipsis,
+    style: context.tv ? FlickTv.meta : FlickText.metadata,
+  );
 }
 
-class _SavingState extends State<_Saving> {
+/// The phone's synopsis: three lines, and a press shows the rest in place.
+class _Synopsis extends StatefulWidget {
+  const _Synopsis(this.text);
+  final String text;
+  @override
+  State<_Synopsis> createState() => _SynopsisState();
+}
+
+class _SynopsisState extends State<_Synopsis> {
+  bool _open = false;
+  void _toggle() => setState(() => _open = !_open);
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, space) {
+    final style = DefaultTextStyle.of(context).style.merge(FlickText.body);
+    final painter = TextPainter(text: TextSpan(text: widget.text, style: style), maxLines: 3,
+      textScaler: MediaQuery.textScalerOf(context), textDirection: Directionality.of(context))
+      ..layout(maxWidth: space.maxWidth);
+    final cut = painter.didExceedMaxLines;
+    painter.dispose();
+    if (!cut) return Text(widget.text, style: FlickText.body);
+    return Semantics(button: true, expanded: _open, label: widget.text, onTap: _toggle, excludeSemantics: true,
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggle, child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(widget.text, maxLines: _open ? null : 3, overflow: _open ? null : TextOverflow.ellipsis, style: FlickText.body),
+          Padding(padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(_open ? 'Less' : 'More', style: FlickText.metadata.copyWith(fontWeight: FontWeight.w700))),
+        ])));
+  });
+}
+
+/// The page's one red button: it starts playback and never opens a list. Takes no room when nothing can start by itself.
+class _PlayButton extends StatefulWidget {
+  const _PlayButton(this.meta, {this.video, this.poster});
+  final Meta meta;
+  final Video? video;
+  final String? poster;
+  @override
+  State<_PlayButton> createState() => _PlayButtonState();
+}
+
+class _PlayButtonState extends State<_PlayButton> {
+  final _focus = FocusNode(debugLabel: 'Title play');
+  bool _starting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // On TV the page opens here, unless the viewer already moved to Back or an action, or came for one episode's list.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && context.tv && widget.video == null && _focus.context != null &&
+          primaryFocus?.context?.findAncestorWidgetOfExactType<_TvTitleAction>() == null) { _focus.requestFocus(); }
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _start(Playback playback) async {
+    if (_starting) return;
+    _starting = true;
+    try {
+      await play(context, null, playback);
+    } finally {
+      _starting = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([history, addons]), builder: (context, _) {
+    final main = mainPlay(widget.meta, video: widget.video, poster: widget.poster);
+    if (main == null) return const SizedBox.shrink();
+    return Padding(padding: const EdgeInsets.only(bottom: FlickTokens.railGap), child: SizedBox(width: double.infinity,
+      child: FlickButton(main.label, icon: Icons.play_arrow_rounded, kind: FlickButtonKind.primary, focusNode: _focus,
+        onPressed: () => _start(main.playback))));
+  });
+}
+
+/// My List, Like, Trailer and Restart, beside the main button. The first two are saved on this device.
+class _TitleActions extends StatefulWidget {
+  const _TitleActions(this.preview, this.meta);
+  final MetaPreview preview;
+  final Meta? meta;
+  @override
+  State<_TitleActions> createState() => _TitleActionsState();
+}
+
+class _TitleActionsState extends State<_TitleActions> {
   String? _error;
 
-  Future<bool> _save(Future<void> Function() change) async {
+  Future<bool> _run(Future<void> Function() change, {String error = 'Could not save. Try the action again.'}) async {
     try {
       await change();
       if (mounted) setState(() => _error = null);
       return true;
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not save. Try the action again.');
+      if (mounted) setState(() => _error = error);
       return false;
     }
   }
 
-  Widget _action(bool on, IconData icon, IconData onIcon, String label, String onLabel, Future<void> Function() change) =>
-    context.tv ? _TvTitleAction(on ? onIcon : icon, on ? onLabel : label, () => _save(change), selected: on)
-      : ToggleAction(on: on, icon: icon, onIcon: onIcon, label: label, onLabel: onLabel, onPressed: () => _save(change));
+  Widget _action(String caption, IconData icon, String label, Future<bool> Function() run,
+      {bool? on, IconData? onIcon, String? onLabel}) => context.tv
+    ? _TvTitleAction(on == true ? onIcon! : icon, on == true ? onLabel! : label, run, selected: on)
+    : SizedBox(width: 74, child: ToggleAction(on: on, icon: icon, onIcon: onIcon ?? icon, label: label,
+        onLabel: onLabel ?? label, caption: caption, onPressed: run));
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.preview;
-    return ListenableBuilder(listenable: saved, builder: (context, _) => Column(
-      mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final p = widget.preview, m = widget.meta;
+    return ListenableBuilder(listenable: Listenable.merge([saved, history]), builder: (context, _) {
+      final trailer = m?.trailers.firstOrNull;
+      final replay = m == null ? null : replayLabel(m);
+      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
-          _action(saved.inMyList(p), Icons.playlist_add, Icons.playlist_add_check,
-            'Add to My List', 'Remove from My List', () => saved.toggleMyList(p)),
-          _action(saved.isLiked(p.id, scope: p.scope, type: p.type), Icons.thumb_up_outlined, Icons.thumb_up_rounded,
-            'Like title', 'Unlike title', () => saved.toggleLike(p.id, scope: p.scope, type: p.type)),
+          _action('My List', Icons.playlist_add, 'Add to My List', () => _run(() => saved.toggleMyList(p)),
+            on: saved.inMyList(p), onIcon: Icons.playlist_add_check, onLabel: 'Remove from My List'),
+          _action('Like', Icons.thumb_up_outlined, 'Like title',
+            () => _run(() => saved.toggleLike(p.id, scope: p.scope, type: p.type)),
+            on: saved.isLiked(p.id, scope: p.scope, type: p.type), onIcon: Icons.thumb_up_rounded, onLabel: 'Unlike title'),
+          if (trailer != null) _action('Trailer', Icons.movie_outlined, 'Watch trailer',
+            () => _run(() => openExternal(trailerLink(trailer)), error: 'Could not open the trailer: ${trailerLink(trailer)}')),
+          if (replay != null) _action(replay, Icons.replay_rounded, replay, () => _run(() => replayTitle(context, m!),
+            error: 'Could not start it. Try again.')),
         ]),
         if (_error != null) Semantics(liveRegion: true, child: Text(_error!, style: context.tv ? FlickTv.meta : FlickText.body)),
-      ]));
+      ]);
+    });
   }
 }
 
@@ -923,7 +1065,11 @@ class _StreamListState extends State<_StreamList> {
           ],
         ),
       for (final a in shown)
-        if (!noStreams || a.isMoviepire) ..._group(a, quality),
+        if ((!noStreams || a.isMoviepire) && !_nothing(a)) ..._group(a, quality),
+      if (!noStreams && shown.any(_nothing))
+        Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+          child: Text('No streams from ${[for (final a in shown) if (_nothing(a)) a.name].join(', ')}',
+            style: (context.tv ? FlickTv.meta : FlickText.metadata).merge(_muted))),
       if (services.isNotEmpty) ...[
         const _Heading('Where to watch'),
         Padding(
@@ -935,6 +1081,9 @@ class _StreamListState extends State<_StreamList> {
       ],
     ];
   }
+
+  /// Answered, with nothing. Moviepire keeps its own row, because asking it is the viewer's choice.
+  bool _nothing(Addon a) => !a.isMoviepire && switch (_results[a.id]) { final List<AddonStream> l => l.isEmpty, _ => false };
 
   List<Widget> _group(Addon a, String? quality) {
     final r = _results[a.id];

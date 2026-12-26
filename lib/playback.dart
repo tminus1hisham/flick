@@ -86,7 +86,7 @@ Meta? downloadedSeriesMeta(Playback p) {
   }
   if (episodes.isEmpty) return null;
   return (id: id, type: p.type, name: p.title, poster: p.poster, background: null, logo: p.logo,
-    scope: p.scope, description: null, releaseInfo: null, runtime: null, imdbRating: null,
+    scope: p.scope, description: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null,
     genres: [], trailers: [], videos: episodes.values.toList());
 }
 
