@@ -1,0 +1,26 @@
+# Compiles the iOS app, which this project's Windows PC can't. The unsigned build is kept for 7 days for sideloading.
+name: ios
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-native]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: 3.41.2, cache: true }
+      - run: flutter build ios --release --no-codesign
+      - name: Package
+        run: |
+          mkdir -p Payload && cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry flick-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flick-ios-unsigned
+          path: flick-unsigned.ipa
+          retention-days: 7
