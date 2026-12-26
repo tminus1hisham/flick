@@ -537,6 +537,8 @@ class _UpdateRowState extends State<UpdateRow> {
   /// The last attempt's failure, shown as an inline failure with Retry.
   String? _error;
 
+  final _button = FocusNode(debugLabel: 'Update');
+
   /// The installed version, when the platform can say.
   String? _version;
 
@@ -546,6 +548,12 @@ class _UpdateRowState extends State<UpdateRow> {
     _ota.getAppVersion().then((v) {
       if (mounted) setState(() => _version = v);
     }, onError: (Object _) {});
+  }
+
+  @override
+  void dispose() {
+    _button.dispose();
+    super.dispose();
   }
 
   Future<void> _run(Future<void> Function() job) async {
@@ -616,14 +624,19 @@ class _UpdateRowState extends State<UpdateRow> {
               label: r == null ? 'Checking for updates' : 'Starting the download',
               child: const Padding(padding: EdgeInsets.only(top: 6), child: Skeleton(width: 140, height: 12, radius: 4)),
             ) : null,
-            trailing: FlickButton(r == null ? 'Check' : 'Install', onPressed: _busy ? null : action),
+            // Busy, not disabled: a disabled button gives up focus, and the remote would lose its place.
+            trailing: FlickButton(r == null ? 'Check' : 'Install', focusNode: _button, busy: _busy, onPressed: action),
           ),
           if (error != null && !_busy)
             FlickNotice(
               layout: NoticeLayout.inline,
               glyph: LedgerGlyph.source,
               sentence: error,
-              actions: [FlickButton('Retry', onPressed: action)],
+              actions: [FlickButton('Retry', onPressed: () {
+                // Retry leaves with the notice, so focus goes back to the row's own button.
+                if (context.tv) _button.requestFocus();
+                action();
+              })],
             ),
         ],
       ),

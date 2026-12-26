@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flick/kit/notice.dart';
 import 'package:flick/screens/sources.dart';
+import 'package:flick/state.dart' show device;
 import 'package:flick/theme.dart';
 import 'package:flick/widgets.dart' show Skeleton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_ota_update/flutter_ota_update.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,7 +25,16 @@ class _Ota extends FlutterOtaUpdate {
     checks++;
     return check.future;
   }
+
+  int installs = 0;
+
+  @override
+  Future<void> downloadAndInstall(OtaRelease release, {void Function(int, int)? onProgress, bool allowUnverified = false}) async {
+    installs++;
+  }
 }
+
+const _release = OtaRelease(version: 'v1.5.0', notes: '', htmlUrl: '', assetName: 'flick-1.5.0.apk', downloadUrl: '', assetApiUrl: '', size: 1, sha256: 'aa');
 
 Future<void> _pump(WidgetTester tester, _Ota ota) async {
   await tester.pumpWidget(MaterialApp(theme: flickTheme(tv: false), home: Scaffold(body: UpdateRow(ota: ota))));
@@ -74,5 +85,42 @@ void main() {
     expect(ota.checks, 2);
     expect(find.byType(FlickNotice), findsNothing);
     expect(find.text("You're on the latest version."), findsOneWidget);
+  });
+
+  testWidgets('the remote keeps its place from Check to Install', (tester) async {
+    device.tv = true;
+    addTearDown(() => device.tv = false);
+    final ota = _Ota(version: '1.4.0');
+    await _pump(tester, ota);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(ota.checks, 1, reason: 'a second press while checking does nothing');
+    ota.check.complete(_release);
+    await tester.pumpAndSettle();
+    expect(find.text('Install'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(ota.installs, 1);
+  });
+
+  testWidgets('Retry hands the remote back to the row', (tester) async {
+    device.tv = true;
+    addTearDown(() => device.tv = false);
+    final ota = _Ota(version: '1.4.0');
+    await _pump(tester, ota);
+    await tester.tap(find.text('Check'));
+    await tester.pump();
+    ota.check.completeError(const OtaException('HTTP_ERROR', 'down'));
+    await tester.pumpAndSettle();
+    ota.check = Completer();
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    ota.check.complete(_release);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(ota.installs, 1);
   });
 }

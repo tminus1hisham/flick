@@ -1,5 +1,13 @@
 # Flick: work history
 
+## GitHub releases and in-app updates (2026-12-26, branch `release-fix`)
+
+- **Why every release failed:** `release.yml` took the newest stable Flutter, which refuses this project's Gradle 8.14 ("lower than Flutter's minimum supported version of 9.3.1"). It is now pinned to 3.41.2, as `ios.yml` is. The 2026-11-02 run failed on an older version of the workflow file.
+- **Guards before publishing:** the run stops if the APK isn't signed by the upload key (otherwise Gradle silently falls back to a debug key), if its version isn't pubspec's, or if the number after `+` wasn't raised. Pushing to `release-check` builds and checks without publishing.
+- **Updates row:** Check and Install kept no focus while working, so a TV remote lost its place; the button is now busy instead of disabled, and Retry hands focus back to it. Two tests in `test/update_row_test.dart` fail without the fix.
+- **Proved on a phone emulator** (read-only session, a local stand-in for GitHub's answer): a release-signed 1.0.1 test build found 1.0.2, downloaded 142 MB, passed the checksum, opened Android's installer, updated, and the real 1.0.2 release build started on Home. Android asks once to allow installs from Flick; changing that switch by hand closes Flick, so Check is pressed again.
+- **Not verified:** the workflow on GitHub, an update from a real GitHub release, a TV, a real phone. A debug-signed Flick (the Redmi's) can't update in place: it must be uninstalled once, which clears its data.
+
 ## Windows exit crash (2026-12-26, merged into `main`, not pushed)
 
 - **Cause:** Windows' crash dump, read with Flutter's symbols, shows `FlutterDesktopMessengerSetCallback` with a null engine, called from `bonsoir_windows` while Flutter destroys its plugins. An open broadcast or discovery unregistered its stream handler from an engine that had already stopped. Flick keeps one open for the phone companion, so every close crashed.

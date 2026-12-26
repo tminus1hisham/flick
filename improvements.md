@@ -378,6 +378,12 @@ Everything else from the audit is built; device checks are items 41 and 42.
 - **Home:** remote and touch scrolling along a full row, with artwork appearing before it is reached.
 - **Done when:** the checks pass; record evidence in `design/status-history.md`.
 
+### 44. Releases and in-app updates: first real run
+
+- **Implemented (2026-12-26, branch `release-fix`):** see the entry in `design/status-history.md`.
+- **Remaining:** `release.yml` green on GitHub; the first release published; then the next version found, downloaded and installed from Settings > App on a phone and on a TV with the remote.
+- **Done when:** both devices update from a GitHub release and keep their data.
+
 ## Scope notes
 
 Live multiview, movie playback queues and the live Queue/Server sidebar, favourites/watchlist, movie/series filtering, basic subtitle/audio selection, Up Next/autoplay, buffering feedback/source-switch guidance, download pause/resume/retry and picture-in-picture already exist and are intentionally absent as new-feature suggestions. The items above describe specific remaining gaps. Do not reintroduce removed accounts or Jellyfin based on obsolete handoff entries.
