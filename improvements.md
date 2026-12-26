@@ -344,7 +344,7 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 
 From reading the code only; nothing was profiled or run on a device. Items 26, 32 and 33 already cover artwork memory, the Windows picture freeze and the unfocused stutter. Suggested order below. Audio focus and the TalkBack labels are built; their device checks are item 41.
 
-- **High, all:** Live has no recovery from a stall: `_watchStuck`, `_poll`'s give-up and `_showFailure`'s silent retries all leave it out (`lib/screens/player.dart`).
+- **High, all:** Live has no recovery from a stall: `_watchStuck`, `_poll`'s give-up and `_showFailure`'s silent retries all leave it out (`lib/screens/player.dart`). Starting points: `design/audit-handoff.md`.
 - **High on TV:** every position report rebuilds all the controls, even hidden (`_tvRefresh`, `_buildTv`). Measure on a TV before and after.
 - **Medium:** captions scale with the video area and are small on phones (`subtitleView`, `lib/screens/subtitle_adjustments.dart`); no M to mute or mouse-wheel volume (`_desktopKey`, `lib/screens/tv_player.dart`); team crests push the title sideways and keep loading for rows scrolled past (`TeamCrests`, `lib/screens/live.dart`); HLS never adapts because `hls-bitrate` is unset; iOS has none of the native channels.
 - **Low:** no time on seek-bar hover (`_timeline`); `HomeRow` builds every poster at once; the whole player rebuilds each second while buffering (`_poll`).

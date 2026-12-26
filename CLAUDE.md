@@ -106,6 +106,7 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
+- **Start here: `design/audit-handoff.md`** (2026-12-26). The viewing-quality fixes: what is done, the Live stall recovery that comes next, and how to run the checks quickly.
 - Audio focus and TalkBack player labels (2026-12-26, merged into `main`): calls, other apps and unplugged headphones pause playback everywhere; the phone player bars are labelled and stay up with TalkBack. Owed: the device checks in `improvements.md` item 41. No installation.
 - Everything unmerged is on `main` (2026-12-26): button/notice kit, Data saver, Episodes panel, search field, Downloads polish, tools popup, picture-in-picture controls, team crests. Unfinished parts: a fresh design review of the stock kit (last verdict FAIL, fixes merged since), the Data saver choices marked "to confirm" in `design/data-controls.md`, and every device check in `improvements.md` items 36, 38 and 39. See the newest work-history entry before touching these areas. The rest of the 2026-12-26 viewing-quality audit is in item 40.
 - Windows installer (2026-12-07, `windows/installer/flick.iss`): owed a first install and launch on another PC. See the newest work-history entry.
