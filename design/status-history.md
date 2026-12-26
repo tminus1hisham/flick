@@ -1,11 +1,12 @@
 # Flick: work history
 
-## Windows exit crash (2026-12-26, branch `exit-crash`)
+## Windows exit crash (2026-12-26, merged into `main`, not pushed)
 
 - **Cause:** Windows' crash dump, read with Flutter's symbols, shows `FlutterDesktopMessengerSetCallback` with a null engine, called from `bonsoir_windows` while Flutter destroys its plugins. An open broadcast or discovery unregistered its stream handler from an engine that had already stopped. Flick keeps one open for the phone companion, so every close crashed.
 - **Fix:** `third_party/bonsoir_windows` is 7.3.0 with one change: its destructor lets go of the channels first. No Dart changed.
 - **Checks:** the patched release closed 5 of 5 times with code 0 and no Windows crash event, 2 to 12 s after launch; the installed copy still crashed in the same run. Saved preferences were identical before and after. Analysis is clean and the full suite passes, 1,785 tests (`build/int/exitcrash-g*.log` in the main checkout). The dump reader is `build/exitcrash/stack.py` there.
-- **Not verified:** closing during playback, and pairing with a real phone on this build. No installation.
+- **Not verified:** closing during playback, and pairing with a real phone on this build.
+- **Installed on the laptop** 18:07 the same day: 36 files match by SHA-256 and two closes ended with code 0. Backup: `build/desktop-before-exit-crash-20261226-180742/`.
 
 ## Narrator fix, and the iOS app compiles (2026-12-26, merged into `main`)
 
