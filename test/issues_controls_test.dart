@@ -24,14 +24,15 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: bounds.center);
     await tester.pumpAndSettle();
-    expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, greaterThan(1));
+    expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale).first).scale, greaterThan(1));
     expect(find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusRing), findsNothing);
     expect(tester.getRect(find.byType(FocusFrame)), bounds);
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
     node.requestFocus(); await tester.pump(); await tester.pump();
     expect(find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is FocusTint), findsOneWidget);
     await pump(reduce: true); await tester.pump();
-    expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 1);
+    // The frame's own growth, then the press feedback inside it.
+    expect(tester.widgetList<AnimatedScale>(find.byType(AnimatedScale)).map((w) => w.scale), everyElement(1));
     await mouse.removePointer();
   });
 

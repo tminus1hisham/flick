@@ -92,6 +92,7 @@ void main() {
       await tester.tap(find.text('Later'));
       await tester.pump();
       mpv.reject();
+      await tester.pump(); // delivers the error; no frame is scheduled yet
       await tester.pump();
       expect(find.text('Could not change audio sync.'), findsOneWidget);
       expect(find.text('In sync'), findsOneWidget);
@@ -143,6 +144,7 @@ void main() {
         await tester.tap(find.text('Later'));
         await tester.pump();
         mpv.reject();
+        await tester.pump(); // delivers the error; no frame is scheduled yet
         await tester.pump();
         expect(find.text('Could not change audio sync.'), findsOneWidget);
         expect(tester.takeException(), isNull);

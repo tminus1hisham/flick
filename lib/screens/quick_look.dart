@@ -8,6 +8,7 @@ import '../addons.dart';
 import '../history.dart';
 import '../kit/cached_image.dart';
 import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../kit/sheet.dart';
 import '../kit/sidebar.dart';
 import '../kit/toggle.dart';
@@ -1293,7 +1294,7 @@ class _CellSkeleton extends StatelessWidget {
     ])));
 }
 
-/// InkWell releases the press when scrolling wins; [onDown] can prefetch metadata.
+/// Pointer press scale (released when scrolling wins); [onDown] can prefetch metadata.
 class PosterPress extends StatefulWidget {
   const PosterPress({required this.onTap, required this.child, this.onDown, super.key});
   final VoidCallback? onTap, onDown;
@@ -1303,30 +1304,12 @@ class PosterPress extends StatefulWidget {
 }
 
 class _PosterPressState extends State<PosterPress> {
-  bool _down = false;
-
-  void _set(bool down) {
-    if (_down != down) setState(() => _down = down);
-  }
-
   @override
-  void didUpdateWidget(PosterPress oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.onTap == null) _down = false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
-    return AnimatedScale(scale: _down && !still ? 0.97 : 1,
-      duration: still ? Duration.zero : FlickTokens.stateDuration, curve: FlickTokens.curveIn,
-      child: InkWell(onTap: widget.onTap, canRequestFocus: false, excludeFromSemantics: true, // stock:allow poster/row ripple, follow-up
-        borderRadius: BorderRadius.circular(FlickTokens.artworkRadius),
-        onTapDown: widget.onTap == null ? null : (_) { _set(true); widget.onDown?.call(); },
-        onTapUp: widget.onTap == null ? null : (_) => _set(false),
-        onTapCancel: widget.onTap == null ? null : () => _set(false),
-        child: widget.child));
-  }
+  Widget build(BuildContext context) => Pressable(enabled: widget.onTap != null,
+    child: GestureDetector(behavior: HitTestBehavior.opaque, excludeFromSemantics: true,
+      onTap: widget.onTap,
+      onTapDown: widget.onTap == null ? null : (_) => widget.onDown?.call(),
+      child: widget.child));
 }
 
 /// One entrance for newly resolved content.

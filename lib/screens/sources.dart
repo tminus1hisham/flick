@@ -342,8 +342,7 @@ class ToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-    child: TvControl(child: InkWell( // stock:allow poster/row ripple, follow-up
-      onTap: onTap,
+    child: FocusFrame.button(compact: false, onActivate: onTap,  // stock:allow row
       child: LedgerRow(title: title, subtitle: subtitle, trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         // The switch already speaks its state. The words cross-fade in the thumb's time.
         ExcludeSemantics(child: AnimatedSwitcher(
@@ -356,7 +355,7 @@ class ToggleRow extends StatelessWidget {
         )),
         LedgerSwitch(on),
       ])),
-    )),
+    ),
   );
 }
 

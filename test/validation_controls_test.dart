@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/kit/progress.dart';
 import 'package:flick/kit/sheet.dart';
 import 'package:flick/screens/player_feedback.dart';
@@ -111,7 +112,7 @@ void main() {
     expect(underlying.hasFocus, isTrue);
     update(() => visible = true);
     await tester.pumpAndSettle();
-    expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FocusFrame>()?.semanticLabel,
+    expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FlickButton>()?.label,
       'Dismiss message');
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pumpAndSettle();

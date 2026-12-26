@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flick/addons.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/pressable.dart';
 import 'package:flick/kit/rail.dart';
 import 'package:flick/main.dart';
 import 'package:flick/screens/quick_look.dart' show QuickLook;
@@ -121,8 +122,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// The label of the focused FocusFrame (posters are labelled "name, year").
-  String? focused() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FocusFrame>()?.semanticLabel;
+  /// The label of the focused FocusFrame (posters are labelled "name, year"), or of the FlickButton around it.
+  String? focused() {
+    final context = FocusManager.instance.primaryFocus?.context;
+    final button = context?.findAncestorWidgetOfExactType<FlickButton>();
+    return context?.findAncestorWidgetOfExactType<FocusFrame>()?.semanticLabel ?? button?.semanticsLabel ?? button?.label;
+  }
 
   /// The focused control's text (switch and chips carry no semantic label).
   String? focusedText() {

@@ -148,7 +148,7 @@ void main() {
         tester.widget<PageView>(dial).controller!.jumpToPage(3);
       }
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.ancestor(of: find.text('Viewing history'), matching: find.byType(InkWell))).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(find.ancestor(of: find.text('Viewing history'), matching: find.byType(FocusFrame))).height, greaterThanOrEqualTo(48));
       await tester.tap(find.text('Viewing history'));
       await tester.pumpAndSettle();
       expect(find.byType(HistoryScreen), findsOneWidget);

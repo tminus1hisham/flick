@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../kit/notice.dart' show FlickNotice, LedgerGlyph;
-import '../kit/pressable.dart' show FlickButton, FlickButtonKind;
+import '../kit/pressable.dart' show FlickButton, FlickButtonKind, Pressable;
 import '../addons.dart' show Subtitle;
 import '../kit/route.dart';
 import '../kit/sheet.dart';
@@ -499,9 +499,11 @@ class _FileRow extends StatelessWidget {
       button: true,
       enabled: onTap != null,
       label: '${download ? 'Download' : 'Play'} ${label ?? file.name}, ${_size(file.size)}${suggested ? ', suggested' : ''}',
-      child: RevealArea(child: TvControl(child: InkWell( // stock:allow poster/row ripple, follow-up
-        onTap: onTap,
-        child: ConstrainedBox(
+      child: RevealArea(child: FocusFrame(
+        // Not FocusFrame.button: the chosen row keeps its highlight while the file opens and its action is off.
+        radius: FlickTokens.controlRadius, onActivate: onTap,
+        child: Pressable(enabled: onTap != null, child: GestureDetector(behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true, onTap: onTap, child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: context.tv ? 88 : 56),
           child: IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -548,8 +550,7 @@ class _FileRow extends StatelessWidget {
               ),
             ]),
           ),
-        ),
-      ))),
+        ))))),
     );
   }
 }

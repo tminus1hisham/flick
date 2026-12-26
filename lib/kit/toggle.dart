@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import 'hover_icon.dart';
+import 'pressable.dart';
 
 /// Controlled favourite / like toggle.
 ///
@@ -31,19 +32,11 @@ class ToggleAction extends StatefulWidget {
 }
 
 class _ToggleActionState extends State<ToggleAction> {
-  bool _down = false;
-
   Future<void> _activate() async {
     final turningOn = !widget.on;
     if (await widget.onPressed?.call() ?? false) {
       turningOn ? HapticFeedback.lightImpact() : HapticFeedback.selectionClick();
     }
-  }
-
-  @override
-  void didUpdateWidget(covariant ToggleAction oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.onPressed == null) _down = false;
   }
 
   @override
@@ -68,21 +61,13 @@ class _ToggleActionState extends State<ToggleAction> {
       child: Tooltip(
         message: label,
         excludeFromSemantics: true,
-        child: HoverIcon(enabled: enabled, child: AnimatedScale(
-          scale: _down && !reduceMotion ? 0.97 : 1,
-          duration: reduceMotion ? Duration.zero : FlickTokens.stateDuration,
-          curve: FlickTokens.curveIn,
-          child: Material(
-            type: MaterialType.transparency,
-            borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell( // stock:allow poster/row ripple, follow-up
-              excludeFromSemantics: true,
-              onTap: enabled ? _activate : null,
-              onHighlightChanged: (down) {
-                if (_down != down) setState(() => _down = down);
-              },
-              child: SizedBox.square(
+        child: HoverIcon(enabled: enabled, child: Pressable(
+          enabled: enabled,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: enabled ? _activate : null,
+            child: SizedBox.square(
                 dimension: FlickTokens.minTouchTarget,
                 child: Center(
                   child: AnimatedSwitcher(
@@ -112,7 +97,6 @@ class _ToggleActionState extends State<ToggleAction> {
                 ),
               ),
             ),
-          ),
         )),
       ),
     );

@@ -55,6 +55,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await saved.load();
     await history.load();
+    // Playback asks whether the network is metered before it opens the player.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('flick/torrent'), (_) async => null);
   });
   tearDown(() {
     addons = original;
@@ -118,6 +121,7 @@ void main() {
             await tester.ensureVisible(target);
             await tester.pumpAndSettle();
             await tester.tap(target);
+            await tester.idle();
             final screen = routes.screen;
             expect(screen, isA<PlayerScreen>());
             expect((screen as PlayerScreen).start, startOver ? Duration.zero : null);
@@ -141,6 +145,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(navigatorObservers: [routes], home: const SizedBox()));
     final p = episodePlayback(_meta('series'), _video);
     final done = play(routes.navigator!.context, _stream(false), p, start: Duration.zero);
+    await tester.idle();
     expect((routes.screen as PlayerScreen).start, Duration.zero);
     const nextVideo = (id: 'tt1:2:4', title: 'Fourth episode', season: 2, episode: 4,
       released: null, thumbnail: null, imdb: null);

@@ -194,7 +194,8 @@ void main() {
 
     store.fail = true;
     await tester.tap(find.text('Forced subtitles')); await tester.pumpAndSettle();
-    expect(find.text("Couldn't save Forced subtitles. Still On."), findsOneWidget);
+    expect(find.text("Couldn't save Forced subtitles"), findsOneWidget);
+    expect(find.text('Still On.'), findsOneWidget);
     expect(settings.forcedSubtitles, isTrue);
     store.fail = false;
     await tester.tap(find.text('Retry')); await tester.pumpAndSettle();

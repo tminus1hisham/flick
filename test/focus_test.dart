@@ -188,12 +188,34 @@ void main() {
     var taps = 0;
     await pump(tester, FocusFrame.button(onActivate: () => taps++, child: const SizedBox.expand()));
     expect(focusable(), 1);
-    await tester.tap(find.byType(InkWell));
-    expect(taps, 1, reason: 'touch still works through the InkWell');
+    await tester.tap(find.byType(FocusFrame));
+    expect(taps, 1, reason: 'touch still works through the frame');
 
     // The count sees a stray focus owner: an InkWell that may take focus adds a second node.
     await pump(tester, FocusFrame(outline: true, child: Material(child: InkWell(onTap: () {}, child: const SizedBox.expand()))));
     expect(focusable(), 2);
+  });
+
+  testWidgets('a row with no action is passed over, and only the focused button inside it shows', (tester) async {
+    highlight(FocusHighlightStrategy.alwaysTraditional);
+    final inner = FocusNode(), row = FocusNode();
+    addTearDown(inner.dispose);
+    addTearDown(row.dispose);
+    Future<void> show(VoidCallback? onRow) => pump(tester, FocusFrame.button(outline: true, focusableWhenDisabled: false,
+      focusNode: row, onActivate: onRow, child: Center(child: FocusFrame.button(focusNode: inner, onActivate: () {},
+        child: const SizedBox.square(dimension: 48)))));
+    int painted<T>() => tester.widgetList<CustomPaint>(find.byType(CustomPaint)).where((w) => w.foregroundPainter is T).length;
+
+    await show(null);
+    row.requestFocus(); await tester.pump();
+    expect(row.hasPrimaryFocus, isFalse);
+    inner.requestFocus(); await tester.pump();
+    expect(inner.hasPrimaryFocus, isTrue, reason: 'its buttons stay reachable');
+
+    await show(() {});
+    expect((painted<FocusTint>(), painted<FocusRing>()), (1, 0), reason: 'the row stays quiet around its button');
+    row.requestFocus(); await tester.pump(); await tester.pump();
+    expect((painted<FocusTint>(), painted<FocusRing>()), (0, 1));
   });
 
   testWidgets('the ring paints ringWidth + ringGap outside the child on every side', (tester) async {

@@ -364,7 +364,7 @@ void main() {
     expect(find.text('Northstar'), findsWidgets); // group heading + filter chip
     expect(find.text('The.Kid.1921.1080p'), findsOneWidget);
     expect(find.text("Open Reel didn't answer"), findsOneWidget);
-    expect(find.text("Couldn't reach this addon. Check your connection or try again later."), findsOneWidget);
+    expect(find.text('Check your connection.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.widgetWithText(FlickChoice, 'All'), findsOneWidget);
   });
@@ -441,7 +441,7 @@ void main() {
       'Open Reel': AddonException(AddonError.timeout),
     });
     await _open(tester, fake, 'movie');
-    expect(find.text('This addon took too long to respond. Try again.'), findsOneWidget);
+    expect(find.text('It took too long to respond.'), findsOneWidget);
     expect(find.text('Available movie'), findsOneWidget);
     fake.results['Open Reel'] = [_stream('Recovered movie')];
     await tester.ensureVisible(find.text('Retry')); await tester.pumpAndSettle();
@@ -449,7 +449,7 @@ void main() {
     // This fake counts calls to streams(); the real client joins the early request and the list's into one.
     expect(fake.streamRequests, ['Northstar', 'Open Reel', 'Northstar', 'Open Reel', 'Open Reel']);
     expect(find.text('Recovered movie'), findsOneWidget);
-    expect(find.text('This addon took too long to respond. Try again.'), findsNothing);
+    expect(find.text('It took too long to respond.'), findsNothing);
   });
 
   testWidgets('unknown seeders read "—", never 0', (tester) async {

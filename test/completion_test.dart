@@ -147,7 +147,9 @@ void main() {
     expect(find.text('Start from the beginning'), findsOneWidget);
     expect(find.text('Choose season / episode'), findsOneWidget);
     await tester.tap(find.text('Choose season / episode')); await tester.pumpAndSettle();
-    expect(find.text('Specials'), findsOneWidget);
+    await tester.tap(find.text('Season 1')); await tester.pumpAndSettle();
+    await tester.tap(find.text('Specials')); await tester.pumpAndSettle();
+    expect(find.text('Special'), findsWidgets);
     await tester.tap(find.byTooltip('Close episodes')); await tester.pumpAndSettle();
     expect(choice, isNull);
     expect(history.restartCursor('series', 'tt1'), isNull);

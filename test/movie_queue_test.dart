@@ -12,6 +12,7 @@ import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
 import 'package:flick/kit/pressable.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -61,6 +62,9 @@ void main() {
     await movieQueue.load();
     await history.load();
     await saved.load();
+    // Playback asks whether the network is metered before it opens the player.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('flick/torrent'), (_) async => null);
     addons = fake = _Addons();
   });
   tearDown(() { addons = original; device.tv = false; });
@@ -145,12 +149,14 @@ void main() {
       final routes = _Routes();
       await pump(tester, const SizedBox(), observer: routes);
       var done = play(routes.navigator!.context, _stream(torrent: torrent), moviePlayback(item), addon: _provider);
+      await tester.idle();
       expect(movieQueue.items, [item]);
       routes.navigator!.pop();
       await done;
       await tester.pumpAndSettle();
       expect(movieQueue.items, [item]);
       done = play(routes.navigator!.context, _stream(torrent: torrent), moviePlayback(item), addon: _provider);
+      await tester.idle();
       final started = (routes.screen as PlayerScreen).onStarted;
       expect(started, isNotNull);
       started!();
@@ -169,6 +175,7 @@ void main() {
     final second = QueuedMovie.fromStream('tt2', 'Second movie', null, _provider, _stream(), start: Duration.zero);
     await movieQueue.add(second);
     final done = play(routes.navigator!.context, _stream(), moviePlayback(first), addon: _provider);
+    await tester.idle();
     routes.navigator!.pop(MovieNext((item: second, addon: _provider, stream: _stream(url: 'https://queue.test/second'))));
     await tester.idle();
     final player = routes.screen as PlayerScreen;
@@ -194,6 +201,7 @@ void main() {
     await pump(tester, const SizedBox(), observer: routes);
     final other = Addon({'id': 'other', 'name': 'Other'}, 'https://other.test');
     final done = play(routes.navigator!.context, _stream(), moviePlayback(second), addon: other);
+    await tester.idle();
     (routes.screen as PlayerScreen).onStarted!();
     await tester.idle();
     expect(movieQueue.items, [first]);
@@ -211,6 +219,7 @@ void main() {
     await movieQueue.add(item);
     final done = continueMovieQueue(routes.navigator!.context,
       MovieNext((item: item, addon: _provider, stream: _stream())));
+    await tester.idle();
     final player = routes.screen as PlayerScreen;
     expect(player.playback?.videoId, item.id);
     expect(movieQueue.items, [item]);

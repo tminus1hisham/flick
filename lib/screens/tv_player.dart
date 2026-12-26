@@ -10,6 +10,7 @@ import '../kit/bar_button.dart';
 import '../kit/focus.dart';
 import '../kit/live_loading.dart';
 import '../kit/popover.dart';
+import '../kit/pressable.dart';
 import '../player_keys.dart';
 import '../stall.dart';
 import '../state.dart' show device;
@@ -182,7 +183,7 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       shortcuts: const {SingleActivator(LogicalKeyboardKey.keyR, control: true, includeRepeats: false): ActivateIntent()},
       child: Actions(actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) { Navigator.pop(context, true); return null; }),
-      }, child: FocusFrame.button(autofocus: true,
+      }, child: FocusFrame.button(autofocus: true,  // stock:allow row
         onActivate: () => Navigator.pop(context, true),
         child: const Padding(padding: EdgeInsets.all(16),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -350,18 +351,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     return Tooltip(message: label, excludeFromSemantics: true, child: Semantics(enabled: action != null, toggled: selected ? true : null,
       child: disc || iconOnly
         ? PlayerBarButton(icon: icon, label: label, onPressed: activate, focusNode: node, disc: disc, selected: selected, open: open)
-        : _labelled(icon, label, activate, node)));
+        : FlickButton(label, icon: icon, kind: FlickButtonKind.quiet, focusNode: node, onPressed: activate)));
   }
-
-  Widget _labelled(IconData icon, String label, VoidCallback? activate, FocusNode? node) =>
-    FocusFrame.button(focusNode: node, semanticLabel: label, onActivate: activate, iconOnly: false,
-      child: Container(constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 24, color: activate == null ? FlickTokens.textSecondary : FlickTokens.textPrimary),
-          const SizedBox(width: 8), Text(label, style: FlickTv.meta),
-        ])),
-    );
 
   Duration _timelineAt(double x, double width) {
     final end = (widget.duration - const Duration(seconds: 1)).inMicroseconds.clamp(0, widget.duration.inMicroseconds);
@@ -410,9 +401,8 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   Widget _barView() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     if (!widget.live) _timeline(),
     Row(children: [
-      FlickButton.icon(widget.playing ? Icons.pause : Icons.play_arrow_rounded, kind: FlickButtonKind.play,
-        label: widget.playing ? 'Pause' : 'Play', tooltip: widget.playing ? 'Pause' : 'Play',
-        onPressed: () { widget.onToggle(); _arm(); }, focusNode: _play),
+      _button(widget.playing ? Icons.pause : Icons.play_arrow_rounded, widget.playing ? 'Pause' : 'Play',
+        () { widget.onToggle(); _arm(); }, node: _play, disc: true),
       if (device.desktop) ...[
         const SizedBox(width: 8),
         _button(Icons.replay_10, 'Back 10 seconds',
@@ -557,4 +547,3 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
     ))),
   );
 }
-  // stock:allow row

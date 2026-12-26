@@ -326,7 +326,7 @@ void main() {
       await _size(tester, phone);
       await tester.pumpWidget(_app(const SettingsScreen(), phone));
       await tester.pumpAndSettle();
-      final row = find.ancestor(of: find.text('Skip intro button'), matching: find.byType(InkWell));
+      final row = find.ancestor(of: find.text('Skip intro button'), matching: find.byType(FocusFrame));
       expect(find.descendant(of: row, matching: find.text('Off')), findsOneWidget);
       expect(find.text('Auto-skip intros and recaps'), findsNothing);
     });

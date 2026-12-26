@@ -179,7 +179,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(settings.autoplayNext, isFalse);
       expect((await SharedPreferences.getInstance()).getBool('autoplayNext'), isFalse);
-      final row = find.ancestor(of: find.text('Autoplay next episode'), matching: find.byType(InkWell));
+      final row = find.ancestor(of: find.text('Autoplay next episode'), matching: find.byType(FocusFrame));
       expect(find.descendant(of: row, matching: find.text('Off')), findsOneWidget);
     });
 
@@ -189,7 +189,7 @@ void main() {
         await tester.tap(find.text('Autoplay next episode'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 60));
-        final row = find.ancestor(of: find.text('Autoplay next episode'), matching: find.byType(InkWell));
+        final row = find.ancestor(of: find.text('Autoplay next episode'), matching: find.byType(FocusFrame));
         expect(find.descendant(of: row, matching: find.text('On')), reduced ? findsNothing : findsOneWidget, reason: 'reduced: $reduced');
         expect(find.descendant(of: row, matching: find.text('Off')), findsOneWidget, reason: 'reduced: $reduced');
         await tester.pumpAndSettle();
@@ -321,7 +321,7 @@ void main() {
       await tester.pumpAndSettle();
       // Stereo audio sits with Audio language, so Language scrolls a little at this size (the user's choice).
       final language = find.ancestor(of: find.text('Audio language'), matching: find.byType(Scrollable)).first;
-      double row(String title) => tester.getSize(find.ancestor(of: find.text(title), matching: find.byType(InkWell)).first).height;
+      double row(String title) => tester.getSize(find.ancestor(of: find.text(title), matching: find.byType(FocusFrame)).first).height;
       // Subtitle options joined later, behind one row (the user's choice).
       expect(tester.state<ScrollableState>(language).position.maxScrollExtent,
         lessThanOrEqualTo(row('Stereo audio') + row('Subtitle options')));
@@ -501,7 +501,7 @@ void main() {
       for (final (page, stop) in const [(3, 'App'), (1, 'Language'), (2, 'Sources'), (0, 'Playback')]) {
         pages.jumpToPage(page);
         await tester.pumpAndSettle();
-        final tab = tester.getRect(find.ancestor(of: find.text(stop), matching: find.byType(InkWell)));
+        final tab = tester.getRect(find.ancestor(of: find.text(stop), matching: find.byType(FocusFrame)));
         expect(tab.left, greaterThanOrEqualTo(0), reason: stop);
         expect(tab.right, lessThanOrEqualTo(360), reason: stop);
       }
@@ -513,7 +513,7 @@ void main() {
       await tester.pumpAndSettle();
       tester.view.physicalSize = const Size(360, 470);
       await tester.pumpAndSettle();
-      expect(tester.getRect(find.ancestor(of: find.text('App'), matching: find.byType(InkWell))).right, lessThanOrEqualTo(360));
+      expect(tester.getRect(find.ancestor(of: find.text('App'), matching: find.byType(FocusFrame))).right, lessThanOrEqualTo(360));
     });
   });
 

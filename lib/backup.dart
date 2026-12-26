@@ -38,6 +38,7 @@ const backupKeys = <String, Type>{
   'cleanSubtitles': bool,
   'dialogueBoost': bool,
   'hideSpoilers': bool,
+  'meteredPlayback': String,
 };
 
 /// Left out on purpose: they describe this device, its files or its network, or a one-time notice a new install repeats.

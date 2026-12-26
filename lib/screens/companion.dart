@@ -98,8 +98,7 @@ class _CompanionStripState extends State<CompanionStrip> {
     final s = companion.current;
     return Material(color: FlickTokens.surface1, child: SafeArea(top: false, bottom: false,
       child: Column(mainAxisSize: MainAxisSize.min, children: [Row(children: [
-        Expanded(child: InkWell( // stock:allow poster/row ripple, follow-up
-            onTap: () => showCompanion(context), child: Padding(
+        Expanded(child: FocusFrame.button(compact: false, onActivate: () => showCompanion(context), child: Padding(  // stock:allow row
           padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter, vertical: 12),
           child: Text('${companion.deviceName} · ${s['title'] ?? 'Ready to play'}', maxLines: 2,
             overflow: TextOverflow.ellipsis, style: FlickText.metadata)))),

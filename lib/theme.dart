@@ -482,7 +482,7 @@ ThemeData flickTheme({bool tv = false}) {
     scaffoldBackgroundColor: FlickTokens.background,
     canvasColor: FlickTokens.background,
     applyElevationOverlayColor: false,
-    splashFactory: InkRipple.splashFactory,
+    splashFactory: NoSplash.splashFactory,
     focusColor: FlickTokens.textPrimary.withValues(alpha: 0.08),
     materialTapTargetSize: MaterialTapTargetSize.padded,
     visualDensity: VisualDensity.standard,
@@ -547,7 +547,7 @@ ThemeData flickTheme({bool tv = false}) {
       ),
       dividerColor: FlickTokens.outline,
       dividerHeight: 1,
-      splashFactory: InkRipple.splashFactory,
+      splashFactory: NoSplash.splashFactory,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: focus(FilledButton.styleFrom(
@@ -563,7 +563,7 @@ ThemeData flickTheme({bool tv = false}) {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         animationDuration: FlickTokens.stateDuration,
-        splashFactory: InkRipple.splashFactory,
+        splashFactory: NoSplash.splashFactory,
       )),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -577,7 +577,7 @@ ThemeData flickTheme({bool tv = false}) {
         shape: _controlShape,
         textStyle: FlickText.button,
         animationDuration: FlickTokens.stateDuration,
-        splashFactory: InkRipple.splashFactory,
+        splashFactory: NoSplash.splashFactory,
       )),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -589,7 +589,7 @@ ThemeData flickTheme({bool tv = false}) {
         shape: _controlShape,
         textStyle: FlickText.button,
         animationDuration: FlickTokens.stateDuration,
-        splashFactory: InkRipple.splashFactory,
+        splashFactory: NoSplash.splashFactory,
       )),
     ),
     iconButtonTheme: IconButtonThemeData(
@@ -784,7 +784,7 @@ ButtonStyle playButtonStyle(BuildContext context) {
     elevation: 0,
     surfaceTintColor: Colors.transparent,
     animationDuration: FlickTokens.stateDuration,
-    splashFactory: InkRipple.splashFactory,
+    splashFactory: NoSplash.splashFactory,
   );
 }
 

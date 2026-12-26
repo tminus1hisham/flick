@@ -25,11 +25,19 @@ import 'theme.dart';
       _ => (sentence: '$e', cause: null),
     };
 
-/// The same failure as one string, for toasts, semantics and logs that are not notices.
-String friendlyError(Object e) {
-  final n = friendlyNotice(e);
-  return n.cause == null ? n.sentence : '${n.sentence}. ${n.cause}';
-}
+/// The same failure as one string that says what to do next, where there is no separate cause line.
+String friendlyError(Object e) => switch (e) {
+      AddonException(:final kind) => switch (kind) {
+        AddonError.timeout => 'This addon took too long to respond. Try again.',
+        AddonError.unreachable => "Couldn't reach this addon. Check your connection or try again later.",
+        AddonError.server => "The addon's server had a problem. Try again in a moment.",
+        AddonError.invalid => 'This addon returned an invalid response.',
+        AddonError.duplicate => 'This addon is already added.',
+      },
+      TimeoutException() => friendlyError(AddonException(AddonError.timeout)),
+      SocketException() || ClientException() => friendlyError(AddonException(AddonError.unreachable)),
+      _ => '$e',
+    };
 
 /// Network artwork that fades in, falling back to [fallback] and then to a quiet placeholder.
 class NetImage extends StatelessWidget {

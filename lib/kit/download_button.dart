@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'hover_icon.dart';
+import 'pressable.dart';
 
 /// A separate trailing action beside the stream row's play target.
 ///
@@ -31,14 +32,6 @@ class DownloadButton extends StatefulWidget {
 }
 
 class _DownloadButtonState extends State<DownloadButton> {
-  bool _down = false;
-
-  @override
-  void didUpdateWidget(covariant DownloadButton oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.onPressed == null) _down = false;
-  }
-
   @override
   Widget build(BuildContext context) {
     final reduced = MediaQuery.disableAnimationsOf(context);
@@ -75,23 +68,13 @@ class _DownloadButtonState extends State<DownloadButton> {
       child: Tooltip(
         message: spoken,
         excludeFromSemantics: true,
-        child: HoverIcon(enabled: enabled, child: AnimatedScale(
-          scale: _down && !reduced ? 0.97 : 1,
-          duration: duration,
-          curve: FlickTokens.curveIn,
-          child: Material(
-            type: MaterialType.transparency,
-            borderRadius: BorderRadius.circular(
-              FlickTokens.controlRadius,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell( // stock:allow poster/row ripple, follow-up
-              excludeFromSemantics: true,
-              onTap: widget.onPressed,
-              onHighlightChanged: (down) {
-                if (_down != down) setState(() => _down = down);
-              },
-              child: SizedBox.square(
+        child: HoverIcon(enabled: enabled, child: Pressable(
+          enabled: enabled,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: widget.onPressed,
+            child: SizedBox.square(
                 dimension: FlickTokens.minTouchTarget,
                 child: Center(
                   child: AnimatedSwitcher(
@@ -147,7 +130,6 @@ class _DownloadButtonState extends State<DownloadButton> {
                 ),
               ),
             ),
-          ),
         )),
       ),
     );

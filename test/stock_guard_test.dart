@@ -7,9 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 final _banned = RegExp(r'\b(TextButton|FilledButton|OutlinedButton|ElevatedButton|IconButton)(\.\w+)?\s*\(|'
     r'\bListTile\s*\(|\bInkWell\s*\(|\bCard\s*\(|\bTvActionButton\s*\(|\bCatalogNotice\s*\(|\bTvNotice\s*\(|\bInlineFailure\s*\(');
-final _allow = RegExp(r'//\s*stock:allow\s+\S');
+final _allow = RegExp(r'//\s*stock:allow media_kit bar');
 // A hand-built button must be a FlickButton. Cards, rows, chips and toggles keep FocusFrame.button and say so.
-final _frameButton = RegExp(r'FocusFrame\.button\(');
+final _frameButton = RegExp(r'FocusFrame\.button\(');
+final _frameAllow = RegExp(r'//\s*stock:allow\s+\S');
 
 void main() {
   test('no stock Material buttons, tiles, cards or retired notices in lib/screens and lib/kit', () {
@@ -34,7 +35,7 @@ void main() {
       final lines = file.readAsLinesSync();
       for (var i = 0; i < lines.length; i++) {
         if (lines[i].trimLeft().startsWith('//')) continue;
-        if (_frameButton.hasMatch(lines[i]) && !_allow.hasMatch(lines[i])) hits.add('${file.path}:${i + 1}: ${lines[i].trim()}');
+        if (_frameButton.hasMatch(lines[i]) && !_frameAllow.hasMatch(lines[i])) hits.add('${file.path}:${i + 1}: ${lines[i].trim()}');
       }
     }
     expect(hits, isEmpty, reason: 'A control that acts as a button is a FlickButton / FlickButton.icon; a card, row, chip or toggle '
@@ -50,5 +51,6 @@ void main() {
     expect(_allow.hasMatch('IconButton(  // stock:allow'), isFalse);
     expect(_frameButton.hasMatch('child: FocusFrame.button(onActivate: f,'), isTrue);
     expect(_frameButton.hasMatch('FocusFrame(child: x)'), isFalse);
+    expect(_allow.hasMatch('InkWell( // stock:allow poster/row ripple, follow-up'), isFalse);
   });
 }

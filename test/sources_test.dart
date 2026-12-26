@@ -146,7 +146,7 @@ void main() {
       await tester.scrollUntilVisible(find.text('Skip intro button'), 200,
         scrollable: find.ancestor(of: find.text('Autoplay previews'), matching: find.byType(Scrollable)).first);
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.ancestor(of: find.text('Skip intro button'), matching: find.byType(InkWell))).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(find.ancestor(of: find.text('Skip intro button'), matching: find.byType(FocusFrame))).height, greaterThanOrEqualTo(48));
       await stop('Language');
       await stop('Sources');
       // Top to bottom, the order they appear in.

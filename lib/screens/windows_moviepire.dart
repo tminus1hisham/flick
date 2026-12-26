@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_windows/webview_windows.dart';
 
-import '../kit/focus.dart';
+import '../kit/pressable.dart';
 import '../live/hls_proxy.dart' show fctvMediaConnect;
 import '../moviepire_policy.dart';
 import '../theme.dart';

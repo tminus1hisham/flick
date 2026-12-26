@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../state.dart';
 import '../theme.dart';
+import 'pressable.dart' show Pressable;
 
 extension FlickTvContext on BuildContext {
   /// Android TV: D-pad focus and the 10-foot layout ([FlickTv]).
@@ -148,7 +149,7 @@ class FocusFrame extends StatefulWidget {
     this.autofocus = false,
     this.semanticLabel,
     super.key,
-  }) : compact = false, iconOnly = false, painted = true, _button = false;
+  }) : compact = false, iconOnly = false, painted = true, focusableWhenDisabled = true, _button = false;
 
   /// [child] with an ink press for touch; focus and the remote go through the frame.
   FocusFrame.button({
@@ -164,15 +165,14 @@ class FocusFrame extends StatefulWidget {
     this.outline = false,
     this.iconOnly = false,
     this.painted = true,
+    this.focusableWhenDisabled = true,
     super.key,
   })  : lift = false, _button = true,
-        child = Material(
-          type: MaterialType.transparency,
-          child: InkWell( // stock:allow poster/row ripple, follow-up
-            canRequestFocus: false,
+        child = Pressable(
+          enabled: onActivate != null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            borderRadius: BorderRadius.circular(radius),
-            overlayColor: device.desktop || iconOnly ? const WidgetStatePropertyAll(Colors.transparent) : null,
             onTap: onActivate,
             child: device.desktop && compact ? IconTheme.merge(data: const IconThemeData(size: 20), child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: FlickTokens.minTouchTarget, minHeight: FlickTokens.minTouchTarget),
@@ -204,6 +204,10 @@ class FocusFrame extends StatefulWidget {
 
   /// False when the child draws its own hover, press and focus states (the player bar): no tint, ring or growth.
   final bool painted;
+
+  /// False for rows that hold their own buttons: with no action, focus passes over the row but not its buttons. A
+  /// disabled button shows no highlight, so stopping on one would lose the viewer's place.
+  final bool focusableWhenDisabled;
   final bool _button;
 
   @override
@@ -221,7 +225,9 @@ class _FocusFrameState extends State<FocusFrame> {
 
   // Read from the node itself, not FocusableActionDetector.onShowFocusHighlight: the detector keeps its own
   // focused flag, which goes stale when a reused frame is handed another node.
-  bool get _showRing => _node.hasFocus && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+  bool get _showRing => _node.hasFocus && FocusManager.instance.highlightMode == FocusHighlightMode.traditional &&
+      // A button inside a focusable row has its own frame, and only the nearest one shows.
+      (_node.hasPrimaryFocus || FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<_FocusFrameState>() == this);
 
   void _changed([Object? _]) {
     if (mounted && _showRing != _ring) setState(() => _ring = _showRing);
@@ -274,6 +280,7 @@ class _FocusFrameState extends State<FocusFrame> {
           if (e.kind == PointerDeviceKind.mouse && e.buttons == kPrimaryMouseButton) _node.requestFocus();
         },
         child: FocusableActionDetector(
+          enabled: widget.focusableWhenDisabled || onActivate != null,
           focusNode: _node,
           autofocus: widget.autofocus,
           mouseCursor: onActivate != null ? SystemMouseCursors.click : MouseCursor.defer,
