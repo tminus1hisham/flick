@@ -106,8 +106,10 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
+- iOS native channels (2026-12-26, branch `ios-native`, not merged, never compiled): push it for the macOS build in `.github/workflows/ios.yml` once the user agrees; `improvements.md` item 40.
+- Windows log findings (2026-12-26): no freeze in 124 player starts; stall lines now say where playback was and whether the window had focus. Owed: an installed build and an evening's log (items 32, 33 and 43).
 - **Start here: `design/audit-handoff.md`** (2026-12-26). The viewing-quality fixes: what is done, what is left, and how to run the checks quickly.
-- Viewing-quality fixes (2026-12-26, branch `live-recovery`): Live reopens a stalled channel by itself, TV controls rebuild only when they change, readable phone captions, M and wheel volume, seek-bar time, steady crests, HLS bitrate limit, lazy Home rows. Owed: the device checks in `improvements.md` item 42. No installation.
+- Viewing-quality fixes (2026-12-26, merged into `main`): Live reopens a stalled channel by itself, TV controls rebuild only when they change, readable phone captions, M and wheel volume, seek-bar time, steady crests, HLS bitrate limit, lazy Home rows. Owed: the device checks in `improvements.md` item 42. No installation.
 - Audio focus and TalkBack player labels (2026-12-26, merged into `main`): calls, other apps and unplugged headphones pause playback everywhere; the phone player bars are labelled and stay up with TalkBack. Owed: the device checks in `improvements.md` item 41. No installation.
 - Everything unmerged is on `main` (2026-12-26): button/notice kit, Data saver, Episodes panel, search field, Downloads polish, tools popup, picture-in-picture controls, team crests. Unfinished parts: a fresh design review of the stock kit (last verdict FAIL, fixes merged since), the Data saver choices marked "to confirm" in `design/data-controls.md`, and every device check in `improvements.md` items 36, 38 and 39. See the newest work-history entry before touching these areas. What is left of the 2026-12-26 viewing-quality audit (iOS) is in item 40.
 - Windows installer (2026-12-07, `windows/installer/flick.iss`): owed a first install and launch on another PC. See the newest work-history entry.

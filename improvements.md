@@ -353,7 +353,7 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 
 Everything else from the audit is built; device checks are items 41 and 42.
 
-- **iOS has none of the native channels** (audio focus, media controls, picture-in-picture, brightness, metered network, torrents, incoming links). The Dart side copes: each missing channel is ignored or reports the feature as unavailable. Writing them needs a Mac, or a macOS build in CI, to compile and run the Swift; nothing here can check it.
+- **iOS native channels:** written 2026-12-26 on branch `ios-native` (`ios/Runner/Native.swift`), **never compiled**: sound and calls, lock-screen controls, brightness, metered network, opening links outside, `stremio://` links and backup files. **Next:** push that branch so `.github/workflows/ios.yml` builds it on GitHub's Mac, fix what the compiler finds, merge, then try it on an iPhone. Not included: torrents (deferred earlier), picture-in-picture (needs a different video surface than mpv's), Moviepire and previews.
 - **Low, Multiview:** a tile whose picture freezes while mpv still says it is playing isn't noticed, only one that reports buffering (`LiveTile._watchStall`). Add `StuckWatch` if it happens in use.
 - **Done when:** each is built and checked, or declined by the user, and removed from this list.
 
@@ -367,7 +367,7 @@ Everything else from the audit is built; device checks are items 41 and 42.
 
 ### 42. Viewing-quality fixes: device acceptance
 
-- **Implemented (2026-12-26), branch `live-recovery`:** see the entry of that name in `design/status-history.md`.
+- **Implemented (2026-12-26), merged into `main`:** see the entry of that name in `design/status-history.md`.
 - **Live, phone, TV and Windows:** cut the network mid-stream for 30 s and for 2 min (waits, then reopens at the live edge); a server that dies (three attempts, then the failure screen with Retry); pause for several minutes, then play (no jump to the live edge while paused); a call during a stall; the same stall in one Multiview tile. The failure screen in portrait on a phone must show its text and buttons below the video.
 - **TV:** frame times during playback with the bar hidden and shown, before and after (`adb shell dumpsys gfxinfo`); the clock, seek bar, Up Next card and seeking from a hidden bar all stay right.
 - **Phone:** caption size at 100% and 200%, portrait, landscape and picture-in-picture, and on a tablet.
