@@ -381,7 +381,7 @@ Everything else from the audit is built; device checks are items 41 and 42.
 ### 44. Releases and in-app updates: first real run
 
 - **Implemented (2026-12-26, branch `release-fix`):** see the entry in `design/status-history.md`.
-- **Remaining:** `release.yml` green on GitHub; the first release published; then the next version found, downloaded and installed from Settings > App on a phone and on a TV with the remote.
+- **Remaining:** the first release published (the trial build passed, run 51977744377); then the next version found, downloaded and installed from Settings > App on a phone and on a TV with the remote.
 - **Done when:** both devices update from a GitHub release and keep their data.
 
 ## Scope notes

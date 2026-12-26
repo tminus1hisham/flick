@@ -106,7 +106,7 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
-- GitHub releases and in-app updates (2026-12-26, branch `release-fix`): workflow fixed, update proved on an emulator. To release: raise `version:` **and** the number after `+`, then push `main`; push `release-check` for a build without publishing. Owed: the run on GitHub, and one real update on a phone and TV (`improvements.md` item 44).
+- GitHub releases and in-app updates (2026-12-26, branch `release-fix`): workflow fixed, update proved on an emulator. To release: raise `version:` **and** the number after `+`, then push `main`; push `release-check` for a build without publishing. The trial build passed on GitHub (run 51977744377). Owed: the first published release, and one real update on a phone and TV (`improvements.md` item 44).
 - iOS native channels (2026-12-26, merged into `main`): compiles on GitHub's Mac through `.github/workflows/ios.yml`; never run on an iPhone. `improvements.md` item 40.
 - Windows exit crash (2026-12-26, merged into `main`, not pushed, installed on the laptop 2026-12-26 18:07): fixed by the patched `third_party/bonsoir_windows`; keep its `FLICK.md`. **Pushing `main` to GitHub publishes v1.0.2 (no releases exist yet): ask first.**
 - Narrator fix (2026-12-26, merged into `main`, installed on the laptop 2026-12-26 17:47): use `FlickTooltip`, never a bare `Tooltip`, and never inside `MergeSemantics`. Owed: a Narrator check, item 43.
