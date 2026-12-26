@@ -135,7 +135,7 @@ void main() {
       await pump(tester, const Scaffold(body: ContinueWatching()), tv: tv);
       expect(tester.widget<AspectRatio>(find.byType(AspectRatio)).aspectRatio, 16 / 9);
       expect(find.text('17:56 left'), findsOneWidget);
-      await tester.tap(find.text('Resume · 2:03'));
+      await tester.tap(find.text('17:56 left'));
       for (var i = 0; i < 15; i++) { await tester.pump(const Duration(milliseconds: 100)); }
       expect(find.byType(PlayerScreen), findsOneWidget);
       expect(find.byType(StreamsScreen), findsNothing);

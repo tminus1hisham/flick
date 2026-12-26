@@ -705,6 +705,31 @@ void main() {
     }
   });
 
+  testWidgets('Trailer opens outside the app, and says so when nothing can open it', (tester) async {
+    final film = _meta('movie');
+    final Meta withTrailer = (id: film.id, type: film.type, name: film.name, poster: null, background: null, logo: null,
+      description: null, scope: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null, genres: const [],
+      trailers: const [(source: 'P6AaSMfXHbA', youtube: true)], videos: const <Video>[]);
+    var works = true;
+    final opened = <Object?>[];
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(const MethodChannel('flick/torrent'), (call) async {
+      opened.add(call.arguments);
+      return works ? null : throw PlatformException(code: 'noHandler');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(const MethodChannel('flick/torrent'), null));
+    await _open(tester, _Addons(film), 'movie');
+    expect(find.text('Trailer'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, _Addons(withTrailer), 'movie');
+    await tester.tap(find.text('Trailer')); await tester.pumpAndSettle();
+    expect('$opened', contains('P6AaSMfXHbA'));
+    expect(find.textContaining('Could not open the trailer'), findsNothing);
+    works = false;
+    await tester.tap(find.text('Trailer')); await tester.pumpAndSettle();
+    expect(find.textContaining('Could not open the trailer'), findsOneWidget);
+  });
+
   testWidgets('a series shows season chips and episodes; a future episode is not tappable', (tester) async {
     Video ep(String id, int s, int e, String title, DateTime released) =>
         (id: id, title: title, season: s, episode: e, released: released, thumbnail: null, imdb: null);

@@ -497,20 +497,22 @@ void main() {
     testWidgets('${tv ? 'TV' : 'phone'} Discover category tabs preserve filter and scroll on return', (tester) async {
       await pumpApp(tester, tv: tv);
       await tester.tap(find.byTooltip('Movies')); await tester.pumpAndSettle();
-      final home = tester.widget<DiscoverScreen>(find.byType(DiscoverScreen));
       final list = find.descendant(of: find.byType(DiscoverScreen), matching: find.byType(ListView)).first;
       final controller = tester.widget<ListView>(list).controller!;
       controller.jumpTo(80); await tester.pumpAndSettle();
       final offset = controller.offset;
-      for (final (callback, tab) in [(home.onAnime!, 1), (home.onLive!, 2)]) {
-        callback(); await tester.pumpAndSettle();
-        expect(shownTab(tester), tab);
+      Future<void> select(int tab) async {
         if (tv) {
-          tester.widget<FlickRail>(find.byType(FlickRail)).onSelect(0);
+          tester.widget<FlickRail>(find.byType(FlickRail)).onSelect(tab);
         } else {
-          tester.widget<NavigationBar>(find.byType(NavigationBar)).onDestinationSelected!(0);
+          tester.widget<NavigationBar>(find.byType(NavigationBar)).onDestinationSelected!(tab);
         }
         await tester.pumpAndSettle();
+      }
+      for (final tab in [1, 2]) {
+        await select(tab);
+        expect(shownTab(tester), tab);
+        await select(0);
         expect(controller.offset, offset);
         expect(tester.getSemantics(find.bySemanticsLabel('Movies').first).flagsCollection.isSelected, ui.Tristate.isTrue);
       }

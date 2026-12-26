@@ -30,16 +30,18 @@ class ContinueWatching extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(listenable: history, builder: (context, _) {
     final entries = history.entries;
     if (entries.isEmpty) return const SizedBox.shrink();
+    // Home's list already has the phone's page gutter.
+    final gutter = context.tv ? (home ? 8.0 : FlickTv.gridPad) : home ? 0.0 : FlickTokens.pageGutter;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: home && context.tv ? FlickTokens.sectionGap / 2 : FlickTokens.railGap),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding: EdgeInsets.symmetric(horizontal: context.tv ? (home ? 8 : FlickTv.gridPad) : FlickTokens.pageGutter),
+        Padding(padding: EdgeInsets.symmetric(horizontal: gutter),
           child: Text('Continue Watching', style: context.tv ? (home ? FlickHome.heading : FlickTv.railHeading) : FlickText.railHeading)),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: context.tv ? (home ? 8 : FlickTv.gridPad) : FlickTokens.pageGutter,
+          padding: EdgeInsets.symmetric(horizontal: gutter,
             vertical: FlickTokens.railGap),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final progress in entries) Padding(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final (i, progress) in entries.indexed) Padding(
             key: ValueKey(progress.key), padding: const EdgeInsets.only(right: FlickTokens.railGap),
             child: Builder(builder: (context) {
               void open() => Navigator.push(context, MaterialPageRoute(builder: (_) => WatchSourcesScreen(progress)));
@@ -65,23 +67,26 @@ class ContinueWatching extends StatelessWidget {
                   ])),
                   if (!progress.isNext && progress.duration > Duration.zero)
                     FlickProgress(value: (progress.position.inMilliseconds / progress.duration.inMilliseconds).clamp(0.0, 1.0),
-                      color: FlickTokens.accent),
+                      color: FlickTokens.accent, slash: true),
                   Padding(padding: const EdgeInsets.all(FlickTokens.railGap),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(progress.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: context.tv ? FlickTv.body : FlickText.body),
+                  const SizedBox(height: FlickTokens.grid),
                   Text(progress.subtitle ?? (progress.type == 'movie' ? 'Movie' : 'Series'), maxLines: 1,
                     overflow: TextOverflow.ellipsis, style: context.tv ? FlickTv.meta : FlickText.metadata),
-                  Text(progress.isNext ? 'Next episode' : 'Resume · ${playerTime(progress.position)}',
+                  const SizedBox(height: FlickTokens.grid),
+                  Text(progress.isNext ? 'Next episode' : progress.duration > Duration.zero
+                      ? '${playerTime(progress.duration - progress.position)} left' : 'Resume · ${playerTime(progress.position)}',
                     style: context.tv ? FlickTv.meta : FlickText.metadata),
-                  if (!progress.isNext && progress.duration > Duration.zero)
-                    Text('${playerTime(progress.duration - progress.position)} left',
-                      style: context.tv ? FlickTv.meta : FlickText.metadata),
                   ])),
                 ]),
               );
-              if (context.tv) { return RevealArea(child: FocusFrame.button(outline: true, compact: false,  // stock:allow card
-                semanticLabel: label, onActivate: open, child: content)); }
+              if (context.tv) {
+                final card = RevealArea(child: FocusFrame.button(outline: true, compact: false,  // stock:allow card
+                  semanticLabel: label, onActivate: open, child: content));
+                return home && i == 0 ? InitialFocus(child: card) : card;
+              }
               return Semantics(label: label, button: true, onTap: open, excludeSemantics: true,
                 child: FocusFrame.button(outline: true, compact: false, onActivate: open, child: content));  // stock:allow card
             }),
