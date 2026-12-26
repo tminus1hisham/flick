@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart';
 
 import '../diagnostics.dart';
@@ -123,7 +124,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
   Widget? _failureAt(String slot) {
     final failure = _failure;
     if (failure == null || failure.slot != slot) return null;
-    return FlickNotice(key: _failureKey, layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: failure.message,
+    return FlickNotice(key: _failureKey, layout: NoticeLayout.inline, glyph: LedgerGlyph.local, sentence: failure.message,
       actions: [FlickButton('Retry',
         // Cleared first, so a repeated failure builds a new live region and is announced again.
         onPressed: () {
@@ -143,7 +144,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       ToggleRow(title: title, subtitle: subtitle, on: on, onTap: () {
         HapticFeedback.selectionClick();
-        _save(title, () => save(!on), () => 'Could not save $title. Still ${read() ? 'On' : 'Off'}.');
+        _save(title, () => save(!on), () => "Couldn't save $title. Still ${read() ? 'On' : 'Off'}.");
       }),
       ?_failureAt(title),
     ]);
@@ -167,7 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     if (picked == null) return;
     await _save(audio ? 'audio' : 'subtitles',
       () => audio ? settings.saveAudioLanguage(picked.$1) : settings.saveSubtitleLanguage(picked.$1),
-      () => audio ? 'Could not save audio language. Still ${_audioName()}.' : 'Could not save subtitle language. Still ${_subtitleName()}.');
+      () => audio ? "Couldn't save audio language. Still ${_audioName()}." : "Couldn't save subtitle language. Still ${_subtitleName()}.");
   }
 
   String _subtitleOptionsSummary() => [
@@ -218,7 +219,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
     final look = settings.subtitleAppearance;
     HapticFeedback.selectionClick();
     _save('size', () => settings.saveSubtitleAppearance((size: size, background: look.background)),
-      () => 'Could not save subtitle text size. Still ${settings.subtitleAppearance.size}%.');
+      () => "Couldn't save subtitle text size. Still ${settings.subtitleAppearance.size}%.");
   }
 
   /// [edge] is the arrow pointing out of the stepper: inside a panel Left and Right move only between row actions.
@@ -281,7 +282,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
       _slot('background', ToggleRow(title: 'Subtitle background', on: look.background, onTap: () {
         HapticFeedback.selectionClick();
         _save('background', () => settings.saveSubtitleAppearance((size: look.size, background: !look.background)),
-          () => 'Could not save Subtitle background. Still ${settings.subtitleAppearance.background ? 'On' : 'Off'}.');
+          () => "Couldn't save Subtitle background. Still ${settings.subtitleAppearance.background ? 'On' : 'Off'}.");
       })),
     ]);
   }
@@ -303,7 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> with SingleTickerProvid
               onSelected: _saving ? null : (_) async {
                 if (value != settings.maxQuality) {
                   await _save('quality', () => settings.saveMaxQuality(value),
-                    () => 'Could not save maximum quality. Still ${settings.maxQuality ?? 'Automatic'}.');
+                    () => "Couldn't save maximum quality. Still ${settings.maxQuality ?? 'Automatic'}.");
                 }
                 if (!mounted) return;
                 setState(() => _qualityOpen = false);
@@ -417,8 +418,9 @@ class _SubtitleOptionsState extends State<_SubtitleOptions> {
       if (failure != null && failure.title == title)
         FlickNotice(
           layout: NoticeLayout.inline,
-          glyph: LedgerGlyph.source,
-          sentence: 'Could not save $title. Still ${on ? 'On' : 'Off'}.',
+          glyph: LedgerGlyph.local,
+          sentence: "Couldn't save $title",
+          cause: 'Still ${on ? 'On' : 'Off'}.',
           actions: [FlickButton('Retry', onPressed: () => _set(title, failure.on, save))],
         ),
     ]);
@@ -545,6 +547,8 @@ class _DiagnosticsRowState extends State<_DiagnosticsRow> {
       await Clipboard.setData(ClipboardData(text: await diagnosticsReport()));
       if (!mounted) return;
       setState(() => _line = 'Copied');
+      // Said once here; a live region on the focusable row would re-read its whole label on every change.
+      SemanticsService.sendAnnouncement(View.of(context), 'Copied', Directionality.of(context));
       _reset = Timer(const Duration(seconds: 3), () { if (mounted) setState(() => _line = _idle); });
     } catch (_) {
       if (mounted) setState(() { _failed = true; _line = _idle; });
@@ -561,14 +565,15 @@ class _DiagnosticsRowState extends State<_DiagnosticsRow> {
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-    MergeSemantics(child: Semantics(liveRegion: true, child: FocusFrame.button(
+    MergeSemantics(child: FocusFrame.button(
       onActivate: _copy,
       compact: false,
       child: LedgerRow(title: 'Copy diagnostics', subtitle: _line, crossfade: true,
         leading: const Icon(Icons.content_copy, color: FlickTokens.textSecondary)),
-    ))),
+    )),
     if (_failed)
-      FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.source, sentence: 'Could not copy the diagnostics.',
+      FlickNotice(layout: NoticeLayout.inline, glyph: LedgerGlyph.local, sentence: "Couldn't copy the diagnostics",
+        cause: 'The clipboard did not accept it.',
         actions: [FlickButton('Retry', onPressed: _copy)]),
   ]);
 }

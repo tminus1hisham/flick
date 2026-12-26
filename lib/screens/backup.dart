@@ -161,7 +161,7 @@ class _BackupRowsState extends State<BackupRows> {
     final retry = error?.retry;
     final line = error == null ? const SizedBox(width: double.infinity) : FlickNotice(
       layout: NoticeLayout.inline,
-      glyph: LedgerGlyph.source,
+      glyph: LedgerGlyph.local,
       sentence: error.message,
       // Without its own Retry, the row's button above is the way to try again.
       actions: [if (retry != null) FlickButton('Retry', onPressed: retry)],

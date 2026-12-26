@@ -23,7 +23,7 @@ import 'watched.dart';
 
 String _message(Object error) => error is AnimeException
     ? error.toString()
-    : 'Could not load anime. Try again.';
+    : "Couldn't load anime.";
 
 /// The Anime destination's glyph: a line-drawn blossom, the rail's stroke.
 const animeIcon = Icons.filter_vintage_outlined;

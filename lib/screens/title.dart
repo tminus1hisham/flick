@@ -372,7 +372,8 @@ class _TitleScreenState extends State<TitleScreen> {
         SliverToBoxAdapter(
           child: FlickNotice(
             glyph: LedgerGlyph.source,
-            sentence: s.error is AddonException || s.error is DramaWaveException ? friendlyError(s.error!) : "Couldn't load this title.",
+            sentence: s.error is AddonException || s.error is DramaWaveException ? friendlyNotice(s.error!).sentence : "Couldn't load this title.",
+            cause: s.error is AddonException || s.error is DramaWaveException ? friendlyNotice(s.error!).cause : null,
             actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _retry)],
           ),
         ),
@@ -534,7 +535,8 @@ class _TvTitleScreenState extends State<_TvTitleScreen> {
     if (snapshot.hasError) { return _pane([
       SliverToBoxAdapter(child: InitialFocus(child: FlickNotice(
         glyph: LedgerGlyph.source,
-        sentence: snapshot.error is AddonException || snapshot.error is DramaWaveException ? friendlyError(snapshot.error!) : "Couldn't load this title.",
+        sentence: snapshot.error is AddonException || snapshot.error is DramaWaveException ? friendlyNotice(snapshot.error!).sentence : "Couldn't load this title.",
+        cause: snapshot.error is AddonException || snapshot.error is DramaWaveException ? friendlyNotice(snapshot.error!).cause : null,
         actions: [FlickButton('Retry', kind: FlickButtonKind.primary, onPressed: _retry)],
       ))),
     ]); }
@@ -980,8 +982,8 @@ class _StreamListState extends State<_StreamList> {
         else
           FlickNotice(
             glyph: LedgerGlyph.source,
-            sentence: r is DramaWaveException ? friendlyError(r) : "${a.name} didn't answer",
-            cause: r is AddonException ? friendlyError(r) : r is MoviepireException ? r.message : null,
+            sentence: r is DramaWaveException ? friendlyNotice(r).sentence : "${a.name} didn't answer",
+            cause: r is AddonException ? (friendlyNotice(r).cause ?? friendlyNotice(r).sentence) : r is MoviepireException ? r.message : null,
             layout: NoticeLayout.inline,
             actions: r is DramaWaveException && r.kind == DramaWaveError.locked ? const []
               : [FlickButton('Retry', onPressed: () => setState(() { _ask(a); }))],

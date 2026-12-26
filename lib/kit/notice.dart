@@ -6,7 +6,7 @@ import '../theme.dart';
 import 'pressable.dart';
 
 /// The six marks used in a notice gutter.
-enum LedgerGlyph { search, source, offline, noStreams, empty, playback }
+enum LedgerGlyph { search, source, offline, noStreams, empty, playback, local }
 
 /// A bordered block or a ruled recovery row.
 enum NoticeLayout { block, inline }
@@ -121,6 +121,26 @@ class _LedgerGlyphPainter extends CustomPainter {
         canvas.drawCircle(const Offset(8, 9), 1.5, pen);
         canvas.drawCircle(const Offset(9, 16), 1.5, pen);
         canvas.drawCircle(const Offset(16, 14), 1.5, pen);
+      case LedgerGlyph.local:
+        canvas.drawPath(
+          Path()
+            ..moveTo(14, 3)
+            ..lineTo(4, 3)
+            ..lineTo(4, 21)
+            ..lineTo(19, 21)
+            ..lineTo(19, 9),
+          pen,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(17, 2)
+            ..lineTo(21, 2)
+            ..lineTo(21, 6),
+          pen,
+        );
+        for (final y in <double>[10, 14, 18]) {
+          canvas.drawLine(Offset(8, y), Offset(15, y), pen);
+        }
     }
     canvas.restore();
   }
