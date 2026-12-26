@@ -178,6 +178,12 @@ abstract final class FlickTv {
 
   static double get tracksPanel => defaultTargetPlatform == TargetPlatform.windows ? 360 : 400;
 
+  /// Episodes and Subtitles beside the video share one width, with 48 dp of the video always left in view.
+  static double sidePanel(double screenWidth) => (screenWidth - 48).clamp(0, 440).toDouble();
+
+  /// Where side panels stop above the player bar (timeline + controls), so the bar stays in view.
+  static const barClearance = 136.0;
+
   // Focus: the ring has no animation; only the lift moves (FlickTokens.curveIn).
   static const ringWidth = 3.0;
   static const ringGap = 3.0;

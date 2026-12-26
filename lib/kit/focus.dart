@@ -129,7 +129,7 @@ class FocusFrame extends StatefulWidget {
     this.autofocus = false,
     this.semanticLabel,
     super.key,
-  }) : compact = false, iconOnly = false, _button = false;
+  }) : compact = false, iconOnly = false, painted = true, _button = false;
 
   /// [child] with an ink press for touch; focus and the remote go through the frame.
   FocusFrame.button({
@@ -142,6 +142,7 @@ class FocusFrame extends StatefulWidget {
     this.compact = true,
     this.outline = false,
     this.iconOnly = false,
+    this.painted = true,
     super.key,
   })  : lift = false, _button = true,
         child = Material(
@@ -172,6 +173,9 @@ class FocusFrame extends StatefulWidget {
   final String? semanticLabel;
   final bool compact;
   final bool iconOnly;
+
+  /// False when the child draws its own hover, press and focus states (the player bar): no tint, ring or growth.
+  final bool painted;
   final bool _button;
 
   @override
@@ -226,7 +230,7 @@ class _FocusFrameState extends State<FocusFrame> {
   @override
   Widget build(BuildContext context) {
     final onActivate = widget.onActivate;
-    final ring = (_ring || (_hover && !widget.iconOnly)) &&
+    final ring = widget.painted && (_ring || (_hover && !widget.iconOnly)) &&
         (!widget._button || onActivate != null);
     final lifted = ring && widget.lift && !MediaQuery.disableAnimationsOf(context);
     final radius = BorderRadius.circular(widget.radius);
@@ -250,7 +254,7 @@ class _FocusFrameState extends State<FocusFrame> {
             if (onActivate != null) ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => onActivate()),
           },
           child: AnimatedScale(
-            scale: widget.iconOnly && _hover && onActivate != null && !MediaQuery.disableAnimationsOf(context)
+            scale: widget.painted && widget.iconOnly && _hover && onActivate != null && !MediaQuery.disableAnimationsOf(context)
                 ? 1 + (FlickTv.lift - 1) * 4 : lifted ? FlickTv.lift : 1,
             duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTv.liftDuration,
             curve: FlickTokens.curveIn,

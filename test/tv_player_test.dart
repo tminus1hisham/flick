@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flick/kit/focus.dart';
+import 'package:flick/kit/sidebar.dart';
 import 'package:flick/desktop_fullscreen.dart';
 import 'package:flick/kit/sheet.dart';
 import 'package:flick/player_keys.dart';
@@ -249,6 +250,23 @@ void main() {
     expect(h.currentState!.seeks, hasLength(2));
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('side panels share one frame: 440 wide, a left edge, stopping above the bar', (tester) async {
+    await pump(tester, size: const Size(1280, 800));
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await tester.tap(find.byTooltip('Subtitles'));
+    await tester.pumpAndSettle();
+    final panel = find.ancestor(of: find.byType(ListView).first, matching: find.byType(Positioned)).first;
+    expect(tester.getRect(panel), const Rect.fromLTRB(1280 - 440, 0, 1280, 800 - FlickTv.barClearance));
+    expect(FlickTv.sidePanel(400), 352);
+    final context = tester.element(find.byType(ListView).first);
+    final shown = showPlaybackSidebar<void>(context, (_) => const SizedBox.expand(key: ValueKey('episodes')),
+      mobileSheet: false, aboveBar: true);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byKey(const ValueKey('episodes'))), const Rect.fromLTRB(1280 - 440, 0, 1280, 800 - FlickTv.barClearance));
+    Navigator.of(context).pop();
+    await shown;
   });
 
   testWidgets('desktop shortcuts act without revealing, Tab reveals and activity restarts 1 second', (tester) async {
