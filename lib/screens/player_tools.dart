@@ -70,48 +70,134 @@ class _PlaybackOptionsState extends State<PlaybackOptions> {
 
 /// The sheet behind the player's tune button. Spec: design/player-tools.md.
 class PlayerToolsPanel extends StatefulWidget {
-  const PlayerToolsPanel({required this.rows, this.title = 'Player tools', super.key});
+  const PlayerToolsPanel({required this.rows, this.title = 'Player tools', this.dividers = true, super.key});
   final List<Widget> rows;
   final String title;
+
+  /// A hairline between rows on the index. Off for lists whose rows are not tools (chapters).
+  final bool dividers;
   @override
   State<PlayerToolsPanel> createState() => _PlayerToolsPanelState();
 }
 
-class _PlayerToolsPanelState extends State<PlayerToolsPanel> {
+class _PlayerToolsPanelState extends State<PlayerToolsPanel> with SingleTickerProviderStateMixin {
   String? _detail;
   final _entries = <String, FocusNode>{};
   FocusNode _entry(String label) => _entries.putIfAbsent(label, () => FocusNode(debugLabel: label));
+
+  /// Plays once each time the index and a detail view trade places; rests at 1.
+  late final AnimationController _enter = AnimationController(vsync: this, duration: FlickTokens.artworkFadeDuration, value: 1);
+  bool _forward = true;
+  bool _canScrollUp = false, _canScrollDown = false;
+
+  void _swap() {
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    _enter.forward(from: 0);
+  }
+
+  void _open(String label) {
+    _forward = true;
+    setState(() => _detail = label);
+    _swap();
+  }
+
   void _back() {
     final old = _detail;
+    _forward = false;
     setState(() => _detail = null);
+    _swap();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _entries[old]?.requestFocus();
     });
   }
+
+  bool _measure(ScrollMetrics metrics) {
+    if (metrics.axis != Axis.vertical) return false;
+    final up = metrics.extentBefore > 1, down = metrics.extentAfter > 1;
+    if (up != _canScrollUp || down != _canScrollDown) setState(() { _canScrollUp = up; _canScrollDown = down; });
+    return false;
+  }
+
   @override
-  void dispose() { for (final node in _entries.values) { node.dispose(); } super.dispose(); }
+  void dispose() { _enter.dispose(); for (final node in _entries.values) { node.dispose(); } super.dispose(); }
+
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: _detail == null,
-    onPopInvokedWithResult: (didPop, _) { if (!didPop && _detail != null) _back(); },
-    child: _ToolsScope(detail: _detail, entry: _entry,
-      open: (label) => setState(() => _detail = label),
-      child: Padding(padding: const EdgeInsets.all(FlickTokens.railGap),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            if (_detail != null) FocusFrame.button(iconOnly: true, semanticLabel: 'Back to player tools', onActivate: _back,
-              child: const SizedBox.square(dimension: 48, child: Icon(Icons.arrow_back, size: 20))),
-            Expanded(child: Text(_detail ?? widget.title, style: context.tv ? FlickTv.railHeading : FlickText.cardTitle)),
-            Tooltip(message: 'Close ${widget.title}', child: FocusFrame.button(iconOnly: true,
-              semanticLabel: 'Close ${widget.title}', onActivate: () { setState(() => _detail = null); Navigator.pop(context); },
-              child: const SizedBox.square(dimension: 48, child: Icon(Icons.close, size: 20)))),
-          ]),
-          Flexible(child: SingleChildScrollView(child: FocusTraversalGroup(
-            policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.rows)))),
-        ])),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final curve = CurvedAnimation(parent: _enter, curve: FlickTokens.curveIn);
+    // Never fully clear: an opacity of 0 drops the subtree from the semantics tree for the first frame.
+    final fade = Tween(begin: 0.6, end: 1.0).animate(curve);
+    final slide = Tween(begin: Offset(_forward ? .04 : -.04, 0), end: Offset.zero).animate(curve);
+    final rows = <Widget>[
+      for (final (i, row) in widget.rows.indexed) ...[
+        if (widget.dividers && i > 0) const _Hairline(),
+        row,
+      ],
+    ];
+    return PopScope(
+      canPop: _detail == null,
+      onPopInvokedWithResult: (didPop, _) { if (!didPop && _detail != null) _back(); },
+      child: _ToolsScope(detail: _detail, entry: _entry, open: _open,
+        child: Padding(padding: const EdgeInsets.all(FlickTokens.railGap),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              if (_detail != null) FocusFrame.button(iconOnly: true, semanticLabel: 'Back to player tools', onActivate: _back,
+                child: const SizedBox.square(dimension: 48, child: Icon(Icons.arrow_back, size: 20))),
+              Expanded(child: Padding(
+                padding: EdgeInsets.only(left: _detail == null ? FlickTokens.grid * 2 : 0),
+                child: FadeTransition(opacity: fade, child: Text(_detail ?? widget.title,
+                  maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tv ? FlickTv.railHeading : FlickText.cardTitle)),
+              )),
+              Tooltip(message: 'Close ${widget.title}', child: FocusFrame.button(iconOnly: true,
+                semanticLabel: 'Close ${widget.title}', onActivate: () { setState(() => _detail = null); Navigator.pop(context); },
+                child: const SizedBox.square(dimension: 48, child: Icon(Icons.close, size: 20)))),
+            ]),
+            // The line appears only once content has scrolled under the header.
+            AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.stateDuration,
+              height: 1,
+              color: _canScrollUp ? FlickTokens.outline : FlickTokens.outline.withValues(alpha: 0),
+            ),
+            Flexible(child: NotificationListener<ScrollNotification>(
+              onNotification: (n) => n.depth == 0 && _measure(n.metrics),
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: (n) => n.depth == 0 && _measure(n.metrics),
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (bounds) {
+                    final height = bounds.height == 0 ? 1.0 : bounds.height;
+                    final edge = (height < 80 ? height / 4 : 20.0) / height;
+                    const opaque = FlickTokens.textPrimary;
+                    final clear = opaque.withValues(alpha: 0);
+                    return LinearGradient(
+                      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                      colors: [_canScrollUp ? clear : opaque, opaque, opaque, _canScrollDown ? clear : opaque],
+                      stops: [0, edge, 1 - edge, 1],
+                    ).createShader(bounds);
+                  },
+                  child: SingleChildScrollView(child: FocusTraversalGroup(
+                    policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
+                    child: FadeTransition(opacity: fade, child: SlideTransition(position: slide,
+                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: rows))))),
+                ),
+              ),
+            )),
+          ])),
+      ),
+    );
+  }
+}
+
+/// The quiet line between two tools, inset to the labels. Gone while a detail view is open.
+class _Hairline extends StatelessWidget {
+  const _Hairline();
+
+  @override
+  Widget build(BuildContext context) => _ToolsScope.of(context)?.detail != null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(left: FlickTokens.grid * 2 + 24 + FlickTokens.railGap),
+          child: SizedBox(height: 1, child: ColoredBox(color: FlickTokens.outline.withValues(alpha: 0.5))),
+        );
 }
 
 class _ToolsScope extends InheritedWidget {
@@ -149,17 +235,26 @@ class ToolRow extends StatelessWidget {
     }
     final activate = onTap ?? (child != null && scope != null ? () => scope.open(label) : null);
     final value = scope == null && child != null ? null : this.value;
+    final opens = onTap == null && child != null && scope != null;
     final heading = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: FlickTokens.minTouchTarget),
-      child: Row(children: [
-        Icon(icon, size: device.desktop ? 20 : 24, color: FlickTokens.textSecondary),
-        const SizedBox(width: FlickTokens.railGap),
-        Expanded(child: Text(label, style: tv ? FlickTv.body : FlickText.button)),
-        if (value != null) ...[
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: FlickTokens.grid * 2),
+        child: Row(children: [
+          Icon(icon, size: device.desktop ? 20 : 24, color: FlickTokens.textSecondary),
           const SizedBox(width: FlickTokens.railGap),
-          Flexible(child: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis, style: _figures(context).copyWith(color: FlickTokens.textSecondary))),
-        ],
-      ]),
+          Expanded(child: Text(label, style: tv ? FlickTv.body : FlickText.button)),
+          if (value != null) ...[
+            const SizedBox(width: FlickTokens.railGap),
+            Flexible(child: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis, style: _figures(context).copyWith(color: FlickTokens.textSecondary))),
+          ],
+          // A row that opens a detail view says so; a toggle or an action doesn't.
+          if (opens) ...[
+            const SizedBox(width: FlickTokens.grid),
+            const Icon(Icons.chevron_right, size: 20, color: FlickTokens.textSecondary),
+          ],
+        ]),
+      ),
     );
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       activate == null
@@ -174,7 +269,7 @@ class ToolRow extends StatelessWidget {
       if (failure != null) InlineFailure(message: failure!, action: const SizedBox.shrink()),
       if (child != null && scope == null) ...[
         Padding(
-          padding: const EdgeInsets.only(left: 24 + FlickTokens.railGap, bottom: FlickTokens.railGap),
+          padding: const EdgeInsets.only(left: FlickTokens.grid * 2 + 24 + FlickTokens.railGap, bottom: FlickTokens.railGap),
           child: child,
         ),
       ],
@@ -238,14 +333,17 @@ class ToolStepper extends StatelessWidget {
   Widget build(BuildContext context) {
     final error = this.error;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Semantics(liveRegion: true, child: Text(status, style: _figures(context))),
+      Semantics(liveRegion: true, child: Text(status,
+        style: _figures(context).copyWith(fontSize: context.tv ? 22 : 18, height: 1.3, color: FlickTokens.textPrimary))),
       if (position != null) CalibrationRail(value: position!, centered: true),
-      const SizedBox(height: FlickTokens.grid * 2),
-      Wrap(spacing: FlickTokens.grid * 2, runSpacing: FlickTokens.grid * 2, children: [
-        _ToolButton(earlierLabel, autofocus: _ToolsScope.of(context)?.detail != null, onPressed: _step(context, onEarlier)),
-        _ToolButton(laterLabel, onPressed: _step(context, onLater)),
-        _ToolButton('Reset', onPressed: _step(context, onReset)),
+      const SizedBox(height: FlickTokens.grid * 3),
+      Row(children: [
+        Expanded(child: _ToolButton(earlierLabel, step: Icons.chevron_left, autofocus: _ToolsScope.of(context)?.detail != null, onPressed: _step(context, onEarlier))),
+        const SizedBox(width: FlickTokens.grid * 2),
+        Expanded(child: _ToolButton(laterLabel, step: Icons.chevron_right, onPressed: _step(context, onLater))),
       ]),
+      const SizedBox(height: FlickTokens.grid * 2),
+      _ToolButton('Reset', onPressed: _step(context, onReset)),
       if (error != null) ...[
         const SizedBox(height: FlickTokens.grid * 2),
         Semantics(liveRegion: true, child: Text(error, style: (context.tv ? FlickTv.meta : FlickText.metadata).copyWith(color: FlickTokens.danger))),
@@ -373,7 +471,7 @@ class _ChapterPanelState extends State<ChapterPanel> {
           onTap: () => widget.onSelect(chapter.start),
         ),
       ];
-      return widget.embedded ? Column(mainAxisSize: MainAxisSize.min, children: rows) : PlayerToolsPanel(title: 'Chapters', rows: rows);
+      return widget.embedded ? Column(mainAxisSize: MainAxisSize.min, children: rows) : PlayerToolsPanel(title: 'Chapters', dividers: false, rows: rows);
     },
   );
 }
@@ -576,16 +674,22 @@ class GestureHud extends StatelessWidget {
 }
 
 class _ToolButton extends StatelessWidget {
-  const _ToolButton(this.label, {required this.onPressed, this.selected = false, this.autofocus = false});
+  const _ToolButton(this.label, {required this.onPressed, this.selected = false, this.autofocus = false, this.step});
 
   final String label;
   final VoidCallback? onPressed;
   final bool selected, autofocus;
 
+  /// A stepping control (earlier, later): a filled, full-width key with its direction drawn, not a choice pill.
+  final IconData? step;
+
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
     final tv = context.tv;
+    final still = MediaQuery.disableAnimationsOf(context);
+    final stepping = step != null;
+    final style = (tv ? FlickTv.body : FlickText.button).copyWith(fontWeight: selected ? FontWeight.bold : null);
     // FocusFrame makes its own node, so the state has to be merged into it to be read with the label.
     return MergeSemantics(child: Semantics(
       button: true,
@@ -594,24 +698,33 @@ class _ToolButton extends StatelessWidget {
       child: ExcludeFocus(
         excluding: !enabled,
         child: RevealArea(child: FocusFrame.button(
+          radius: FlickTokens.pillRadius,
           autofocus: autofocus,
           semanticLabel: label,
           onActivate: onPressed,
           child: Opacity(
             opacity: enabled ? 1 : 0.5,
-            child: Padding(padding: EdgeInsets.all(device.desktop ? 8 : 0), child: Container(
-              constraints: BoxConstraints(minHeight: device.desktop ? 32 : FlickTokens.minTouchTarget),
-              padding: device.desktop ? const EdgeInsets.all(6) : const EdgeInsets.symmetric(horizontal: FlickTokens.railGap, vertical: FlickTokens.grid * 2),
+            child: Padding(padding: EdgeInsets.all(device.desktop ? 8 : 0), child: AnimatedContainer(
+              duration: still ? Duration.zero : FlickTokens.stateDuration,
+              curve: FlickTokens.curveIn,
+              constraints: BoxConstraints(minHeight: device.desktop ? (stepping ? 40 : 32) : (stepping ? 56 : FlickTokens.minTouchTarget)),
+              padding: device.desktop ? const EdgeInsets.all(6) : const EdgeInsets.symmetric(horizontal: FlickTokens.railGap + FlickTokens.grid, vertical: FlickTokens.grid * 2),
               decoration: BoxDecoration(
-                color: selected ? FlickTokens.surface2 : null,
-                borderRadius: BorderRadius.circular(FlickTokens.controlRadius),
+                color: selected || stepping ? FlickTokens.surface2 : null,
+                borderRadius: BorderRadius.circular(FlickTokens.pillRadius),
+                border: stepping ? null : Border.all(color: selected ? FlickTokens.textSecondary : FlickTokens.outline.withValues(alpha: 0.7)),
               ),
-              child: ExcludeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Visibility(visible: selected, maintainSize: true, maintainAnimation: true, maintainState: true,
-                  child: const SlashMarker()), const SizedBox(width: FlickTokens.grid * 2),
-                Flexible(child: Text(label,
-                    style: (tv ? FlickTv.body : FlickText.button).copyWith(fontWeight: selected ? FontWeight.bold : null))),
-              ])),
+              child: ExcludeSemantics(child: stepping
+                ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(step, size: 24, color: FlickTokens.textPrimary),
+                    const SizedBox(width: FlickTokens.grid),
+                    Flexible(child: Text(label, style: style)),
+                  ])
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    Visibility(visible: selected, maintainSize: true, maintainAnimation: true, maintainState: true,
+                      child: const SlashMarker()), const SizedBox(width: FlickTokens.grid * 2),
+                    Flexible(child: Text(label, style: style)),
+                  ])),
             )),
           ),
         )),
