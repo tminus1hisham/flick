@@ -5,8 +5,8 @@ For the next session. Read this first, then `CLAUDE.md` for the project as a who
 ## Where things stand
 
 - **Done:** every audit fix that can be built and tested on this PC. Details: the top two viewing-quality entries in `design/status-history.md`. All of it is on `main`.
-- **Left:** trying the iOS native channels on an iPhone; they compile on branch `ios-native`, not merged (`improvements.md` item 40), and the device checks in items 36 to 39, 41 and 42. **Nothing from 2026-12-26 has run on a real phone, TV or Windows window.**
-- **Windows log read 2026-12-26:** the freeze (item 32) did not recur in 124 player starts; the unfocused stutter (item 33) needs a new installed build, whose stall lines now say whether the window had focus; the broken screen-reader updates in the log are fixed on branch `narrator-fix` (item 43).
+- **Left:** trying the iOS native channels on an iPhone; they compile and are on `main` (`improvements.md` item 40), and the device checks in items 36 to 39, 41 and 42. **Nothing from 2026-12-26 has run on a real phone, TV or Windows window.**
+- **Windows log read 2026-12-26:** the freeze (item 32) did not recur in 124 player starts; the unfocused stutter (item 33) needs an evening's log from the build installed on the laptop 2026-12-26 17:47, whose stall lines say whether the window had focus; the broken screen-reader updates in the log are fixed on `main` (item 43).
 
 ## Decisions already made
 
