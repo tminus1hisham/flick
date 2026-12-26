@@ -38,8 +38,8 @@ CI builds with `flutter build apk --release --obfuscate --split-debug-info=build
   URL are still plain strings in the binary — `--obfuscate` is not secret protection. See
   "Secrets" below for why we don't try to hide them.
 - **Symbols are a liability if leaked.** `build/symbols/` + `mapping.txt` de-obfuscate crash
-  traces, so CI keeps them as a **private GitHub Actions artifact** (`symbols-<version>`,
-  90-day retention), never as a public release asset. To read a release crash:
+  traces, so CI keeps them as a GitHub Actions artifact (`symbols-<version>`, 90-day retention), not a
+  release asset. The repository is public, so anyone signed in to GitHub can download it. To read a release crash:
   `flutter symbolize -i <stack.txt> -d build/symbols/app.android-arm64.symbols`.
 
 ## Layer 2 — R8 / ProGuard (Kotlin)
@@ -126,8 +126,7 @@ matters — is gitignored (`android/key.properties`) and injected in CI from Git
   `network_security_config.xml`.
 - **Local release signing fallback** — `build.gradle.kts` falls back to the **debug** key when
   `android/key.properties` is absent, so a local `flutter build apk --release` can produce a
-  debug-signed APK. Keep CI the only release path, or make a local release fail loudly if the
-  keystore is missing. Low priority.
+  debug-signed APK. CI refuses to publish an APK that isn't signed by the upload key.
 
 ## Build & verify checklist
 

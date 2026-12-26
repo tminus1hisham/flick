@@ -1,48 +1,82 @@
 # Push a commit that raises `version:` in pubspec.yaml to main and this builds a signed APK
 # and publishes release v<version> (the tag is created for you). Flick's Updates row reads it.
+# Raise the number after the + too (1.0.3+3): Android refuses an update whose number is lower.
+# Pushing to `release-check` builds and checks the same APK without publishing anything.
 name: release
 on:
   push:
-    branches: [main]
+    branches: [main, release-check]
     paths: [pubspec.yaml]
 permissions:
   contents: write
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # The upload key's certificate: public, it is inside every APK. An APK signed by any other key
+      # can't update an installed Flick, so the build stops rather than publish one.
+      CERT_SHA256: 479f7ee1f36eeebc82de9708a9bccf203f2c41dc6996fcec7b4941f2a0caa02f
     steps:
       - uses: actions/checkout@v4
       - name: Read version
         id: v
         run: |
-          echo "name=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
+          v=$(grep '^version:' pubspec.yaml | tr -d '\r' | sed 's/version: *//')
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]] || { echo "::error::version must look like 1.2.3+4, not '$v'"; exit 1; }
+          echo "name=${v%+*}" >> "$GITHUB_OUTPUT"
+          echo "code=${v#*+}" >> "$GITHUB_OUTPUT"
       - name: Skip if already released
         id: check
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || exit 0
           if gh release view "v${{ steps.v.outputs.name }}" >/dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-java@v4
         if: steps.check.outputs.skip != 'true'
         with: { distribution: temurin, java-version: 17 }
       - uses: subosito/flutter-action@v2
         if: steps.check.outputs.skip != 'true'
-        with: { channel: stable, cache: true }
+        # Pinned to the version the project is built with: the newest stable refused its Gradle version
+        # and failed every release. Raise it here and in ios.yml when the project moves.
+        with: { channel: stable, flutter-version: 3.41.2, cache: true }
       - name: Signing key
         if: steps.check.outputs.skip != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           {
-            echo "storeFile=$RUNNER_TEMP/upload.jks"
-            echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}"
-            echo "keyAlias=${{ secrets.KEY_ALIAS }}"
-            echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
+            printf 'storeFile=%s\n' "$RUNNER_TEMP/upload.jks"
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
           } > android/key.properties
       - name: Build
         if: steps.check.outputs.skip != 'true'
         run: flutter build apk --release --obfuscate --split-debug-info=build/symbols
+      - name: Check the APK can update an installed Flick
+        if: steps.check.outputs.skip != 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "$apk" | tee certs.txt
+          grep -q "certificate SHA-256 digest: $CERT_SHA256" certs.txt || { echo "::error::The APK is not signed with Flick's upload key"; exit 1; }
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          head -1 badging.txt
+          grep -q "versionCode='${{ steps.v.outputs.code }}' versionName='${{ steps.v.outputs.name }}'" badging.txt || { echo "::error::The APK's version is not pubspec.yaml's"; exit 1; }
+          last=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[].tagName')
+          if [ -n "$last" ]; then
+            old=$(gh api "repos/$GITHUB_REPOSITORY/contents/pubspec.yaml?ref=$last" -H 'Accept: application/vnd.github.raw' | tr -d '\r' | sed -n 's/^version:.*+//p')
+            [ "${{ steps.v.outputs.code }}" -gt "$old" ] || [ "v${{ steps.v.outputs.name }}" = "$last" ] || { echo "::error::Raise the number after the + in pubspec.yaml above $old"; exit 1; }
+          fi
       - name: Keep de-obfuscation symbols
-        # Private workflow artifact, NOT a public release asset: these reverse the obfuscation,
-        # so they must not ship with the APK. Needed to symbolicate crash reports later.
+        # Not a release asset, so the download stays small. This repository is public, so anyone
+        # signed in to GitHub can fetch it. Needed to symbolicate crash reports later.
         if: steps.check.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -53,9 +87,9 @@ jobs:
           retention-days: 90
           if-no-files-found: warn
       - name: Publish
-        if: steps.check.outputs.skip != 'true'
+        if: steps.check.outputs.skip != 'true' && github.ref == 'refs/heads/main'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk flick-${{ steps.v.outputs.name }}.apk
           gh release create "v${{ steps.v.outputs.name }}" "flick-${{ steps.v.outputs.name }}.apk" \
-            --title "Flick ${{ steps.v.outputs.name }}" --generate-notes
+            --target "$GITHUB_SHA" --title "Flick ${{ steps.v.outputs.name }}" --generate-notes
