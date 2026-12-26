@@ -10,6 +10,7 @@ import '../kit/live_loading.dart';
 import '../kit/queue_controls.dart';
 import '../live.dart';
 import '../playback.dart';
+import '../team_badges.dart';
 import '../theme.dart';
 import 'discover.dart';
 import 'live_multiview.dart';
@@ -252,7 +253,7 @@ class _LiveTabState extends State<LiveTab> {
                 itemBuilder: (_, i) {
                   final event = events[i];
                   final selected = widget.selectedEvents.any((e) => e.sport == event.sport && e.id == event.id);
-                  return Semantics(selected: widget.onSelect == null ? null : selected, child: _LiveRow(title: '${selected ? '✓ ' : ''}${event.name}', detail: [event.league, _eventTime(event)].where((s) => s.isNotEmpty).join(' · '),
+                  return Semantics(selected: widget.onSelect == null ? null : selected, child: _LiveRow(leading: TeamCrests(event.name), title: '${selected ? '✓ ' : ''}${event.name}', detail: [event.league, _eventTime(event)].where((s) => s.isNotEmpty).join(' · '),
                     onTap: () => _openEvent(event)));
                 },
               ))),
@@ -410,7 +411,8 @@ class _ChannelsState extends State<_Channels> {
       if (didPop) { _leaving = true; _stop(); }
     },
     child: Scaffold(
-    appBar: AppBar(title: Text(widget.event.name)),
+    appBar: AppBar(title: Row(children: [
+      TeamCrests(widget.event.name, trailing: 12), Expanded(child: Text(widget.event.name, overflow: TextOverflow.ellipsis))])),
     body: FocusTraversalGroup(policy: ReadingOrderTraversalPolicy(requestFocusCallback: tvReveal),
       child: FlickRefresh(onRefresh: () async { if (!_busy && _resolving == null) await _load(autoplay: false); },
         feedback: _busy || _resolving != null ? const SizedBox.shrink()
@@ -439,22 +441,90 @@ class _ChannelsState extends State<_Channels> {
 }
 
 class _LiveRow extends StatelessWidget {
-  const _LiveRow({required this.title, required this.detail, required this.onTap, this.autofocus = false});
+  const _LiveRow({required this.title, required this.detail, required this.onTap, this.autofocus = false, this.leading});
   final String title, detail;
   final VoidCallback? onTap;
   final bool autofocus;
+  final Widget? leading;
   @override
-  Widget build(BuildContext context) => RevealArea(child: FocusFrame.button(
-    semanticLabel: '$title, $detail', onActivate: onTap, autofocus: context.tv && autofocus,
-    child: Container(constraints: const BoxConstraints(minHeight: 76),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: FlickTokens.surface1, borderRadius: BorderRadius.circular(FlickTokens.controlRadius)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: context.tv ? FlickTv.body : FlickText.button),
-        const SizedBox(height: 4),
-        Text(detail, style: context.tv ? FlickTv.meta : FlickText.metadata),
-      ])),
-  ));
+  Widget build(BuildContext context) {
+    final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: context.tv ? FlickTv.body : FlickText.button),
+      const SizedBox(height: 4),
+      Text(detail, style: context.tv ? FlickTv.meta : FlickText.metadata),
+    ]);
+    return RevealArea(child: FocusFrame.button(
+      semanticLabel: '$title, $detail', onActivate: onTap, autofocus: context.tv && autofocus,
+      child: Container(constraints: const BoxConstraints(minHeight: 76),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: FlickTokens.surface1, borderRadius: BorderRadius.circular(FlickTokens.controlRadius)),
+        child: leading == null ? text : Row(children: [leading!, Expanded(child: text)])),
+    ));
+  }
+}
+
+/// The two crests of a head-to-head game ("Arsenal vs Chelsea"), found by team name. A side without a known crest shows
+/// its initial; a game with no crest at all, or no two sides, shows nothing.
+class TeamCrests extends StatefulWidget {
+  const TeamCrests(this.eventName, {this.trailing = 14, super.key});
+  final String eventName;
+  final double trailing;
+  @override
+  State<TeamCrests> createState() => _TeamCrestsState();
+}
+
+class _TeamCrestsState extends State<TeamCrests> {
+  late List<String> _teams;
+  List<String?>? _urls;
+
+  @override
+  void initState() { super.initState(); _find(); }
+
+  @override
+  void didUpdateWidget(TeamCrests old) {
+    super.didUpdateWidget(old);
+    if (old.eventName != widget.eventName) _find();
+  }
+
+  void _find() {
+    final name = widget.eventName;
+    _teams = TeamBadges.teams(name);
+    _urls = null;
+    if (_teams.isEmpty) return;
+    Future.wait(_teams.map(TeamBadges.badge)).then((urls) {
+      if (mounted && name == widget.eventName) setState(() => _urls = urls);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final urls = _urls;
+    if (urls == null || urls.every((u) => u == null)) return const SizedBox.shrink();
+    final size = MediaQuery.textScalerOf(context).scale(context.tv ? 36 : 30);
+    return ExcludeSemantics(child: Padding(padding: EdgeInsetsDirectional.only(end: widget.trailing),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < 2; i++) Padding(padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : 6),
+          child: _Crest(urls[i], _teams[i], size)),
+      ])));
+  }
+}
+
+class _Crest extends StatelessWidget {
+  const _Crest(this.url, this.team, this.size);
+  final String? url;
+  final String team;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    // Crests are drawn for white paper, so they sit on the light disc like the league marks that need it.
+    Widget initial() => Center(child: RichText(text: TextSpan(text: team[0].toUpperCase(),
+      style: FlickText.smallLabel.copyWith(fontWeight: FontWeight.w800, color: FlickTokens.background))));
+    return Container(width: size, height: size,
+      decoration: const BoxDecoration(shape: BoxShape.circle, color: FlickTokens.logoTile),
+      child: url == null ? initial() : Padding(padding: EdgeInsets.all(size * .13),
+        child: Image(image: CachedImage(url!), fit: BoxFit.contain, errorBuilder: (_, _, _) => initial())));
+  }
 }
 
 class _LiveNotice extends StatelessWidget {
