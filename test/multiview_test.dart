@@ -343,7 +343,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4)); await tester.pumpAndSettle();
     final handle = tester.ensureSemantics();
     final servers = byFlick('Servers for Game 1');
-    final node = tester.getSemantics(servers);
+    final node = tester.getSemantics(find.bySemanticsLabel('Servers for Game 1'));
     expect(node.getSemanticsData().hasAction(SemanticsAction.didGainAccessibilityFocus), isTrue);
     node.owner!.performAction(node.id, SemanticsAction.didGainAccessibilityFocus);
     await tester.pumpAndSettle();

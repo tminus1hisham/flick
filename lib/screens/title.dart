@@ -424,10 +424,11 @@ class _TitleScreenState extends State<TitleScreen> {
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             const Expanded(child: _Heading('Episodes', style: FlickText.railHeading)),
             Padding(padding: const EdgeInsets.only(right: FlickTokens.pageGutter - 8),
-              child: MergeSemantics(child: Semantics(toggled: settings.hideSpoilers, child: FlickButton.icon(
+              child: FlickButton.icon(
                 settings.hideSpoilers ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                 label: 'Hide spoilers',
                 tooltip: 'Hide spoilers',
+                toggled: settings.hideSpoilers,
                 onPressed: () async {
                   try {
                     await settings.saveHideSpoilers(!settings.hideSpoilers);
@@ -436,7 +437,7 @@ class _TitleScreenState extends State<TitleScreen> {
                   }
                   if (mounted) setState(() {});
                 },
-              )))),
+              )),
           ]),
           _Chips([for (final n in seasons) (n, n == 0 ? 'Specials' : 'S$n')], season,
               (n) => setState(() => _season = n)),
@@ -617,11 +618,11 @@ class _TvTitleAction extends StatelessWidget {
   final bool? selected;
 
   @override
-  Widget build(BuildContext context) => Tooltip(message: label, excludeFromSemantics: true, child: Semantics(toggled: selected, child: FocusFrame.button(iconOnly: true,  // stock:allow toggle
+  Widget build(BuildContext context) => FlickTooltip(message: label, child: MergeSemantics(child: Semantics(toggled: selected, child: FocusFrame.button(iconOnly: true,  // stock:allow toggle
     semanticLabel: label, onActivate: onActivate,
     child: SizedBox.square(dimension: FlickTokens.minTouchTarget,
       child: Icon(icon, size: 20, color: selected == true ? FlickTokens.accent : FlickTokens.textPrimary)),
-  )));
+  ))));
 }
 
 /// A loading slot hands focus to its replacement only while this pane still owns focus.

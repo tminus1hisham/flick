@@ -87,11 +87,12 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 - **Windows cache cleanup:** streaming now uses stable per-hash app-storage directories so Download can pin a playing torrent without moving its files. An unpinned torrent left by a killed process can remain until that hash is played and released again. Add a cleanup policy that preserves every saved download and another Flick instance's active files; measure reclaimed storage. Never sweep completed downloads as streaming cache.
 - **Network signal:** off Android "online" still means "has an address that isn't loopback or self-assigned", so a virtual adapter (Hyper-V, WSL) or a router with no internet reads as online; a native check in the runner would fix that.
 
-### 43. Medium priority: Windows screen readers lose track of the page
+### 43. Windows screen readers lose track of the page: check with Narrator
 
-- **Gap:** `flick.log` (15 to 24 December) holds 24,633 "Failed to update ui::AXTree … will not be in the tree" errors from Flutter's Windows accessibility bridge, on 86 different nodes, during playback and while browsing. After one, updates to that part of the page are refused, so Narrator reads old or missing content. No link to stalls or to the freeze was found.
-- **Next:** reproduce with Narrator or Accessibility Insights on a debug build, dump the semantics tree at the first error, and find the widget whose node moves between parents. The first error on 16 December came while entering picture-in-picture; the largest burst was on 24 December at 20:36.
-- **Done when:** an evening of use logs none, or the cause is shown to be in Flutter itself.
+- **Fixed in code (2026-12-26), branch `narrator-fix`:** hovering a button with a tooltip sent Windows an update for a node outside the page, and Flutter's Windows engine never clears that error, so Narrator stopped getting events until Flick restarted. Every Flick tooltip is now a `FlickTooltip` (`lib/kit/pressable.dart`), which can't do that; `test/semantics_tree_test.dart` guards it. Category tabs, player buttons and the TV title icons now also say when they are selected.
+- **Not covered:** the media_kit phone bar's own buttons (`player.dart`), which Windows doesn't show, and any future `Tooltip` or `OverlayPortal` used directly inside `MergeSemantics`.
+- **Remaining:** install a new Windows build; `flick.log` should have no "Failed to update ui::AXTree" lines after an evening. With Narrator, hover player buttons, let the bar hide, then Tab through the player and Home.
+- **Done when:** both pass.
 
 ### 25. Low priority: worktrees left over
 
@@ -353,7 +354,7 @@ Sources controls are also embedded in Settings, below a shared row for Autoplay 
 
 Everything else from the audit is built; device checks are items 41 and 42.
 
-- **iOS native channels:** written 2026-12-26 on branch `ios-native` (`ios/Runner/Native.swift`), **never compiled**: sound and calls, lock-screen controls, brightness, metered network, opening links outside, `stremio://` links and backup files. **Next:** push that branch so `.github/workflows/ios.yml` builds it on GitHub's Mac, fix what the compiler finds, merge, then try it on an iPhone. Not included: torrents (deferred earlier), picture-in-picture (needs a different video surface than mpv's), Moviepire and previews.
+- **iOS native channels:** written 2026-12-26 on branch `ios-native` (`ios/Runner/Native.swift`), compiles on GitHub's Mac (run 51953022217, unsigned app kept 7 days): sound and calls, lock-screen controls, brightness, metered network, opening links outside, `stremio://` links and backup files. The minimum is now iOS 14, which `background_downloader` needs. **Next:** merge it, then try it on an iPhone. Not included: torrents (deferred earlier), picture-in-picture (needs a different video surface than mpv's), Moviepire and previews.
 - **Low, Multiview:** a tile whose picture freezes while mpv still says it is playing isn't noticed, only one that reports buffering (`LiveTile._watchStall`). Add `StuckWatch` if it happens in use.
 - **Done when:** each is built and checked, or declined by the user, and removed from this list.
 

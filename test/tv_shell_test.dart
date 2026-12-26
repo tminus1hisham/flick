@@ -512,8 +512,7 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(controller.offset, offset);
-        expect(tester.widget<Semantics>(find.ancestor(of: find.byTooltip('Movies'), matching: find.byType(Semantics)).first)
-          .properties.selected, isTrue);
+        expect(tester.getSemantics(find.bySemanticsLabel('Movies').first).flagsCollection.isSelected, ui.Tristate.isTrue);
       }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

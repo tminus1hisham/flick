@@ -50,7 +50,7 @@ class _ToggleActionState extends State<ToggleAction> {
             ? FlickTokens.accent
             : FlickTokens.textPrimary;
 
-    return Semantics(
+    return FlickTooltip(message: label, child: Semantics(
       container: true,
       button: true,
       enabled: enabled,
@@ -58,10 +58,7 @@ class _ToggleActionState extends State<ToggleAction> {
       label: label,
       onTap: enabled ? _activate : null,
       excludeSemantics: true,
-      child: Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: HoverIcon(enabled: enabled, child: Pressable(
+      child: HoverIcon(enabled: enabled, child: Pressable(
           enabled: enabled,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -98,7 +95,6 @@ class _ToggleActionState extends State<ToggleAction> {
               ),
             ),
         )),
-      ),
-    );
+    ));
   }
 }
