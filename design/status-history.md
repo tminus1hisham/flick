@@ -1,6 +1,14 @@
 # Flick: work history
 
-## Viewing-quality fixes: Live recovery and the rest of the audit (2026-12-26, branch `live-recovery`)
+## Windows log findings and iOS native channels (2026-12-26, branches `log-findings` and `ios-native`)
+
+- **Freeze (item 32):** the logs of 15 to 24 December show 124 player starts with no lost graphics context, supervisor relaunch or driver reset. No cause could be shown, so nothing native was changed.
+- **Stutter (item 33):** 226 stalls, all but 4 either under 2 s or within about 3 minutes of a start. Whether the window had focus wasn't logged. `flick-metric` stall lines now end with the position, the app state (`inactive`: another window has focus), and `pip`, `seek` or `frozen` (`_stallContext` in `lib/screens/player.dart`).
+- **New (item 43):** 24,633 accessibility-tree errors in the same log; Narrator probably reads stale content. Cause not found.
+- **iOS (item 40), branch `ios-native`, not merged:** `ios/Runner/Native.swift` answers `flick/audio`, `media`, `brightness`, `incoming`, `backup`, and `metered`/`openExternal` on `flick/torrent`. **Never compiled**; `.github/workflows/ios.yml` builds it once the branch is pushed.
+- **Checks:** `dart analyze lib test` clean; the full suite passes, 1,782 tests in four groups (`build/int/findings-g*.log` in the main checkout). No installation, push or device check.
+
+## Viewing-quality fixes: Live recovery and the rest of the audit (2026-12-26, merged into `main`)
 
 - **Live recovery** (`lib/screens/player.dart`, rules in `lib/stall.dart`): 15 s of stall while online and playing (30 s while opening), a frozen picture, or a stream that ends reopens the same channel at the live edge after 2, 4, then 6 s. After three attempts it pauses and shows the failure screen. 30 s of smooth playback earns the attempts back. Nothing runs while paused or offline. A channel that never showed a picture fails without retrying. Multiview tiles do the same for stalls.
 - **Found on the way:** the failure screen could not lay out on the phone's portrait Live page (unbounded height), so Retry was missing there. Fixed in `lib/screens/playback_failure.dart`.
