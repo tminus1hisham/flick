@@ -12,6 +12,7 @@ import '../kit/tv_surface.dart';
 import '../state.dart' show downloads;
 import '../theme.dart';
 import '../widgets.dart' show NetImage, Skeleton;
+import 'torrent.dart' show openMagnet;
 
 /// Downloads tab body. The app shell owns the heading and bottom navigation.
 ///
@@ -241,6 +242,8 @@ class _DownloadRowState extends State<DownloadRow> {
       DownloadState.failed =>
         'Failed: ${(d.error ?? '').trim().isEmpty ? 'Couldn’t download this file.' : d.error!.trim()}',
     };
+    // Bytes done of the whole, so a long download shows more than a percentage.
+    final sizeLine = (active || paused) && !waiting && d.total > 0 ? '${_size(d.bytes)} of ${_size(d.total)}' : null;
 
     return RevealArea(child: Padding(
       padding: EdgeInsets.symmetric(vertical: context.tv ? FlickTv.gridPad : 0),
@@ -295,6 +298,8 @@ class _DownloadRowState extends State<DownloadRow> {
                                 children: [
                                   Text(
                                     d.playback.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: context.tv ? FlickTv.railHeading : FlickText.cardTitle,
                                   ),
                                   if (secondary.isNotEmpty) ...[
@@ -303,6 +308,8 @@ class _DownloadRowState extends State<DownloadRow> {
                                     ),
                                     Text(
                                       secondary,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
                                       style: streamMonoStyle.copyWith(
                                         color: FlickTokens.textSecondary,
                                       ),
@@ -364,6 +371,8 @@ class _DownloadRowState extends State<DownloadRow> {
                 Expanded(
                   child: Text(
                     status,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                     style: (d.state == DownloadState.downloading && !waiting ||
                                 ready
                             ? streamMonoStyle
@@ -375,7 +384,15 @@ class _DownloadRowState extends State<DownloadRow> {
             ),
             if (active || paused) ...[
               const SizedBox(height: FlickTokens.railGap),
-              FlickProgress(value: progress, color: tint),
+              Semantics(
+                label: 'Download progress',
+                value: '${(progress * 100).floor()} percent',
+                child: FlickProgress(value: progress, color: tint),
+              ),
+              if (sizeLine != null) ...[
+                const SizedBox(height: FlickTokens.grid),
+                Text(sizeLine, style: streamMonoStyle.copyWith(color: FlickTokens.textSecondary)),
+              ],
             ],
             if (active || paused || failed) ...[
               const SizedBox(height: FlickTokens.grid * 2),
@@ -386,6 +403,8 @@ class _DownloadRowState extends State<DownloadRow> {
                     foregroundColor: failed
                         ? context.flick.danger
                         : FlickTokens.textPrimary,
+                    backgroundColor: failed ? context.flick.danger.withValues(alpha: 0.14) : null,
+                    minimumSize: const Size(FlickTokens.minTouchTarget, FlickTokens.minTouchTarget),
                     animationDuration: _duration(context),
                   ),
                   onPressed: _busy
@@ -541,14 +560,23 @@ class _EmptyDownloads extends StatelessWidget {
               ),
               const SizedBox(height: FlickTokens.grid * 2),
               Text(
-                context.tv ? 'Choose Download on a source to watch it offline.' : 'Tap ⤓ on a torrent to keep it on your phone.',
-                semanticsLabel:
-                    context.tv ? 'Choose Download on a source to watch it offline.' : 'Tap Download on a torrent to keep it on your phone.',
+                context.tv
+                    ? 'Choose Download on a source to watch it offline.'
+                    : 'Open a movie or episode, then tap Download on a source to keep it on your phone and watch offline.',
                 textAlign: TextAlign.center,
                 style: FlickText.body.copyWith(
                   color: FlickTokens.textSecondary,
                 ),
               ),
+              if (!context.tv) ...[
+              const SizedBox(height: FlickTokens.sectionGap),
+              TvControl(child: FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size(FlickTokens.minTouchTarget, FlickTokens.minTouchTarget)),
+                onPressed: () => openMagnet(context),
+                icon: const Icon(Icons.add_link),
+                label: const Text('Stream a link'),
+              )),
+              ],
             ],
           ),
         ),

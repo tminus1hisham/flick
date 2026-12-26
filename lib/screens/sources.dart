@@ -80,6 +80,13 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
     if (_adding && !context.tv) WidgetsBinding.instance.addPostFrameCallback((_) => _field.requestFocus());
   }
 
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+    if (!mounted || text == null || text.isEmpty) return;
+    setState(() => _error = null);
+    _url.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+
   Future<void> _add() async {
     setState(() {
       _busy = true;
@@ -140,9 +147,12 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
             // Directly under the action, so a source just added is seen arriving.
             const _Label('Added by you'),
             if (user.isEmpty)
-              const LedgerRow(
-                leading: Icon(Icons.link, color: FlickTokens.textSecondary),
+              LedgerRow(
+                leading: const Icon(Icons.link, color: FlickTokens.textSecondary),
                 title: 'No user-added sources',
+                subtitle: context.tv
+                    ? 'Choose Add a source and enter an addon link.'
+                    : 'Tap Add a source and paste an addon link.',
               ),
             for (final (i, a) in user.indexed)
               if (context.tv)
@@ -209,7 +219,15 @@ class _SourcesListState extends State<SourcesList> with AutomaticKeepAliveClient
             enableSuggestions: false,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _busy ? null : _add(),
-            decoration: const InputDecoration(hintText: 'https://…/manifest.json'),
+            decoration: InputDecoration(
+              hintText: 'https://…/manifest.json',
+              suffixIcon: context.tv ? null : IconButton(
+                tooltip: 'Paste link',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(Icons.content_paste_rounded),
+                onPressed: _busy ? null : _paste,
+              ),
+            ),
           )),
         ),
         const SizedBox(height: 4),
@@ -347,7 +365,8 @@ class LedgerRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(title, style: (context.tv ? FlickTv.card : FlickText.cardTitle).copyWith(color: FlickTokens.textPrimary)),
+              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: (context.tv ? FlickTv.card : FlickText.cardTitle).copyWith(color: FlickTokens.textPrimary)),
               if (detail != null)
                 detail!
               else if (subtitle != null)
@@ -403,7 +422,9 @@ class _UndoRow extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
     child: LedgerRow(
+      leading: const ExcludeSemantics(child: Icon(Icons.delete_outline, color: FlickTokens.textSecondary)),
       title: '${addon.name} removed',
+      subtitle: 'Undo to put it back',
       trailing: TvControl(child: TextButton(
         onPressed: onUndo,
         child: Text('Undo', semanticsLabel: 'Undo removing ${addon.name}'),
