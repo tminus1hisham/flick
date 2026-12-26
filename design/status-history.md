@@ -1,5 +1,20 @@
 # Flick: work history
 
+## Title page, Home, Live and Search (2026-12-26, branch `browse-refresh`)
+
+Chosen by the user from eight ideas ranked with Codex. Specs: `design/title-home.md`, `design/live-search.md`.
+
+- **One saved list:** Favourites merge into My List at load; the old key goes only after My List is saved. Older backups still restore and merge. Like shapes a "Because you liked" row on Home.
+- **Title page:** one Play / Resume / Play S1 E4 button on phone, TV and Windows, with the same words as Quick Look. Rating, director, cast (`Meta.credits`), Trailer, a synopsis that opens. Sources that returned nothing fold into one line.
+- **Home:** Continue Watching before the hero, a 280 dp phone hero with dots and pause, no Anime or Live pills, solid red only on the main action, a slash at the end of the played bar. Movies and Shows filter the personal rows too.
+- **Live:** Live now, Today, Tomorrow, the dates after, then Finished or postponed; times on the device's clock; a red LIVE tag. Multiview's picker shares it.
+- **Search:** up to 8 recent searches and the genres before typing. Device only, not in backups.
+- **Design critic, round 1 (on commit a94915c): Home FAIL, Title FAIL** (`design/critic/title-home.md`). Most findings are fixed in 3424f20; those left out are listed with reasons at the end of `design/title-home.md`. No second round has run.
+- **Also fixed:** on TV, Down from the season chips swallowed one press after going Up, because the chips kept a focus history of their own.
+- **Checks:** all 1,820 Flutter tests (four parallel groups), app/test analysis, design gates with zero violations, Windows release and debug APK builds. Real-font renders on phone, TV and Windows at 1.0x and 1.3x reviewed (`build/browse-refresh-visual/`).
+- **Not checked:** the app in a real window. The laptop was locked, and Flick draws nothing then. Also no phone, TV, TalkBack or Narrator (`improvements.md` item 45). No installation, merge or push.
+- **To try a Windows build without touching the real data:** copy the bundle and, in the copy's `flick.exe`, replace the UTF-16 text `dev.local\flick` and the ProductName value `flick` with a name of the same length. It then keeps its own folders in `%APPDATA%/dev.local`. The first run of this build merges Favourites for good, so do this before driving it.
+
 ## GitHub releases and in-app updates (2026-12-26, branch `release-fix`)
 
 - **Why every release failed:** `release.yml` took the newest stable Flutter, which refuses this project's Gradle 8.14 ("lower than Flutter's minimum supported version of 9.3.1"). It is now pinned to 3.41.2, as `ios.yml` is. The 2026-11-02 run failed on an older version of the workflow file.

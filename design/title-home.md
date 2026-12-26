@@ -9,7 +9,7 @@ Platforms: phone (360x640 minimum), Android TV (960x540 dp), Windows (resizable;
 
 ## Home
 Order: header, Continue Watching (only with something unfinished), hero, Watch Again, My List, Because you liked X, catalogs.
-With nothing unfinished the hero comes straight after the header.
+With nothing unfinished the hero comes straight after the header. Movies and Shows filter the personal rows too.
 
 - Header, phone: mark + "Flick", cast, search, queue. Pills below: Home, Movies, Shows.
 - Header, TV and Windows: one row. Pills on the left, Search and Queue on the right. No mark or wordmark: the side rail has it.
@@ -27,18 +27,20 @@ Order: artwork, name, facts, main button, secondary actions, synopsis, then All 
 
 - Main button: Play, Resume 12:34, Play S1 E4, Resume S1 E4. It starts playback; it never opens a list.
   Hidden when no source can be chosen automatically. While the details load, a skeleton holds its place.
-- Secondary: My List, Like, Trailer (if there is one), Restart or Rewatch (as today).
+- Secondary: My List, Like, Trailer (if there is one), Restart once a film or show has been started, Rewatch for a finished film.
 - Facts line: IMDb rating, year, runtime or Series. Below it: Director and Cast names, when the source sends them.
-- Synopsis: three lines on the phone; a press shows the rest in place. TV: as many lines as fit.
-- Film sources: heading All sources. Sources that answered with nothing become one quiet line at the end:
+- Synopsis: three lines on the phone; a press shows the rest in place. TV: as many lines as fit; Select on a cut one opens all of it.
+- Genres: phone only.
+- Where a source below starts: chips "From 1:02:05" and "From the beginning", only with a saved position.
+- Film sources: heading All sources. Sources that answered with nothing get no filter chip and become one quiet line at the end:
   "No streams from WatchHub, Public Domain Movies". A failed source keeps its own Retry.
-- TV focus starts on the main button when it exists, otherwise where it starts today.
+- TV focus starts on the main button when it exists, otherwise where it starts today. Right goes to what is beside it.
 
 ## States
 | | Loading | Empty | Error | Offline |
 |---|---|---|---|---|
-| Home hero | skeleton at the final height | text line | text + Retry | same as error |
-| Home row | poster skeletons | row hidden (personal, liked) | text + Retry | cached page, else error |
+| Home hero | skeleton at the final height | notice | notice + Retry | same as error |
+| Home row | heading and poster skeletons | row hidden (personal, liked) | notice + Retry | cached page, else error |
 | Title details | preview name and poster stay; skeleton for facts, button, synopsis | facts that are missing are left out | notice + Retry | same as error |
 | Title main button | skeleton | hidden | hidden | shown; the player explains |
 | Sources | row skeletons | one folded line | per-source Retry | per-source Retry |
@@ -46,7 +48,8 @@ Order: artwork, name, facts, main button, secondary actions, synopsis, then All 
 ## Interaction
 - 48 dp targets, press feedback from the kit, haptics only on My List and Like when saved.
 - White outline only on title cards and episode rows. The slash means selected or reached, never focused.
-- Reduced motion: no slash movement, no carousel rotation.
+- Reduced motion: no slash movement, no carousel rotation. A screen reader also stops the rotation.
+- Carousel: artwork and words crossfade; the buttons stay put.
 - Allowed to scroll: both pages. The main button must be visible without scrolling at 360x640, 1.0x and 1.3x text.
 
 ## Applied guidelines
@@ -82,3 +85,13 @@ Reached slash: the mark's slash, 12 high, standing on the 4 dp track at the end 
 - Pills keep the compact 32 dp look in 48 dp targets that the user asked for in November.
 - TV secondary actions stay beside the main button, not above the list in the other pane.
 - Opt-in trailer previews on Home stay, and so do the kit's button haptics.
+
+## Design critic
+Round 1 (2026-12-26, commit a94915c): Home FAIL, Title FAIL. Report: `design/critic/title-home.md`. Most findings are fixed;
+no second round has run, so neither page has passed. Not done, on purpose:
+- The poster does not fly from Home to Title (Home 3): it needs its own tags on every row, for one transition.
+- Phone rows stop at the page gutter instead of the screen edge (Home 12), and poster captions keep their size (Home 13).
+- The slash does not slide between dots or pills (Home 2).
+- TV focus on the main button stays quiet (Title 7): the user asked for quiet highlights in November.
+- The name stays text and the poster stays (Title 8).
+- Skeletons and the TV panes swap without a crossfade.
