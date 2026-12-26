@@ -1,5 +1,14 @@
 # Flick: work history
 
+## Narrator fix, and the iOS app compiles (2026-12-26, branches `narrator-fix` and `ios-native`)
+
+- **Cause of the 24,633 accessibility errors (item 43):** Flutter ties a tooltip to the nearest semantics node. Where buttons in a row shared that node, or the tooltip sat inside `MergeSemantics` or excluded semantics, showing or rebuilding it sent an update for a node outside the tree. The engine rejects it (`accessibility_bridge.cc`) and never clears the error, so every later update logs it and no more events reach Narrator.
+- **Fix:** `FlickTooltip` gives each tooltip its own node, and all of Flick's controls use it. `FlickButton` takes `toggled` and `onAccessibilityFocus`, which replaced two outer `MergeSemantics`. The Windows player bar and mini player close their tooltip before they fade out.
+- **Also fixed:** the selected state of category tabs, player buttons and TV title icons sat on an unnamed node, so it was never read with the button.
+- **iOS:** the first build failed on the minimum version; with iOS 14 it compiles unsigned (run 51953022217). Not run on an iPhone, not merged.
+- **Checks:** the full suite passes, 1,785 tests in four groups (`build/int/final-g*.log` in the main checkout); `dart analyze lib test` and `gates.py` clean. A temporary checker replayed 7,715 semantics updates from the whole suite by the engine's rules. It found hundreds of bad ones before the first fix and none after; the later `FlickTooltip` change was checked on 16 screen files, then again on the player and mini player. `test/semantics_tree_test.dart` keeps the check, and fails without the fix. Two older tests now read the button's own semantics instead of its nearest wrapper.
+- **Not verified:** Narrator itself, a real Windows window, or any device. No installation.
+
 ## Windows log findings and iOS native channels (2026-12-26, branches `log-findings` and `ios-native`)
 
 - **Freeze (item 32):** the logs of 15 to 24 December show 124 player starts with no lost graphics context, supervisor relaunch or driver reset. No cause could be shown, so nothing native was changed.

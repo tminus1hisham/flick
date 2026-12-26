@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../live.dart';
+import '../kit/pressable.dart';
 import '../kit/queue_controls.dart';
 import '../theme.dart';
 
@@ -44,7 +45,7 @@ class GoLiveButton extends StatelessWidget {
   const GoLiveButton({required this.onPressed, super.key});
   final VoidCallback onPressed;
   @override
-  Widget build(BuildContext context) => Tooltip(message: 'Go live', child: Semantics(
+  Widget build(BuildContext context) => FlickTooltip(message: 'Go live', child: Semantics(
     label: 'Go live', excludeSemantics: true, button: true, onTap: onPressed,
     child: QueueTextButton(onPressed: onPressed, child: const Text('Live'))));
 }

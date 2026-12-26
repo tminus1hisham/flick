@@ -94,6 +94,9 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
   bool _barUp = false;
   bool get _bar => _barUp;
   set _bar(bool value) {
+    // A tooltip left up after its button is gone breaks the page for Narrator until restart, so it goes first: the bar
+    // keeps its semantics while it fades, which outlasts the tooltip (75 ms). The system's reduced motion shortens both.
+    if (!value) Tooltip.dismissAllToolTips();
     _barUp = value;
     widget.onBar?.call(value);
   }
@@ -374,10 +377,10 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
       action();
       if (device.desktop) _arm();
     };
-    return Tooltip(message: label, excludeFromSemantics: true, child: Semantics(enabled: action != null, toggled: selected ? true : null,
+    return FlickTooltip(message: label, child: MergeSemantics(child: Semantics(enabled: action != null, toggled: selected ? true : null,
       child: disc || iconOnly
         ? PlayerBarButton(icon: icon, label: label, onPressed: activate, focusNode: node, disc: disc, selected: selected, open: open)
-        : FlickButton(label, icon: icon, kind: FlickButtonKind.quiet, focusNode: node, onPressed: activate)));
+        : FlickButton(label, icon: icon, kind: FlickButtonKind.quiet, focusNode: node, onPressed: activate))));
   }
 
   Duration _timelineAt(double x, double width) {
@@ -509,11 +512,10 @@ class _TvPlayerControlsState extends State<TvPlayerControls> {
 
   Widget _chrome(Widget child) => TweenAnimationBuilder<double>(
     tween: Tween(end: _bar ? 1.0 : 0.0),
-    duration: device.desktop && !MediaQuery.disableAnimationsOf(context) ? FlickTokens.stateDuration : Duration.zero,
+    duration: device.desktop ? FlickTokens.stateDuration : Duration.zero,
     builder: (_, opacity, chrome) => opacity == 0 && !_bar ? const SizedBox.shrink() : Opacity(opacity: opacity, child: chrome),
     child: IgnorePointer(ignoring: !_bar,
-      child: ExcludeFocus(excluding: !_bar, child: ExcludeSemantics(excluding: !_bar,
-        child: child))),
+      child: ExcludeFocus(excluding: !_bar, child: child)),
   );
 
   @override

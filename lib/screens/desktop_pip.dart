@@ -67,7 +67,10 @@ class _DesktopPipControlsState extends State<DesktopPipControls> {
 
   void _conceal() {
     _hide?.cancel();
-    if (mounted && _shown) setState(() => _shown = false);
+    if (!mounted || !_shown) return;
+    // Before its button goes, as in TvPlayerControls: the fade keeps the buttons' semantics until then.
+    Tooltip.dismissAllToolTips();
+    setState(() => _shown = false);
   }
 
   @override
@@ -229,9 +232,8 @@ class _DesktopPipControlsState extends State<DesktopPipControls> {
           )),
           Positioned.fill(child: AnimatedOpacity(
             opacity: shown ? 1 : 0,
-            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : FlickTokens.stateDuration,
-            child: IgnorePointer(ignoring: !shown,
-              child: ExcludeSemantics(excluding: !shown, child: chrome)),
+            duration: FlickTokens.stateDuration,
+            child: IgnorePointer(ignoring: !shown, child: chrome),
           )),
           Positioned(left: 0, top: 0, bottom: 0, width: _edge,
             child: _resizer(PipEdge.left, SystemMouseCursors.resizeLeftRight)),

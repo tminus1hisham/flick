@@ -57,7 +57,7 @@ class _DownloadButtonState extends State<DownloadButton> {
                 ? FlickTokens.textPrimary
                 : FlickTokens.textSecondary;
 
-    return Semantics(
+    return FlickTooltip(message: spoken, child: Semantics(
       container: true,
       button: true,
       enabled: enabled,
@@ -65,10 +65,7 @@ class _DownloadButtonState extends State<DownloadButton> {
       value: value,
       onTap: widget.onPressed,
       excludeSemantics: true,
-      child: Tooltip(
-        message: spoken,
-        excludeFromSemantics: true,
-        child: HoverIcon(enabled: enabled, child: Pressable(
+      child: HoverIcon(enabled: enabled, child: Pressable(
           enabled: enabled,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -131,8 +128,7 @@ class _DownloadButtonState extends State<DownloadButton> {
               ),
             ),
         )),
-      ),
-    );
+    ));
   }
 }
 

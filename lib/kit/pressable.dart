@@ -9,6 +9,21 @@ import 'focus.dart';
 /// TV targets exclude the Windows desktop shell.
 bool tvTarget(BuildContext c) => c.tv && !device.desktop;
 
+/// The tooltip to use everywhere: the control inside reads itself out, so [message] is only drawn. [child] needs its own
+/// node: Flutter ties the tooltip to the nearest one, and where siblings share it, or it is merged or excluded away,
+/// Windows rejects the page's accessibility updates until Flick restarts (test/semantics_tree_test.dart). So never put
+/// this inside MergeSemantics or excluded semantics.
+class FlickTooltip extends StatelessWidget {
+  const FlickTooltip({required this.message, required this.child, super.key});
+
+  final String message;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(container: true, child: Tooltip(message: message, excludeFromSemantics: true, child: child));
+}
+
 /// Pointer-only press feedback for a child that owns activation.
 class Pressable extends StatefulWidget {
   const Pressable({required this.child, required this.enabled, super.key});
@@ -76,6 +91,8 @@ class FlickButton extends StatefulWidget {
     this.busyLabel,
     this.semanticsLabel,
     this.tooltip,
+    this.toggled,
+    this.onAccessibilityFocus,
     this.autofocus = false,
     this.focusNode,
     this.notice = false,
@@ -92,6 +109,8 @@ class FlickButton extends StatefulWidget {
     this.busyLabel,
     this.semanticsLabel,
     this.tooltip,
+    this.toggled,
+    this.onAccessibilityFocus,
     this.autofocus = false,
     this.focusNode,
     this.notice = false,
@@ -106,6 +125,10 @@ class FlickButton extends StatefulWidget {
   final String? busyLabel;
   final String? semanticsLabel;
   final String? tooltip;
+
+  /// Reads as a switch when set.
+  final bool? toggled;
+  final VoidCallback? onAccessibilityFocus;
   final bool autofocus;
   final FocusNode? focusNode;
   final bool notice;
@@ -257,16 +280,13 @@ class _FlickButtonState extends State<FlickButton> {
     );
 
     button = Opacity(opacity: _enabled ? 1 : 0.38, child: button);
-    // Every platform, like Material's IconButton (long-press on touch); semantics carry it on desktop only.
-    if (widget.tooltip != null) {
-      button = Tooltip(message: widget.tooltip!, excludeFromSemantics: true, child: button);
-    }
-
     // One node: the label and state from here, focusable/focused from the frame's Focus (otherwise a second node).
-    return MergeSemantics(child: Semantics(
+    button = MergeSemantics(child: Semantics(
       container: true,
       button: true,
       enabled: _enabled,
+      toggled: widget.toggled,
+      onDidGainAccessibilityFocus: widget.onAccessibilityFocus,
       label: widget.busy ? widget.busyLabel ?? '${widget.label}, busy' : widget.semanticsLabel ?? widget.label,
       onTap: _enabled ? _activate : null,
       tooltip: device.desktop ? widget.tooltip : null,
@@ -274,6 +294,8 @@ class _FlickButtonState extends State<FlickButton> {
       // Only the visual content is excluded, so the label is read once.
       child: button,
     ));
+    // Every platform, like Material's IconButton (long-press on touch); semantics carry it on desktop only.
+    return widget.tooltip == null ? button : FlickTooltip(message: widget.tooltip!, child: button);
   }
 }
 

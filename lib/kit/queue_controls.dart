@@ -19,13 +19,14 @@ class QueueTextButton extends StatelessWidget {
 /// Quiet icon action; [tooltip] is its label and [icon] is an `Icon`.
 class QueueIconButton extends StatelessWidget {
   const QueueIconButton({required this.onPressed, required this.icon, required this.tooltip,
-    this.focusNode, this.autofocus = false, super.key}) : assert(icon is Icon);
+    this.focusNode, this.autofocus = false, this.onAccessibilityFocus, super.key}) : assert(icon is Icon);
   final VoidCallback? onPressed;
   final Widget icon;
   final String tooltip;
   final FocusNode? focusNode;
   final bool autofocus;
+  final VoidCallback? onAccessibilityFocus;
   @override
   Widget build(BuildContext context) => FlickButton.icon((icon as Icon).icon!, label: tooltip, tooltip: tooltip,
-    onPressed: onPressed, focusNode: focusNode, autofocus: autofocus);
+    onPressed: onPressed, focusNode: focusNode, autofocus: autofocus, onAccessibilityFocus: onAccessibilityFocus);
 }

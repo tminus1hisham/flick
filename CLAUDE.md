@@ -106,7 +106,8 @@ All local branch tips are ancestors of `main`: backlog fixes, watched state, bac
 
 ## Next
 
-- iOS native channels (2026-12-26, branch `ios-native`, not merged, never compiled): push it for the macOS build in `.github/workflows/ios.yml` once the user agrees; `improvements.md` item 40.
+- iOS native channels (2026-12-26, branch `ios-native`, pushed, not merged): compiles on GitHub's Mac through `.github/workflows/ios.yml`; never run on an iPhone. `improvements.md` item 40.
+- Narrator fix (2026-12-26, branch `narrator-fix`): use `FlickTooltip`, never a bare `Tooltip`, and never inside `MergeSemantics`. Owed: an installed build and a Narrator check, item 43.
 - Windows log findings (2026-12-26): no freeze in 124 player starts; stall lines now say where playback was and whether the window had focus. Owed: an installed build and an evening's log (items 32, 33 and 43).
 - **Start here: `design/audit-handoff.md`** (2026-12-26). The viewing-quality fixes: what is done, what is left, and how to run the checks quickly.
 - Viewing-quality fixes (2026-12-26, merged into `main`): Live reopens a stalled channel by itself, TV controls rebuild only when they change, readable phone captions, M and wheel volume, seek-bar time, steady crests, HLS bitrate limit, lazy Home rows. Owed: the device checks in `improvements.md` item 42. No installation.
