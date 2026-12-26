@@ -22,7 +22,7 @@ Chosen by the user from eight ideas ranked with Codex. Specs: `design/title-home
 - **Also fixed:** on TV, Down from the season chips swallowed one press after going Up, because the chips kept a focus history of their own.
 - **Checks:** all 1,820 Flutter tests (four parallel groups), app/test analysis, design gates with zero violations, Windows release and debug APK builds. Real-font renders on phone, TV and Windows at 1.0x and 1.3x reviewed (`build/browse-refresh-visual/`).
 - **Not checked:** the app in a real window. The laptop was locked, and Flick draws nothing then. Also no phone, TV, TalkBack or Narrator (`improvements.md` item 45). No installation, merge or push.
-- **To try a Windows build without touching the real data:** copy the bundle and, in the copy's `flick.exe`, replace the UTF-16 text `dev.local\flick` and the ProductName value `flick` with a name of the same length. It then keeps its own folders in `%APPDATA%/dev.local`. The first run of this build merges Favourites for good, so do this before driving it.
+- **To try a Windows build without touching the real data:** copy the bundle and, in the copy's `flick.exe`, replace the UTF-16 text `dev.local\flick`, the `flick` right after `torrent-dht.dat` (missed at first: the copy would save its torrent cache in the real folder) and the ProductName value `flick` with a name of the same length. Start it with its own TEMP and TMP. It then keeps its own folders in `%APPDATA%/dev.local`. The first run of this build merges Favourites for good, so do this before driving it.
 
 ## GitHub releases and in-app updates (2026-12-26, branch `release-fix`)
 
