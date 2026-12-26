@@ -20,6 +20,7 @@ import 'history.dart';
 import 'movie_queue.dart';
 import 'continue_watching.dart';
 import 'quick_look.dart';
+import 'search_ideas.dart';
 import 'watch_now.dart' show WatchNowScreen;
 export 'home.dart' show DiscoverScreen;
 
@@ -28,8 +29,11 @@ const _myList = ('', '', 'myList');
 
 /// D1: addon catalogs as a poster wall, with all-title search by default.
 class BrowseScreen extends StatefulWidget {
-  const BrowseScreen({this.onAddSources, this.initialCatalog, this.initialSearch = false, this.initialMyList = false, super.key});
+  const BrowseScreen({this.onAddSources, this.initialCatalog, this.initialGenre, this.initialSearch = false, this.initialMyList = false, super.key});
   final Catalog? initialCatalog;
+
+  /// A genre [initialCatalog] opens filtered by.
+  final String? initialGenre;
   final bool initialSearch, initialMyList;
 
   /// The shell can select its Sources destination without opening another route.
@@ -73,14 +77,24 @@ class _DiscoverScreenState extends State<BrowseScreen> {
   // The TV header moves between feeds (catalog, search, My List) without a remount, so the control just
   // used keeps focus.
   final _header = GlobalKey(debugLabel: 'Discover header');
+  /// On TV, the field shows. On the phone the field is always there, so this is true from its first tap until Close.
   bool _searchOpen = false;
   String _type = 'movie', _query = '';
+
+  /// The feed's genre; it carries over when Movies / Series changes, if the other catalog has it too.
+  String? _genre;
+
+  /// Recent searches and genres, in place of the catalog while the open search is still empty.
+  bool get _ideas => _searchOpen && _search.text.trim().isEmpty && _query.isEmpty && SearchIdeas.available;
   String? _searchType;
   (String, String, String)? _selected;
 
   @override
   void initState() {
     super.initState();
+    _searchFieldFocus.addListener(() {
+      if (_searchFieldFocus.hasFocus && !_searchOpen && mounted) setState(() => _searchOpen = true);
+    });
     if (widget.initialSearch) {
       _searchOpen = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -91,6 +105,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
     if (catalog != null) {
       _type = catalog.type;
       _selected = _key(catalog);
+      _genre = widget.initialGenre;
     } else if (widget.initialMyList) {
       _selected = _myList;
       // The type switch opens on the newest title's side, so the list is never empty on arrival.
@@ -126,6 +141,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
 
   void _submit(String q) {
     _debounce?.cancel();
+    settings.rememberSearch(q);
     setState(() {
       _query = q.trim();
       if (_query.isEmpty) _searchType = null;
@@ -163,9 +179,35 @@ class _DiscoverScreenState extends State<BrowseScreen> {
       _searchOpen = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_searchOpen) _searchActionFocus.requestFocus();
+      if (mounted && !_searchOpen && context.tv) _searchActionFocus.requestFocus();
     });
   }
+
+  void _openGenre(Catalog catalog, String genre) {
+    _searchFieldFocus.unfocus();
+    setState(() {
+      _searchOpen = false;
+      _type = catalog.type;
+      _selected = _key(catalog);
+      _genre = genre;
+    });
+    // As on arrival: the header's first control.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && context.tv) _typeSwitchFocus.requestFocus();
+    });
+  }
+
+  Widget _searchIdeas() => SearchIdeas(
+    field: _searchFieldFocus,
+    onChanged: () => setState(() {}),
+    onSearch: (q) {
+      _search.value = TextEditingValue(text: q, selection: TextSelection.collapsed(offset: q.length));
+      _submit(q);
+      // The remote goes on from the field, whose Down enters the results; the phone's keyboard gets out of the way.
+      context.tv ? _searchFieldFocus.requestFocus() : _searchFieldFocus.unfocus();
+    },
+    onGenre: _openGenre,
+  );
 
   void _addSources() {
     final onAddSources = widget.onAddSources;
@@ -251,6 +293,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
               ),
             ],
           ]))),
+          if (_ideas) const SizedBox(height: 12) else ...[
           // 6: the field's ring clears the switch's track.
           const SizedBox(height: 6),
           // The tab's initial target: entering Discover with nothing remembered lands on Movies.
@@ -308,13 +351,14 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                   c.name,
                   selected: !showMyList && c == selected,
                   onActivate: () {
-                    if (showMyList || c != selected) _pick(() => _selected = _key(c));
+                    if (showMyList || c != selected) _pick(() { _selected = _key(c); _genre = null; });
                   },
                 ),
               ],
             ]),
           ),
           if (_query.isEmpty && !showMyList) const ContinueWatching(),
+          ],
         ]),
       );
 
@@ -330,7 +374,9 @@ class _DiscoverScreenState extends State<BrowseScreen> {
   ) {
     final header = KeyedSubtree(key: _header, child: _tvHeader(catalogs, selected, hasMyList, showMyList));
     final Widget body;
-    if (searching && searchable.isEmpty) {
+    if (_ideas) {
+      body = TvDiscoverScroll(header: header, slivers: [SliverToBoxAdapter(child: _searchIdeas())]);
+    } else if (searching && searchable.isEmpty) {
       body = TvDiscoverScroll(
         header: header,
         slivers: [
@@ -375,6 +421,8 @@ class _DiscoverScreenState extends State<BrowseScreen> {
     } else {
       body = CatalogFeed(
         selected,
+        genre: _genre,
+        onGenre: (genre) => _genre = genre,
         tvHeader: header,
         onAddSources: _addSources,
         key: ValueKey(('tv-catalog', _key(selected))),
@@ -428,6 +476,8 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                       onChanged: _typed,
                       onSubmitted: _submit,
                       onClear: _clear,
+                      // Out of the recent searches and genres, back to the catalog.
+                      trailing: _ideas ? FlickButton.icon(Icons.close, label: 'Close search', tooltip: 'Close search', onPressed: _closeSearch) : null,
                     ),
                   ),
                   FlickButton.icon(Icons.playlist_play, label: 'Playback queue', tooltip: 'Playback queue', onPressed: _queue),
@@ -435,6 +485,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                 ]),
               ),
               const SizedBox(height: 8),
+              if (!_ideas) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: FlickTokens.pageGutter),
                 child: Row(children: [
@@ -480,7 +531,7 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                       selected: !showMyList && c == selected,
 
                       onSelected: (_) {
-                        if (showMyList || c != selected) _pick(() => _selected = _key(c));
+                        if (showMyList || c != selected) _pick(() { _selected = _key(c); _genre = null; });
                       },
                     ),
                   ],
@@ -489,18 +540,19 @@ class _DiscoverScreenState extends State<BrowseScreen> {
               const SizedBox(height: 8),
               // The catalog stays mounted under search results so clearing returns to its scroll position.
               if (!searching && !showMyList) const ContinueWatching(),
+              ],
               Expanded(
                 key: const ValueKey('discover-results'),
-                child: IndexedStack(index: searching ? 1 : 0, children: [
+                child: IndexedStack(index: searching ? 1 : _ideas ? 2 : 0, children: [
                   HeroMode(
-                    enabled: heroes && !searching,
+                    enabled: heroes && !searching && !_ideas,
                     child: showMyList
                         // Keyed by the list so removing it on Title shows here on return.
                         ? CatalogFeed.saved(myList, key: ValueKey(myList.map((f) => f.id).join(',')))
                         : selected == null
                             ? FlickRefresh(onRefresh: () async { setState(() {}); }, scrollable: false,
                                 child: const FlickNotice(glyph: LedgerGlyph.empty, sentence: 'No catalogs for this type yet.'))
-                            : CatalogFeed(selected, key: ValueKey(_key(selected))),
+                            : CatalogFeed(selected, genre: _genre, onGenre: (genre) => _genre = genre, key: ValueKey(_key(selected))),
                   ),
                   HeroMode(
                     enabled: heroes && searching,
@@ -509,11 +561,12 @@ class _DiscoverScreenState extends State<BrowseScreen> {
                         : searchable.isEmpty
                             ? FlickRefresh(onRefresh: () async { setState(() {}); }, scrollable: false,
                                 child: FlickNotice(glyph: LedgerGlyph.source, sentence: "Your sources can't search these titles.",
-                                  actions: [FlickButton('Clear search', kind: FlickButtonKind.primary, onPressed: _clear)]))
+                                  actions: [FlickButton('Clear search', kind: FlickButtonKind.primary, onPressed: _closeSearch)]))
                             : CatalogFeed.search(searchable,
-                                query: _query, onClear: _clear,
+                                query: _query, onClear: _closeSearch,
                                 key: ValueKey((Object.hashAll(searchable.map(_key)), _query))),
                   ),
+                  _ideas ? SingleChildScrollView(child: _searchIdeas()) : const SizedBox.shrink(),
                 ]),
               ),
             ]),
@@ -649,6 +702,8 @@ class TvDiscoverScroll extends StatelessWidget {
 class CatalogFeed extends StatefulWidget {
   const CatalogFeed(Catalog this.catalog, {
     this.query,
+    this.genre,
+    this.onGenre,
     this.onClear,
     this.tvHeader,
     this.onAddSources,
@@ -661,7 +716,7 @@ class CatalogFeed extends StatefulWidget {
     this.tvHeader,
     this.onAddSources,
     super.key,
-  }) : catalog = null, saved = null;
+  }) : catalog = null, saved = null, genre = null, onGenre = null;
 
   /// My List: one fixed page, no paging.
   const CatalogFeed.saved(List<MetaPreview> this.saved, {
@@ -671,11 +726,17 @@ class CatalogFeed extends StatefulWidget {
   })  : catalog = null,
         searchCatalogs = null,
         query = null,
+        genre = null,
+        onGenre = null,
         onClear = null;
   final Catalog? catalog;
   final List<Catalog>? searchCatalogs;
   final List<MetaPreview>? saved;
   final String? query;
+
+  /// The genre to open on, ignored when this catalog doesn't have it; [onGenre] hears the viewer's own picks.
+  final String? genre;
+  final ValueChanged<String?>? onGenre;
   final VoidCallback? onClear;
   final Widget? tvHeader;
   final VoidCallback? onAddSources;
@@ -692,7 +753,15 @@ class _CatalogFeedState extends State<CatalogFeed> {
   final _searchSeen = <Catalog, Set<(String, String, ContentScope?)>>{};
   final _searchDone = <Catalog>{};
   final _searchFailures = <Catalog, Object>{};
-  String? _genre;
+  late String? _genre = _wanted;
+  String? get _wanted => widget.catalog?.genres.contains(widget.genre) == true ? widget.genre : null;
+
+  @override
+  void didUpdateWidget(CatalogFeed old) {
+    super.didUpdateWidget(old);
+    if (widget.genre != old.genre && _wanted != null) _pickGenre(_wanted);
+  }
+
   int _generation = 0;
   bool _loading = false, _done = false;
   Object? _error;
@@ -726,6 +795,7 @@ class _CatalogFeedState extends State<CatalogFeed> {
   void _pickGenre(String? genre) {
     if (_genre == genre) return;
     HapticFeedback.selectionClick();
+    widget.onGenre?.call(genre);
     setState(() {
       _genre = genre;
       _generation++;
@@ -1039,9 +1109,14 @@ class _CatalogFeedState extends State<CatalogFeed> {
 }
 
 /// Poster taps open Quick Look; Play goes to Watch Now and Details to the Title page, for the title the card ended on.
-void _openTitle(BuildContext context, MetaPreview m) => quickLook(context, m,
-  onPlay: (p) => Navigator.push(context, EpisodeRoute<void>(next: true, crossfade: true, builder: (_) => WatchNowScreen(p))),
-  onDetails: (p) => openTitleDetails(context, p));
+/// Opening a result is what makes its search worth remembering.
+void _openTitle(BuildContext context, MetaPreview m) {
+  final query = context.findAncestorWidgetOfExactType<CatalogFeed>()?.query;
+  if (query != null) settings.rememberSearch(query);
+  quickLook(context, m,
+    onPlay: (p) => Navigator.push(context, EpisodeRoute<void>(next: true, crossfade: true, builder: (_) => WatchNowScreen(p))),
+    onDetails: (p) => openTitleDetails(context, p));
+}
 
 
 class _TvPoster extends StatelessWidget {

@@ -23,6 +23,7 @@ import 'companion.dart';
 import 'discover.dart' show BrowseScreen, CatalogFeed;
 import 'movie_queue.dart';
 import 'quick_look.dart';
+import 'search_ideas.dart';
 import 'title.dart';
 import 'watch_now.dart';
 
@@ -58,6 +59,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
   final _searchAction = FocusNode(debugLabel: 'Home search action');
   Timer? _searchTimer;
   bool _searchOpen = false, _searchHover = false;
+
+  /// The field has been used, not only revealed by the pointer passing over the button, so ideas may replace Home.
+  bool _searchUsed = false;
+  bool get _ideas => _searchOpen && _searchUsed && _search.text.trim().isEmpty && _query.isEmpty && SearchIdeas.available;
   String _query = '';
 
   void _openSearch({bool focus = true}) {
@@ -72,22 +77,29 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
   void _typed(String text) {
     _searchTimer?.cancel();
     if (text.trim().isEmpty) { setState(() => _query = ''); return; }
+    setState(() {}); // ideas give way at the first letter
     _searchTimer = Timer(const Duration(milliseconds: 300), () {
       if (mounted) setState(() => _query = text.trim());
     });
   }
 
+  void _submitSearch(String text) {
+    _searchTimer?.cancel();
+    settings.rememberSearch(text);
+    setState(() => _query = text.trim());
+  }
+
   void _closeSearch() {
     _searchTimer?.cancel();
     _search.clear();
-    setState(() { _searchOpen = false; _query = ''; });
+    setState(() { _searchOpen = _searchUsed = false; _query = ''; });
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _searchAction.requestFocus(); });
   }
 
   void _searchExit() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _searchOpen && !_searchHover && !_searchFocus.hasFocus && _search.text.isEmpty) {
-        setState(() => _searchOpen = false);
+      if (mounted && _searchOpen && !_searchHover && !_searchFocus.hasFocus && _search.text.isEmpty && !_ideas) {
+        setState(() => _searchOpen = _searchUsed = false);
       }
     });
   }
@@ -115,6 +127,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
     _scroll.addListener(_visibility);
     addons.addListener(_sourcesChanged);
     _searchFocus.addListener(_searchExit);
+    _searchFocus.addListener(() { if (mounted && _searchFocus.hasFocus && !_searchUsed) setState(() => _searchUsed = true); });
   }
 
   void _sourcesChanged() {
@@ -219,7 +232,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
 
   void _browse([Catalog? catalog]) => _browsePage(catalog);
 
-  void _browsePage(Catalog? catalog, {bool search = false, bool myList = false}) => _open(_BrowsePage(catalog: catalog, search: search, myList: myList,
+  void _browsePage(Catalog? catalog, {String? genre, bool search = false, bool myList = false}) => _open(_BrowsePage(catalog: catalog, genre: genre, search: search, myList: myList,
     onAddSources: widget.onAddSources == null ? null : () {
       Navigator.of(context).pop();
       widget.onAddSources!();
@@ -260,7 +273,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
         ],
         if (_searchOpen) Expanded(child: FlickSearchField(controller: _search, focusNode: _searchFocus,
           compact: context.tv, showClear: !context.tv,
-          onChanged: _typed, onSubmitted: (text) { _searchTimer?.cancel(); setState(() => _query = text.trim()); },
+          onChanged: _typed, onSubmitted: _submitSearch,
           trailing: FlickButton.icon(Icons.close, label: 'Close search', tooltip: 'Close search', onPressed: _closeSearch),
         )),
         if (!context.tv) const CompanionButton(),
@@ -318,7 +331,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
           // Where the scrolling header was, so the button that opened it stays under the pointer.
           child: Padding(padding: inset, child: _header(context))),
         Expanded(key: const ValueKey('home-content'), child: Stack(children: [
-        Offstage(offstage: _searchOpen && _query.isNotEmpty, child: FlickRefresh(onRefresh: _refresh,
+        Offstage(offstage: _searchOpen && _query.isNotEmpty || _ideas, child: FlickRefresh(onRefresh: _refresh,
         child: ListenableBuilder(listenable: Listenable.merge([saved, history]), builder: (context, _) => ListView.builder(
         key: _viewportBounds,
         controller: _scroll,
@@ -348,6 +361,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> with WidgetsBindingObse
             onAll: () => _browse(c));
         },
       )))),
+      if (_ideas) SingleChildScrollView(
+        padding: EdgeInsets.only(top: 12, right: FlickTv.insetH),
+        child: SearchIdeas(field: _searchFocus, onChanged: () => setState(() {}),
+          onSearch: (q) {
+            _search.value = TextEditingValue(text: q, selection: TextSelection.collapsed(offset: q.length));
+            _submitSearch(q);
+            _searchFocus.requestFocus();
+          },
+          onGenre: (catalog, genre) { _closeSearch(); _browsePage(catalog, genre: genre); })),
       if (_searchOpen && _query.isNotEmpty) CatalogFeed.search(
           addons.catalogs.where((c) => c.searchable).toList(), query: _query,
           onClear: () { _search.clear(); _typed(''); }, onAddSources: widget.onAddSources,
@@ -394,8 +416,9 @@ class WatchAgain extends StatelessWidget {
 }
 
 class _BrowsePage extends StatefulWidget {
-  const _BrowsePage({this.onAddSources, this.catalog, this.search = false, this.myList = false});
+  const _BrowsePage({this.onAddSources, this.catalog, this.genre, this.search = false, this.myList = false});
   final bool search, myList;
+  final String? genre;
   final VoidCallback? onAddSources;
   final Catalog? catalog;
   @override
@@ -420,7 +443,7 @@ class _BrowsePageState extends State<_BrowsePage> {
       if (focus == null || Actions.maybeInvoke(focus, const DismissIntent()) != true) Navigator.pop(context);
     },
     child: Scaffold(appBar: context.tv ? null : AppBar(title: const Text('Browse')),
-      body: FocusScope(node: _scope, child: BrowseScreen(onAddSources: widget.onAddSources, initialCatalog: widget.catalog, initialSearch: widget.search, initialMyList: widget.myList))),
+      body: FocusScope(node: _scope, child: BrowseScreen(onAddSources: widget.onAddSources, initialCatalog: widget.catalog, initialGenre: widget.genre, initialSearch: widget.search, initialMyList: widget.myList))),
   );
 }
 

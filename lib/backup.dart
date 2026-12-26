@@ -55,6 +55,8 @@ const deviceOnlyKeys = <String>{
   'speedWifi',
   // Remembered releases belong to this device's sources and connection.
   'streamMarks',
+  // What was typed here is nobody else's business.
+  'recentSearches',
   // Set for a box that plays surround silently: true of that box, not of the next one.
   'stereoAudio',
 };
