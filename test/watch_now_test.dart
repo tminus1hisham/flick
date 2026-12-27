@@ -22,7 +22,7 @@ Video _v(int season, int episode) => (id: 'tt1:$season:$episode', title: 'E$epis
 
 Meta _meta({String id = 'tt1', String type = 'series', List<Video> videos = const [], String? logo}) => (id: id, type: type, name: 'Title',
     poster: 'https://x.test/p.jpg', background: null, logo: logo, description: null, scope: null, releaseInfo: null,
-    runtime: '68 min', imdbRating: null, genres: const [], trailers: const <Trailer>[], videos: videos);
+    runtime: '68 min', imdbRating: null, credits: null, genres: const [], trailers: const <Trailer>[], videos: videos);
 
 const MetaPreview _preview = (id: 'tt1', type: 'movie', name: 'Title', poster: null, releaseInfo: null, scope: null);
 const MetaPreview _show = (id: 'tt1', type: 'series', name: 'Title', poster: null, releaseInfo: null, scope: null);

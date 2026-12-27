@@ -5,7 +5,7 @@ import '../theme.dart';
 import 'hover_icon.dart';
 import 'pressable.dart';
 
-/// Controlled favourite / like toggle.
+/// Controlled My List / like toggle.
 ///
 /// The caller owns persistence and optimistic state. [onPressed] answers whether the state changed;
 /// haptics play only then.
@@ -17,15 +17,20 @@ class ToggleAction extends StatefulWidget {
     required this.label,
     required this.onLabel,
     required this.onPressed,
+    this.caption,
     super.key,
   });
 
-  final bool on;
+  /// Null for a plain action, which reads as a button and not a switch.
+  final bool? on;
   final IconData icon, onIcon;
 
   /// Spoken action while off and while on.
   final String label, onLabel;
   final Future<bool> Function()? onPressed;
+
+  /// Shown under the icon; the spoken label stays [label].
+  final String? caption;
 
   @override
   State<ToggleAction> createState() => _ToggleActionState();
@@ -33,8 +38,8 @@ class ToggleAction extends StatefulWidget {
 
 class _ToggleActionState extends State<ToggleAction> {
   Future<void> _activate() async {
-    final turningOn = !widget.on;
-    if (await widget.onPressed?.call() ?? false) {
+    final turningOn = widget.on == false;
+    if ((await widget.onPressed?.call() ?? false) && widget.on != null) {
       turningOn ? HapticFeedback.lightImpact() : HapticFeedback.selectionClick();
     }
   }
@@ -43,12 +48,12 @@ class _ToggleActionState extends State<ToggleAction> {
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final enabled = widget.onPressed != null;
-    final label = widget.on ? widget.onLabel : widget.label;
+    final on = widget.on ?? false;
+    final label = on ? widget.onLabel : widget.label;
     final color = !enabled
         ? FlickTokens.textSecondary
-        : widget.on
-            ? FlickTokens.accent
-            : FlickTokens.textPrimary;
+        // On is the filled icon and its words; red stays the page's main button's.
+        : FlickTokens.textPrimary;
 
     return FlickTooltip(message: label, child: Semantics(
       container: true,
@@ -64,7 +69,7 @@ class _ToggleActionState extends State<ToggleAction> {
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
             onTap: enabled ? _activate : null,
-            child: SizedBox.square(
+            child: _captioned(SizedBox.square(
                 dimension: FlickTokens.minTouchTarget,
                 child: Center(
                   child: AnimatedSwitcher(
@@ -86,15 +91,22 @@ class _ToggleActionState extends State<ToggleAction> {
                       );
                     },
                     child: Icon(
-                      widget.on ? widget.onIcon : widget.icon,
-                      key: ValueKey(widget.on),
+                      on ? widget.onIcon : widget.icon,
+                      key: ValueKey(on),
                       color: color,
                     ),
                   ),
                 ),
-              ),
+              )),
             ),
         )),
     ));
   }
+
+  Widget _captioned(Widget icon) => widget.caption == null ? icon : Column(mainAxisSize: MainAxisSize.min, children: [
+    icon,
+    Text(widget.caption!, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+      style: FlickText.smallLabel.copyWith(color: FlickTokens.textSecondary)),
+    const SizedBox(height: FlickTokens.grid * 2),
+  ]);
 }

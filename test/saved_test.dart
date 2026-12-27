@@ -23,6 +23,12 @@ class _FailLikes extends Saved {
   }
 }
 
+class _FailMyList extends Saved {
+  bool failing = true;
+  @override
+  Future<bool> persistMyList(List<MetaPreview> items) async => failing ? false : super.persistMyList(items);
+}
+
 class _Addons extends Addons {
   @override
   Future<Meta> meta(String type, String id) async => (
@@ -35,7 +41,7 @@ class _Addons extends Addons {
         description: null,
         scope: null, releaseInfo: '1921',
         runtime: null,
-        imdbRating: null,
+        imdbRating: null, credits: null,
         genres: const <String>[],
         trailers: const <Trailer>[],
         videos: const <Video>[],
@@ -53,51 +59,77 @@ Future<void> _openTitle(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Finder _favourite() => find.bySemanticsLabel('Add to favourites');
-
 void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await saved.load();
   });
 
-  test('device favourites and likes survive a reload', () async {
-    await saved.toggleFavourite(_kid);
+  test('My List and likes survive a reload', () async {
+    await saved.toggleMyList(_kid);
     await saved.toggleLike(_kid.id);
     final again = Saved();
     await again.load();
-    expect(again.favourites, [_kid]);
+    expect(again.myList, [_kid]);
     expect(again.isLiked(_kid.id), isTrue);
 
-    await again.toggleFavourite(_kid);
+    await again.toggleMyList(_kid);
     await again.toggleLike(_kid.id);
     final third = Saved();
     await third.load();
-    expect(third.favourites, isEmpty);
+    expect(third.myList, isEmpty);
     expect(third.isLiked(_kid.id), isFalse);
   });
 
-  test('My List is independent, scopes custom titles, and survives reload/removal', () async {
+  test('My List scopes custom titles, and survives reload/removal', () async {
     final a = (id: 'custom', type: 'movie', name: 'A', poster: null, releaseInfo: null,
       scope: (provider: 'a', titleId: 'custom'));
     final b = (id: 'custom', type: 'movie', name: 'B', poster: null, releaseInfo: null,
       scope: (provider: 'b', titleId: 'custom'));
     await saved.toggleMyList(a);
-    await saved.toggleFavourite(b);
     expect(saved.inMyList(b), isFalse);
-    expect(saved.isFavourite(a.id, scope: a.scope), isFalse);
-    expect(saved.isFavourite(b.id, scope: b.scope), isTrue);
+    await saved.toggleMyList(b);
     final again = Saved(); await again.load();
-    expect(again.inMyList(a), isTrue);
-    expect(again.isFavourite(b.id, scope: b.scope), isTrue);
-    await again.toggleFavourite(a);
-    await again.toggleFavourite(b);
-    expect(again.isFavourite(a.id, scope: a.scope), isTrue);
-    expect(again.isFavourite(b.id, scope: b.scope), isFalse);
+    expect(again.myList, [b, a]);
     await again.toggleMyList(a);
     final third = Saved(); await third.load();
-    expect(third.myList, isEmpty);
-    expect(third.isFavourite(a.id, scope: a.scope), isTrue);
+    expect(third.myList, [b]);
+  });
+
+  group('older Favourites join My List', () {
+    String row(String id, String name) => '{"id":"$id","type":"movie","name":"$name"}';
+    void stored({required String myList, required String favourites}) =>
+        SharedPreferences.setMockInitialValues({'myList': myList, 'favourites': favourites});
+    Future<bool> kept() async => (await SharedPreferences.getInstance()).containsKey('favourites');
+
+    test('after what is there, once each, and only once', () async {
+      stored(myList: '[${row('tt1', 'One')}]', favourites: '[${row('tt2', 'Two')},${row('tt1', 'One')}]');
+      final store = Saved(); await store.load();
+      expect([for (final p in store.myList) p.id], ['tt1', 'tt2']);
+      expect(await kept(), isFalse);
+      await store.toggleMyList(store.myList.last);
+      final again = Saved(); await again.load();
+      expect([for (final p in again.myList) p.id], ['tt1']);
+    });
+
+    test('a failed save shows them, keeps both lists and tries again', () async {
+      stored(myList: '[${row('tt1', 'One')}]', favourites: '[${row('tt2', 'Two')}]');
+      final store = _FailMyList(); await store.load();
+      expect([for (final p in store.myList) p.id], ['tt1', 'tt2']);
+      expect(await kept(), isTrue);
+      final again = Saved(); await again.load();
+      expect([for (final p in again.myList) p.id], ['tt1', 'tt2']);
+      expect(await kept(), isFalse);
+    });
+
+    test('a title removed after a failed save stays removed', () async {
+      stored(myList: '[]', favourites: '[${row('tt1', 'One')},${row('tt2', 'Two')}]');
+      final store = _FailMyList(); await store.load();
+      store.failing = false;
+      await store.toggleMyList(store.myList.first);
+      final again = Saved(); await again.load();
+      expect([for (final p in again.myList) p.id], ['tt2']);
+    });
   });
 
   test('custom likes use content ownership and type, while canonical likes stay shared', () async {
@@ -181,11 +213,13 @@ void main() {
   test('legacy custom favourites remain unscoped and canonical IDs stay shared', () async {
     SharedPreferences.setMockInitialValues({'favourites': '[{"id":"custom","type":"movie","name":"Legacy"}]'});
     final store = Saved(); await store.load();
-    expect(store.favourites.single.scope, isNull);
-    expect(store.isFavourite('custom', scope: (provider: 'a', titleId: 'custom')), isFalse);
-    await store.toggleFavourite(_kid);
-    expect(store.isFavourite(_kid.id, scope: (provider: 'a', titleId: _kid.id)), isTrue);
-    expect(store.myList, isEmpty);
+    final MetaPreview legacy = store.myList.single;
+    expect(legacy.scope, isNull);
+    MetaPreview owned(MetaPreview p) => (id: p.id, type: p.type, name: p.name, poster: p.poster,
+      scope: (provider: 'a', titleId: p.id), releaseInfo: p.releaseInfo);
+    expect(store.inMyList(owned(legacy)), isFalse);
+    await store.toggleMyList(_kid);
+    expect(store.inMyList(owned(_kid)), isTrue);
   });
 
   test('autoplay next defaults on and persists', () async {
@@ -198,19 +232,19 @@ void main() {
     expect(again.autoplayNext, isFalse);
   });
 
-  testWidgets('favourite and like toggle on a title with no account', (tester) async {
+  testWidgets('My List and like toggle on a title with no account', (tester) async {
     await _openTitle(tester);
-    await tester.tap(_favourite());
+    await tester.tap(find.bySemanticsLabel('Add to My List'));
     await tester.tap(find.bySemanticsLabel('Like title'));
     await tester.pumpAndSettle();
-    expect(saved.favourites, [_kid]);
+    expect(saved.myList, [_kid]);
     expect(saved.isLiked(_kid.id), isTrue);
     expect(tester.getSemantics(find.bySemanticsLabel('Unlike title')).flagsCollection.isToggled, Tristate.isTrue);
 
-    await tester.tap(find.bySemanticsLabel('Remove from favourites'));
+    await tester.tap(find.bySemanticsLabel('Remove from My List'));
     await tester.tap(find.bySemanticsLabel('Unlike title'));
     await tester.pumpAndSettle();
-    expect(saved.favourites, isEmpty);
+    expect(saved.myList, isEmpty);
     expect(saved.isLiked(_kid.id), isFalse);
   });
 }

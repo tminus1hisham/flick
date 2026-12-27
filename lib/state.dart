@@ -147,6 +147,24 @@ class Settings {
     return _prefs.setString('streamMarks', jsonEncode(marks));
   }
 
+  /// Newest first. Kept on this device and out of backups.
+  static const recentSearchLimit = 8;
+  List<String> get recentSearches => switch (_loaded ? _prefs.get('recentSearches') : null) {
+    final List list => [...list.whereType<String>().take(recentSearchLimit)],
+    _ => const [],
+  };
+
+  /// Called when a search is submitted or one of its results is opened, never per keystroke.
+  Future<void> rememberSearch(String query) async {
+    final q = query.trim();
+    if (q.isEmpty || !_loaded) return;
+    await _prefs.setStringList('recentSearches', [q, ...recentSearches.where((r) => r.toLowerCase() != q.toLowerCase())]
+        .take(recentSearchLimit).toList());
+  }
+
+  Future<void> forgetSearch(String query) => _prefs.setStringList('recentSearches', recentSearches..remove(query));
+  Future<void> clearSearches() => _prefs.remove('recentSearches');
+
   /// A language code, or 'original' for the release's own default track. Null means English (defaultLanguage).
   String? get audioLanguage => _prefs.getString('audioLanguage');
 

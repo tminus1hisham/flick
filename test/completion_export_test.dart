@@ -55,7 +55,7 @@ void main() {
     final Meta completed = (id: 'tt1211837', type: 'movie', name: 'Doctor Strange', scope: null,
       poster: artwork ? 'https://completion.test/tt1211837.jpg' : null,
       background: artwork ? 'https://completion.test/background.jpg' : null,
-      logo: null, description: null, releaseInfo: '2016', runtime: null, imdbRating: null,
+      logo: null, description: null, releaseInfo: '2016', runtime: null, imdbRating: null, credits: null,
       genres: ['Action', 'Fantasy'], trailers: [], videos: []);
     final MetaPreview successor = (id: 'tt9419884', type: 'movie', name: 'Doctor Strange in the Multiverse of Madness',
       poster: artwork ? 'https://completion.test/tt9419884.jpg' : null, releaseInfo: '2022', scope: null);

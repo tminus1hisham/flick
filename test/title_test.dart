@@ -1,4 +1,6 @@
+import 'package:flick/kit/notice.dart';
 import 'package:flick/kit/pressable.dart';
+import 'package:flick/kit/progress.dart';
 import 'package:flick/kit/choice.dart';
 
 import 'dart:async';
@@ -8,6 +10,8 @@ import 'package:flick/addons.dart';
 import 'package:flick/moviepire.dart';
 import 'package:flick/downloads.dart';
 import 'package:flick/playback.dart';
+import 'package:flick/history.dart';
+import 'package:flick/screens/replay.dart';
 import 'package:flick/screens/title.dart';
 import 'package:flick/state.dart';
 import 'package:flick/theme.dart';
@@ -15,6 +19,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// A row's release name may break after its dots and dashes.
+Finder _release(String name) => find.text(name.replaceAllMapped(RegExp(r'[.\-_](?=\w)'), (m) => '${m[0]}\u200B'));
 
 class _Addon implements Addon {
   @override
@@ -129,7 +137,7 @@ Meta _meta(String type, [List<Video> videos = const [], bool artwork = false]) =
       description: null,
       scope: null, releaseInfo: '2013',
       runtime: null,
-      imdbRating: null,
+      imdbRating: null, credits: null,
       genres: const ['Animation'],
       trailers: const <Trailer>[],
       videos: videos,
@@ -362,7 +370,7 @@ void main() {
         'movie');
 
     expect(find.text('Northstar'), findsWidgets); // group heading + filter chip
-    expect(find.text('The.Kid.1921.1080p'), findsOneWidget);
+    expect(_release('The.Kid.1921.1080p'), findsOneWidget);
     expect(find.text("Open Reel didn't answer"), findsOneWidget);
     expect(find.text('Check your connection.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
@@ -380,11 +388,11 @@ void main() {
           }),
           'movie');
 
-      expect(find.text('The.Kid.1921.1080p'), findsOneWidget);
+      expect(_release('The.Kid.1921.1080p'), findsOneWidget);
       expect(find.textContaining('need the Android app'), findsNothing);
       expect(find.bySemanticsLabel(RegExp('Download torrent')), findsWidgets);
       expect(find.byTooltip('Download torrent'), findsNWidgets(2));
-      expect(find.text('The.Kid.direct'), findsOneWidget);
+      expect(_release('The.Kid.direct'), findsOneWidget);
       expect(_downloadButton(), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -402,10 +410,10 @@ void main() {
           }),
           'movie');
 
-      expect(find.text('The.Kid.1921.1080p'), findsNothing);
+      expect(_release('The.Kid.1921.1080p'), findsNothing);
       expect(find.text('2 torrent streams need the Android app'), findsOneWidget);
       expect(find.text('Nothing found'), findsNothing);
-      expect(find.text('The.Kid.direct'), findsOneWidget);
+      expect(_release('The.Kid.direct'), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
@@ -430,7 +438,9 @@ void main() {
     expect(find.text('Movie 4k'), findsNothing);
     expect(find.text('Movie mystery'), findsNothing);
     expect(find.text('No 720p streams from this source', skipOffstage: false), findsOneWidget); // Open Reel
-    await tester.tap(find.widgetWithText(FlickChoice, 'Unknown')); await tester.pumpAndSettle();
+    final unknown = find.widgetWithText(FlickChoice, 'Unknown');
+    await tester.ensureVisible(unknown); await tester.pumpAndSettle(); // the filters keep to one line
+    await tester.tap(unknown); await tester.pumpAndSettle();
     expect(find.text('Movie mystery', skipOffstage: false), findsOneWidget);
     expect(find.text('Nothing found'), findsNothing);
   });
@@ -462,6 +472,12 @@ void main() {
     expect(find.textContaining('—'), findsOneWidget);
     expect(find.textContaining(' 0'), findsNothing);
     expect(find.bySemanticsLabel('1080p, unknown seeders, 812 MB, from 1337x'), findsOneWidget);
+  });
+
+  testWidgets('a framed notice keeps the page gutters', (tester) async {
+    await _open(tester, _Addons(_meta('series')), 'series');
+    final notice = tester.getRect(find.byType(FlickNotice));
+    expect((notice.left, notice.right), (20, 380));
   });
 
   testWidgets('no stream sources asks to add one', (tester) async {
@@ -616,6 +632,130 @@ void main() {
     expect(p.episode, 2);
     expect(p.subtitle, 'S4 E2 · The Old Man and the Seat');
     expect(find.text('Queued'), findsOneWidget);
+  });
+
+  testWidgets('sources that answered with nothing share one line under the ones that have streams', (tester) async {
+    await _open(tester, _Addons(_meta('movie'), sources: [_Addon('Empty A'), _Addon('Northstar'), _Addon('Empty B')],
+      results: {'Empty A': <AddonStream>[], 'Northstar': [_stream('Found')], 'Empty B': <AddonStream>[]}), 'movie');
+    expect(find.text('All sources'), findsOneWidget);
+    expect(find.text('No streams from Empty A, Empty B'), findsOneWidget);
+    expect(find.byType(FlickChoice), findsNothing, reason: 'an empty source is no filter, and one source needs none');
+    expect(tester.getTopLeft(find.text('No streams from Empty A, Empty B')).dy,
+      greaterThan(tester.getTopLeft(find.text('Found')).dy));
+    expect(find.text('Nothing found'), findsNothing);
+  });
+
+  group('main button', () {
+    Video ep(int s, int e, {DateTime? released}) => (id: 'tt1:$s:$e', title: 'Episode $e', season: s, episode: e,
+      released: released ?? DateTime(2013), thumbnail: null, imdb: null);
+    WatchProgress at(String type, String id, Duration position) => WatchProgress(type: type, videoId: id,
+      title: 'Rick and Morty', position: position, duration: const Duration(hours: 1));
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      await history.load();
+      addons = _Addons(_meta('movie'), sources: [_Addon('Northstar')]);
+    });
+    tearDown(() => history.clear());
+
+    test('a film: Play, then where it resumes, then Play once finished', () async {
+      final film = _meta('movie');
+      expect(mainPlay(film)?.label, 'Play');
+      expect(replayLabel(film), isNull);
+      await history.save(at('movie', 'tt1', const Duration(minutes: 30)));
+      expect(mainPlay(film)?.label, 'Resume 30:00');
+      expect(replayLabel(film), 'Restart');
+      await history.setWatched('movie', 'tt1', true);
+      expect(mainPlay(film)?.label, 'Play');
+      expect(replayLabel(film), 'Rewatch');
+    });
+
+    test('a show: the first episode, the half-watched one, the one after a finished one, nothing when caught up', () async {
+      final show = _meta('series', [ep(1, 1), ep(1, 2), ep(1, 3, released: DateTime(2099))]);
+      expect(mainPlay(show)?.label, 'Play S1 E1');
+      expect(replayLabel(show), isNull, reason: 'nothing to restart yet');
+      await history.save(at('series', 'tt1:1:1', const Duration(minutes: 20)));
+      expect(mainPlay(show)?.label, 'Resume S1 E1');
+      expect(replayLabel(show), 'Restart');
+      await history.setWatched('series', 'tt1:1:1', true);
+      expect(mainPlay(show)?.playback.videoId, 'tt1:1:2');
+      expect(mainPlay(show)?.label, 'Play S1 E2');
+      await history.setWatched('series', 'tt1:1:2', true);
+      expect(mainPlay(show), isNull, reason: 'the third episode has not aired');
+    });
+
+    testWidgets('Resume shows how far the film got and what is left', (tester) async {
+      addons = _Addons(_meta('movie'), sources: [_Addon('Northstar')], results: {'Northstar': [_stream('Film 1080p')]});
+      await history.save(at('movie', 'tt1', const Duration(minutes: 15)));
+      await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: const TitleScreen(
+        (id: 'tt1', type: 'movie', name: 'Film', poster: null, scope: null, releaseInfo: null))));
+      await tester.pumpAndSettle();
+      expect(find.text('45:00 left'), findsOneWidget);
+      expect(tester.widget<FlickProgress>(find.byType(FlickProgress)).value, 0.25);
+    });
+
+    test('nothing without a source that can start by itself', () {
+      addons = _Addons(_meta('movie'));
+      expect(mainPlay(_meta('movie')), isNull);
+    });
+
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('Play is above the fold on a small phone at ${scale}x, and the long synopsis opens in place', (tester) async {
+        final semantics = tester.ensureSemantics();
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final Meta film = (id: 'tt1', type: 'movie', name: 'A Fairly Long Film Title That Wraps', poster: null, background: null,
+          logo: null, description: 'What happens in it. ' * 30, scope: null, releaseInfo: '2013', runtime: '148 min',
+          imdbRating: '8.8', credits: (directors: ['Ada Example'], cast: ['Ben Example', 'Cy Example']),
+          genres: const ['Action'], trailers: const <Trailer>[], videos: const <Video>[]);
+        addons = _Addons(film, sources: [_Addon('Northstar')], results: {'Northstar': [_stream('Film 1080p')]});
+        await tester.pumpWidget(MaterialApp(theme: flickTheme(), home: const TitleScreen(
+          (id: 'tt1', type: 'movie', name: 'Film', poster: null, scope: null, releaseInfo: null))));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.getBottomLeft(find.widgetWithText(FlickButton, 'Play')).dy, lessThan(400));
+        expect(find.text('IMDb 8.8 · 2013 · 148 min'), findsOneWidget);
+        expect(find.text('Director  Ada Example', findRichText: true, skipOffstage: false), findsOneWidget);
+        expect(find.text('Cast  Ben Example, Cy Example', findRichText: true, skipOffstage: false), findsOneWidget);
+
+        final synopsis = find.bySemanticsLabel(film.description!);
+        expect(tester.getSemantics(synopsis), isSemantics(hasExpandedState: true, isExpanded: false));
+        await tester.ensureVisible(find.text('More'));
+        await tester.tap(find.text('More'));
+        await tester.pumpAndSettle();
+        expect(find.text('Less'), findsOneWidget);
+        expect(tester.getSemantics(synopsis), isSemantics(hasExpandedState: true, isExpanded: true));
+        semantics.dispose();
+      });
+    }
+  });
+
+  testWidgets('Trailer opens outside the app, and says so when nothing can open it', (tester) async {
+    final film = _meta('movie');
+    final Meta withTrailer = (id: film.id, type: film.type, name: film.name, poster: null, background: null, logo: null,
+      description: null, scope: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null, genres: const [],
+      trailers: const [(source: 'P6AaSMfXHbA', youtube: true)], videos: const <Video>[]);
+    var works = true;
+    final opened = <Object?>[];
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(const MethodChannel('flick/torrent'), (call) async {
+      opened.add(call.arguments);
+      return works ? null : throw PlatformException(code: 'noHandler');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(const MethodChannel('flick/torrent'), null));
+    await _open(tester, _Addons(film), 'movie');
+    expect(find.text('Trailer'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, _Addons(withTrailer), 'movie');
+    await tester.tap(find.text('Trailer')); await tester.pumpAndSettle();
+    expect('$opened', contains('P6AaSMfXHbA'));
+    expect(find.textContaining('Could not open the trailer'), findsNothing);
+    works = false;
+    await tester.tap(find.text('Trailer')); await tester.pumpAndSettle();
+    expect(find.textContaining('Could not open the trailer'), findsOneWidget);
   });
 
   testWidgets('a series shows season chips and episodes; a future episode is not tappable', (tester) async {

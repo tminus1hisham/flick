@@ -542,7 +542,7 @@ void main() {
       const first = (id: 'tt1:1:1', title: 'First', season: 1, episode: 1, released: null, thumbnail: null, imdb: null);
       const second = (id: 'tt1:1:2', title: 'Second', season: 1, episode: 2, released: null, thumbnail: null, imdb: null);
       const Meta meta = (id: 'tt1', type: 'series', name: 'Show', poster: null, background: null, logo: null, description: null,
-        scope: null, releaseInfo: null, runtime: null, imdbRating: null, genres: [], trailers: [], videos: [first, second]);
+        scope: null, releaseInfo: null, runtime: null, imdbRating: null, credits: null, genres: [], trailers: [], videos: [first, second]);
       var fail = true;
       Object? result;
       final chosen = Object();

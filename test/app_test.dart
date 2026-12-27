@@ -39,7 +39,7 @@ class _Addons extends Addons {
   @override
   Future<Meta> meta(String type, String id) async => (
         id: 'tt1', type: 'movie', name: 'The Kid', poster: null, background: null, logo: null,
-        description: null, scope: null, releaseInfo: '1921', runtime: null, imdbRating: null, genres: <String>[], trailers: const <Trailer>[], videos: <Video>[],
+        description: null, scope: null, releaseInfo: '1921', runtime: null, imdbRating: null, credits: null, genres: <String>[], trailers: const <Trailer>[], videos: <Video>[],
       );
   @override
   List<Addon> streamSources(String type, String videoId) => const [];
@@ -55,7 +55,7 @@ void main() {
     downloads = originalDownloads;
   });
 
-  testWidgets('first launch opens Discover with no sign-in, and a title can be favourited at once', (tester) async {
+  testWidgets('first launch opens Discover with no sign-in, and a title can be saved at once', (tester) async {
     SharedPreferences.setMockInitialValues({});
     addons = _Addons();
     downloads = _Downloads();
@@ -79,10 +79,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More Info'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.favorite_border_rounded));
+    await tester.tap(find.bySemanticsLabel('Add to My List'));
     await tester.pumpAndSettle();
 
-    expect(saved.isFavourite('tt1'), isTrue);
+    expect(saved.myList.any((p) => p.id == 'tt1'), isTrue);
     expect(tester.widget<ToggleAction>(find.byType(ToggleAction).first).on, isTrue);
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.textContaining('Sign in'), findsNothing);

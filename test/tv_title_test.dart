@@ -21,7 +21,7 @@ const _stream = (name: 'Test release', title: '1080p Blu-ray', infoHash: 'abc', 
 Meta _meta({String type = 'series', List<Video> videos = const [_video]}) => (
   id: 'kitsu:1', type: type, name: 'A very long title that takes two lines on television',
   poster: null, background: null, logo: null, description: 'A description of this title. ' * 40,
-  scope: null, releaseInfo: '2026', runtime: '24 min', imdbRating: null, genres: ['Animation'], trailers: const <Trailer>[], videos: videos,
+  scope: null, releaseInfo: '2026', runtime: '24 min', imdbRating: null, credits: null, genres: ['Animation'], trailers: const <Trailer>[], videos: videos,
 );
 
 class _Addons extends Addons {
@@ -95,6 +95,11 @@ void main() {
   testWidgets('series opens on season; episode streams stay in the pane; Back restores episode focus', (tester) async {
     final fake = _Addons(Future.value(_meta()));
     await pump(tester, fake);
+    expect(focusedText(), 'Play S1 E1', reason: 'the page opens on its main button');
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expect(focused(), contains('First episode'), reason: 'Right goes to the episode beside the button');
+    await key(tester, LogicalKeyboardKey.arrowUp);
+    await key(tester, LogicalKeyboardKey.arrowUp);
     expect(focusedText(), 'S1');
     expect(fake.requests, isEmpty);
     await key(tester, LogicalKeyboardKey.arrowDown);
@@ -111,10 +116,34 @@ void main() {
     expect(find.byType(TitleScreen), findsOneWidget);
   });
 
+  testWidgets('a cut synopsis opens in full, and Back returns to it', (tester) async {
+    await pump(tester, _Addons(Future.value(_meta())));
+    final synopsis = find.byWidgetPredicate((w) => w is FocusFrame && (w.semanticLabel ?? '').endsWith('Read the whole synopsis'));
+    tester.widget<FocusableActionDetector>(find.descendant(of: synopsis, matching: find.byType(FocusableActionDetector))).focusNode!.requestFocus();
+    await tester.pump();
+    await key(tester, LogicalKeyboardKey.select);
+    expect(find.text('Close'), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'a synopsis longer than the screen scrolls');
+    await back(tester);
+    expect(find.text('Close'), findsNothing);
+    expect(focused(), endsWith('Read the whole synopsis'));
+  });
+
+  testWidgets('streams that answer late leave focus on Play', (tester) async {
+    final response = Completer<List<AddonStream>>();
+    await pump(tester, _Addons(Future.value(_meta(type: 'movie')))..response = response.future, type: 'movie');
+    response.complete([_stream]);
+    await tester.pumpAndSettle();
+    expect(focusedText(), 'Play');
+    expect(find.text('All sources'), findsOneWidget);
+  });
+
   testWidgets('movie loading slot hands focus to stream, not filters or download', (tester) async {
     final response = Completer<List<AddonStream>>();
     final fake = _Addons(Future.value(_meta(type: 'movie')))..response = response.future;
     await pump(tester, fake, type: 'movie');
+    expect(focusedText(), 'Play');
+    await key(tester, LogicalKeyboardKey.arrowRight);
     expect(focused(), 'Loading streams');
     response.complete([_stream]);
     await tester.pumpAndSettle();
@@ -151,6 +180,37 @@ void main() {
     expect(focusedText(), 'Add a source');
   });
 
+
+  testWidgets('Play goes when no source has anything, hands the remote to the list, and returns without taking it back', (tester) async {
+    final response = Completer<List<AddonStream>>();
+    final fake = _Addons(Future.value(_meta(type: 'movie')))..response = response.future;
+    await pump(tester, fake, type: 'movie');
+    expect(focusedText(), 'Play');
+    response.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.text('Play'), findsNothing);
+    expect(focusedText(), 'Refresh streams');
+    fake.response = Future.value([_stream]);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(find.text('Play'), findsOneWidget);
+    expect(focusedText(), isNot('Play'));
+  });
+
+  testWidgets('Play stays while a source failed: it may still have the title', (tester) async {
+    final fake = _Addons(Future.value(_meta(type: 'movie')));
+    await pump(tester, fake..response = (Future<List<AddonStream>>.error(AddonException(AddonError.unreachable))..ignore()), type: 'movie');
+    expect(find.text('Play'), findsOneWidget);
+  });
+
+  testWidgets('the focused action says its name on TV', (tester) async {
+    await pump(tester, _Addons(Future.value(_meta(type: 'movie'))), type: 'movie');
+    expect(find.text('Like'), findsNothing);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(focused(), 'Like title');
+    expect(find.text('Like'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.select);
+    expect(find.text('Liked'), findsOneWidget);
+  });
 
   testWidgets('empty episodes focus Refresh', (tester) async {
     await pump(tester, _Addons(Future.value(_meta(videos: []))));
@@ -196,6 +256,7 @@ void main() {
     final response = Completer<List<AddonStream>>();
     final fake = _Addons(Future.value(_meta(type: 'movie')))..response = response.future;
     await pump(tester, fake, type: 'movie');
+    await key(tester, LogicalKeyboardKey.arrowRight);
     response.completeError(AddonException(AddonError.unreachable));
     await tester.pumpAndSettle();
     expect(focusedText(), 'Retry');
@@ -214,7 +275,7 @@ void main() {
       final episode = tester.getRect(find.text('E1 · First episode'));
       expect(title.left, FlickTv.railColumn + FlickTv.contentGap);
       expect(episode.left, greaterThan(title.right));
-      expect(tester.getRect(find.byIcon(Icons.favorite_border_rounded)).bottom, lessThanOrEqualTo(size.height - FlickTv.insetV));
+      expect(tester.getRect(find.byIcon(Icons.playlist_add)).bottom, lessThanOrEqualTo(size.height - FlickTv.insetV));
     });
   }
 }

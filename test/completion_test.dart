@@ -44,7 +44,7 @@ class SelectionAddons extends Addons {
 }
 
 const Meta film = (id: 'tt999', type: 'movie', name: 'Film', scope: null, poster: null, background: null,
-  logo: null, description: null, releaseInfo: '2020', runtime: null, imdbRating: null, genres: [], trailers: [], videos: []);
+  logo: null, description: null, releaseInfo: '2020', runtime: null, imdbRating: null, credits: null, genres: [], trailers: [], videos: []);
 
 void main() {
   late FakeEngine engine;

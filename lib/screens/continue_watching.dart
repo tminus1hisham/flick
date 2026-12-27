@@ -23,28 +23,39 @@ import 'player.dart';
 
 /// Saved source identities resolve fresh links when the viewer resumes.
 class ContinueWatching extends StatelessWidget {
-  const ContinueWatching({this.home = false, super.key});
+  const ContinueWatching({this.home = false, this.type, super.key});
   final bool home;
+
+  /// 'movie' or 'series' when Home shows only one of them.
+  final String? type;
+
+  static List<WatchProgress> shown(String? type) =>
+    [for (final e in history.entries) if (type == null || (type == 'movie') == (e.type == 'movie')) e];
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: history, builder: (context, _) {
-    final entries = history.entries;
+    final entries = shown(type);
     if (entries.isEmpty) return const SizedBox.shrink();
+    final gutter = context.tv ? (home ? 8.0 : FlickTv.gridPad) : FlickTokens.pageGutter;
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: home && context.tv ? FlickTokens.sectionGap / 2 : FlickTokens.railGap),
+      // On the phone's Home the row's own 12 below makes this the section gap.
+      padding: home && !context.tv ? const EdgeInsets.only(bottom: FlickTokens.sectionGap - FlickTokens.railGap)
+        : EdgeInsets.symmetric(vertical: home ? FlickTokens.sectionGap / 2 : FlickTokens.railGap),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding: EdgeInsets.symmetric(horizontal: context.tv ? (home ? 8 : FlickTv.gridPad) : FlickTokens.pageGutter),
-          child: Text('Continue Watching', style: context.tv ? (home ? FlickHome.heading : FlickTv.railHeading) : FlickText.railHeading)),
+        Padding(padding: EdgeInsets.symmetric(horizontal: gutter),
+          child: Semantics(header: true, child: Text('Continue Watching', style: context.tv ? (home ? FlickHome.heading : FlickTv.railHeading) : FlickText.railHeading))),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: context.tv ? (home ? 8 : FlickTv.gridPad) : FlickTokens.pageGutter,
+          padding: EdgeInsets.symmetric(horizontal: gutter,
             vertical: FlickTokens.railGap),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final progress in entries) Padding(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final (i, progress) in entries.indexed) Padding(
             key: ValueKey(progress.key), padding: const EdgeInsets.only(right: FlickTokens.railGap),
             child: Builder(builder: (context) {
               void open() => Navigator.push(context, MaterialPageRoute(builder: (_) => WatchSourcesScreen(progress)));
-              final label = '${progress.title}, ${progress.subtitle ?? ''}, '
-                  '${progress.isNext ? 'next episode' : 'resume at ${playerTime(progress.position)}'}';
+              final kind = progress.subtitle ?? (progress.type == 'movie' ? 'Movie' : 'Series');
+              final left = progress.isNext ? 'Next episode' : progress.duration > Duration.zero
+                  ? '${playerTime(progress.duration - progress.position)} left' : 'Resume · ${playerTime(progress.position)}';
+              final label = [progress.title, kind, left].join(', ');
               final content = Container(
                 width: context.tv ? 320 : 260,
                 clipBehavior: Clip.antiAlias,
@@ -65,23 +76,24 @@ class ContinueWatching extends StatelessWidget {
                   ])),
                   if (!progress.isNext && progress.duration > Duration.zero)
                     FlickProgress(value: (progress.position.inMilliseconds / progress.duration.inMilliseconds).clamp(0.0, 1.0),
-                      color: FlickTokens.accent),
+                      color: FlickTokens.accent, slash: true),
                   Padding(padding: const EdgeInsets.all(FlickTokens.railGap),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(progress.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: context.tv ? FlickTv.body : FlickText.body),
-                  Text(progress.subtitle ?? (progress.type == 'movie' ? 'Movie' : 'Series'), maxLines: 1,
+                    style: context.tv ? FlickTv.body.copyWith(fontWeight: FontWeight.w700) : FlickText.cardTitle),
+                  const SizedBox(height: FlickTokens.grid),
+                  Text(kind, maxLines: 1,
                     overflow: TextOverflow.ellipsis, style: context.tv ? FlickTv.meta : FlickText.metadata),
-                  Text(progress.isNext ? 'Next episode' : 'Resume · ${playerTime(progress.position)}',
-                    style: context.tv ? FlickTv.meta : FlickText.metadata),
-                  if (!progress.isNext && progress.duration > Duration.zero)
-                    Text('${playerTime(progress.duration - progress.position)} left',
-                      style: context.tv ? FlickTv.meta : FlickText.metadata),
+                  const SizedBox(height: FlickTokens.grid),
+                  Text(left, style: context.tv ? FlickTv.meta : FlickText.metadata),
                   ])),
                 ]),
               );
-              if (context.tv) { return RevealArea(child: FocusFrame.button(outline: true, compact: false,  // stock:allow card
-                semanticLabel: label, onActivate: open, child: content)); }
+              if (context.tv) {
+                final card = RevealArea(child: FocusFrame.button(outline: true, compact: false,  // stock:allow card
+                  semanticLabel: label, onActivate: open, child: content));
+                return home && i == 0 ? InitialFocus(child: card) : card;
+              }
               return Semantics(label: label, button: true, onTap: open, excludeSemantics: true,
                 child: FocusFrame.button(outline: true, compact: false, onActivate: open, child: content));  // stock:allow card
             }),

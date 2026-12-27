@@ -1,5 +1,6 @@
 import 'package:flick/addons.dart';
 import 'package:flick/history.dart';
+import 'package:flick/kit/choice.dart';
 import 'package:flick/kit/focus.dart';
 import 'package:flick/kit/route.dart';
 import 'package:flick/playback.dart';
@@ -16,7 +17,7 @@ const _video = (id: 'tt1:2:3', title: 'Third episode', season: 2, episode: 3,
   released: null, thumbnail: null, imdb: null);
 Meta _meta(String type) => (id: 'tt1', type: type, name: 'Test title', poster: null,
   background: null, logo: null, description: null, scope: null, releaseInfo: null, runtime: null,
-  imdbRating: null, genres: <String>[], trailers: const <Trailer>[], videos: [_video]);
+  imdbRating: null, credits: null, genres: <String>[], trailers: const <Trailer>[], videos: [_video]);
 final _source = Addon({'id': 'test', 'name': 'Test source', 'types': ['movie', 'series'],
   'resources': ['stream'], 'catalogs': []}, 'https://example.test');
 AddonStream _stream(bool torrent) => (name: 'Test release', title: '1080p',
@@ -89,11 +90,11 @@ void main() {
           await tester.pumpAndSettle();
           // A movie is asked for early and again by the list (one request in the real client), so compare identities.
           expect(fake.requests.toSet(), {id});
-          expect(find.text('Resume · 2:03'), findsOneWidget);
-          await tester.ensureVisible(find.text('Start over'));
+          expect(find.text('From 2:03'), findsOneWidget);
+          await tester.ensureVisible(find.text('From the beginning'));
           await tester.pumpAndSettle();
           if (tv) {
-            final choice = find.ancestor(of: find.text('Resume · 2:03'), matching: find.byType(FocusFrame)).first;
+            final choice = find.ancestor(of: find.text('From 2:03'), matching: find.byType(FocusFrame)).first;
             final detector = find.descendant(of: choice, matching: find.byType(FocusableActionDetector));
             tester.widget<FocusableActionDetector>(detector).focusNode!.requestFocus();
             await tester.pump();
@@ -101,20 +102,20 @@ void main() {
             await tester.pumpAndSettle();
             expect(FocusManager.instance.primaryFocus?.context
               ?.findAncestorWidgetOfExactType<FocusFrame>(), tester.widget<FocusFrame>(
-                find.ancestor(of: find.text('Start over'), matching: find.byType(FocusFrame)).first));
+                find.ancestor(of: find.text('From the beginning'), matching: find.byType(FocusFrame)).first));
             await tester.sendKeyEvent(LogicalKeyboardKey.select);
           } else {
-            await tester.tap(find.text('Start over'));
+            await tester.tap(find.text('From the beginning'));
           }
           await tester.pumpAndSettle();
-          expect(find.text('Choose a source to play from the beginning.'), findsOneWidget);
+          expect(tester.widget<FlickChoice>(find.widgetWithText(FlickChoice, 'From the beginning')).selected, isTrue);
           expect(history.position(type, id), const Duration(seconds: 123));
 
           for (final startOver in [true, false]) {
             if (!startOver) {
-              await tester.ensureVisible(find.text('Resume · 2:03'));
+              await tester.ensureVisible(find.text('From 2:03'));
               await tester.pumpAndSettle();
-              await tester.tap(find.text('Resume · 2:03'));
+              await tester.tap(find.text('From 2:03'));
               await tester.pumpAndSettle();
             }
             final target = find.bySemanticsLabel(RegExp('1080p')).first;
@@ -132,8 +133,8 @@ void main() {
           await history.save(WatchProgress(type: type, videoId: id, title: 'Test title',
             position: const Duration(minutes: 19), duration: const Duration(minutes: 20)));
           await tester.pumpAndSettle();
-          expect(find.text('Resume · 2:03'), findsNothing);
-          expect(find.text('Start over'), findsNothing);
+          expect(find.text('From 2:03'), findsNothing);
+          expect(find.text('From the beginning'), findsNothing);
           expect(tester.takeException(), isNull);
         });
       }

@@ -112,7 +112,7 @@ Ideas from a review of [WuPlay](https://github.com/wuplayapp/wuplay-releases) (c
 
 - Frame-rate matching on TV (v0.2.2) and dimmed subtitles on HDR (v0.5.0).
 - Hide a title everywhere (v0.6.5) and play a random episode (v0.5.4).
-- Cast and full Similar/Collections browsing (v0.4.0), beyond completion's genre-ranked mixed recommendations and bundled story follow-ups (`design/completion-redesign.md`). Cast-specific matching still needs another metadata source; `Meta` has no cast field.
+- Cast and full Similar/Collections browsing (v0.4.0), beyond completion's genre-ranked mixed recommendations and bundled story follow-ups (`design/completion-redesign.md`). The Title page names the cast (`Meta.credits`, about three names from Cinemeta, no photos); a page per actor still needs another source.
 
 ### 28. High priority: faster starts
 
@@ -141,8 +141,13 @@ Ideas from a review of the stream and download code on 2026-11-13. "No match" me
 ### 31. Medium priority: new features
 
 - **New episode alerts:** a daily background check of saved series against Cinemeta, a notification and a "New" mark on the poster. Pairs with item 19's Upcoming schedule. Needs a native periodic job; check WorkManager is already on the classpath before treating it as no new package.
-- **Recent searches:** retain a bounded local list and offer it when opening search. Cross-source search and debounced results as you type are implemented; default all-title search and explicit Movies/Series filters are covered by phone/TV regressions (`test/discover_test.dart`, `test/tv_discover_test.dart`).
-- **Because you watched** rows on Discover, built on the device from likes, favourites and history genres.
+- **More rows from what you watch:** "Because you liked" is built (newest like). Left: rows from finished titles, and a New This Year row (Cinemeta answers `genre=2026` on its `year` catalog).
+- **Upcoming and New marks:** a mark on My List shows with a new episode, and an Upcoming row. Cinemeta sends `released` and `status`; its `calendar-videos` and `last-videos` catalogs answer with `metasDetailed`, not `metas`.
+- **Poster menu:** long press (phone) or a held Select (TV) on a poster: My List, Like, mark watched.
+- **My List:** sorting (recently added, A to Z, year).
+- **Live:** favourite teams first, and a reminder before a game starts.
+- **Backup on Windows:** the file backup in Settings is Android only.
+- **Critic findings left out on purpose** on Home and Title: listed at the end of `design/title-home.md`.
 - **Send to TV / phone companion — remaining acceptance:** Redmi → Windows automatic discovery, matched-code pairing, secure pairing across both app restarts, public-domain provider startup at the requested 4:12, pause/resume, exact ±10-second seeks, volume, Stop and disconnect/background/reconnect passed on 2026-11-18; evidence: `build/remote-device-check/`, `design/phone-companion.md`. Remaining: physical title-page/episode cast button and saved-position/next-episode choice, the separate subtitle selector and pinned Stop against the real long caption list (implemented with 80-choice/larger-text regressions and renders, 2026-11-18; installation deferred at the user's request), physical Android TV and Ethernet discovery, permission denial/Windows Firewall/isolated Wi-Fi, phone-player handoff accuracy, episode Next, subtitle application, network-loss recovery, TalkBack/physical remote focus and native phone bars/fullscreen. Receiver startup now overlaps metadata and provider lookup through the existing cache. Baseline native measurements reached advancing video in 8.8 seconds (engine probe) and 12.5 seconds after the request (full player); the earlier roughly minute-long startup was not reproduced. Measure repeat installed starts after the update before claiming the network/provider delay is resolved. Receiving uses the receiver's sources and progress.
 - **Safe mode:** hide adult catalogs and titles above a chosen certificate behind a switch. A PIN to turn it off would conflict with the no-accounts decision, so that is the user's call.
 - **Audio-only playback** with the screen off and a media notification. Check what media_kit exposes first.
@@ -383,6 +388,18 @@ Everything else from the audit is built; device checks are items 41 and 42.
 - **Implemented (2026-12-26, branch `release-fix`):** see the entry in `design/status-history.md`.
 - **Remaining:** the version after 1.0.2 found, downloaded and installed from Settings > App on a phone and on a TV with the remote.
 - **Done when:** both devices update from a GitHub release and keep their data.
+
+### 45. Title, Home, Live and Search: device acceptance
+
+- **Implemented (2026-12-26, merged into `main` 2026-12-27):** see the entry of that name in `design/status-history.md`.
+- **Phone:** TalkBack on Home (the carousel's next/previous actions, one stop per Live row), larger text, swipe on the carousel, the My List and Like haptics, Trailer opening YouTube.
+- **TV with the remote:** Play, Right to the list, Up to the seasons and back down; the synopsis opening in full; recent searches and genres from the search field; Back from each.
+- **Windows, real window:** Home, Title, Play, Search and Live by mouse and keyboard, on a copy with its own data (the entry says how).
+- **Upgrade:** a real install with Favourites and My List shows both in My List, in order, after the update.
+- **Real sources:** Play and Resume from the Title page for a film, a half-watched episode and a finished one.
+- **Motion:** Home to Title and back on all three (the artwork's journey, no dropped frames), and the carousel on a slow connection.
+- **Design:** the critic failed Home and Title in rounds 1 and 2. Round 2's findings are fixed; no third round has run.
+- **Done when:** the checks pass; record evidence in `design/status-history.md`.
 
 ## Scope notes
 

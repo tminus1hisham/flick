@@ -259,6 +259,17 @@ void main() {
       expect([for (final a in addons.all) if (!a.bundled) a.id], ['old']);
     });
 
+    test("an older backup's Favourites come back in My List", () async {
+      await _start({});
+      Map<String, Object> row(String id) => {'id': id, 'type': 'movie', 'name': id};
+      await applyBackup(parseBackup(_file({
+        'myList': jsonEncode([row('tt1')]),
+        'favourites': jsonEncode([row('tt1'), row('tt2')]),
+      })).values);
+      expect([for (final p in saved.myList) p.id], ['tt1', 'tt2']);
+      expect((await SharedPreferences.getInstance()).containsKey('favourites'), isFalse);
+    });
+
     test('a damaged list in the file cannot stop the app starting', () async {
       await _start({});
       await applyBackup(parseBackup(_file({'myList': '{', 'viewingHistory': '7', 'movieQueue': '[1]', 'subtitleAppearance': 'x'})).values);

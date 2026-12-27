@@ -23,7 +23,7 @@ class _Addons extends Addons {
     if (fail) throw StateError('offline');
     return (id: id, type: type, name: id == winterSoldier.id ? winterSoldier.name : id, poster: null, background: null,
       logo: null, description: 'Steve Rogers uncovers a conspiracy.', scope: null, releaseInfo: '2014', runtime: '136 min',
-      imdbRating: '7.7', genres: const <String>['Action'], trailers: const <Trailer>[], videos: const <Video>[]);
+      imdbRating: '7.7', credits: null, genres: const <String>['Action'], trailers: const <Trailer>[], videos: const <Video>[]);
   }
 }
 

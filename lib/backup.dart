@@ -13,6 +13,7 @@ const backupVersion = 1;
 /// in neither this table nor [deviceOnlyKeys]. Spec: design/backup.md.
 const backupKeys = <String, Type>{
   'myList': String,
+  // Merged into My List by Saved.load; kept so an older backup still brings its titles.
   'favourites': String,
   'likes': List,
   'likesV2': List,
@@ -54,6 +55,8 @@ const deviceOnlyKeys = <String>{
   'speedWifi',
   // Remembered releases belong to this device's sources and connection.
   'streamMarks',
+  // What was typed here is nobody else's business.
+  'recentSearches',
   // Set for a box that plays surround silently: true of that box, not of the next one.
   'stereoAudio',
 };

@@ -399,6 +399,7 @@ void main() {
     });
     final m = await a.meta('series', 'tt0096697:1:1');
     expect(m.name, 'The Simpsons');
+    expect(m.credits, isNull);
     expect(m.trailers, [(source: 'P6AaSMfXHbA', youtube: true), (source: 'https://example.test/trailer.mp4', youtube: false)]);
     expect(m.videos.single.season, 1);
     expect(m.videos.single.released, DateTime.utc(1989, 12, 17));
@@ -521,6 +522,18 @@ void recentTests() {
     await a.load();
     return (a, a.catalogs.firstWhere((c) => c.addon.base == base && c.type == 'movie'));
   }
+
+  test('credits come as a list or as one comma-separated string; anything else is left out', () async {
+    Object? cast, director;
+    final (a, _) = await client((r) async => json({'meta': {'id': 'tt1', 'type': 'movie', 'name': 'The Kid',
+      'cast': cast, 'director': director}}));
+    Future<Credits?> read(Object? c, Object? d) async { cast = c; director = d; a.forget(); return (await a.meta('movie', 'tt1')).credits; }
+    final list = await read(['Charles Chaplin', ' ', 7, 'Edna Purviance '], ['Charles Chaplin']);
+    expect(list?.cast, ['Charles Chaplin', 'Edna Purviance']);
+    expect(list?.directors, ['Charles Chaplin']);
+    expect((await read('Ada One, Ben Two', null))?.cast, ['Ada One', 'Ben Two']);
+    expect(await read({'name': 'Odd'}, 4), isNull);
+  });
 
   test('a title asked for twice makes one request; forget, a failure and ten minutes each make another', () async {
     var calls = 0, fail = false;

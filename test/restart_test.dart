@@ -14,7 +14,7 @@ Video episode(int n, {DateTime? released}) => (id: 'tt1:1:$n', title: 'Episode $
   episode: n, released: released, thumbnail: null, imdb: null);
 Meta show(List<Video> episodes) => (id: 'tt1', type: 'series', name: 'Show', poster: null,
   background: null, logo: null, description: null, scope: null, releaseInfo: null, runtime: null,
-  imdbRating: null, genres: [], trailers: [], videos: episodes);
+  imdbRating: null, credits: null, genres: [], trailers: [], videos: episodes);
 WatchProgress checkpoint(String id, {bool finished = false, ContentScope? scope}) => WatchProgress(
   type: 'series', videoId: id, scope: scope, title: 'Show', position: Duration(seconds: finished ? 100 : 10),
   duration: const Duration(seconds: 100));

@@ -198,6 +198,56 @@ void main() {
     });
   }
 
+  LiveEvent at(String name, DateTime start, int status) =>
+    (id: name.hashCode, sport: 1, name: name, league: 'Cup', start: start, status: status);
+
+  test('games are grouped as live, by day, then finished or postponed', () {
+    final now = DateTime(2026, 12, 26, 23, 30);
+    final sections = liveSections([
+      at('live', DateTime(2026, 12, 26, 22), 100),
+      at('late', DateTime(2026, 12, 26, 23, 59), 0),
+      at('midnight', DateTime(2026, 12, 27), 0),
+      at('later', DateTime(2027, 1, 1, 18), 0),
+      at('postponed', DateTime(2026, 12, 26, 20), 10103),
+      // Arrives among the finished games, but still has a day.
+      at('unconfirmed', DateTime(2026, 12, 27), 10101),
+      at('ended', DateTime(2026, 12, 26, 12), 10000),
+    ], now);
+    expect([for (final s in sections) (s.heading, [for (final e in s.events) e.name].join(','))], [
+      ('Live now', 'live'),
+      ('Today', 'late'),
+      ('Tomorrow', 'midnight,unconfirmed'),
+      ('Friday 1 January', 'later'),
+      ('Finished or postponed', 'postponed,ended'),
+    ]);
+    expect(liveSections([], now), isEmpty);
+    expect(liveDay(DateTime(2026, 12, 25, 23), now), 'Yesterday');
+    expect(liveDay(DateTime(2027, 1, 1), now, short: true), 'Fri 1 Jan');
+  });
+
+  for (final (clock24, time) in [(true, '18:05'), (false, '6:05 PM')]) {
+    testWidgets('rows sit under headings and use the ${clock24 ? '24' : '12'}-hour clock', (tester) async {
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = clock24;
+      addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
+      final semantics = tester.ensureSemantics();
+      final client = _Client();
+      await pump(tester, client);
+      final now = DateTime.now(), start = DateTime(now.year, now.month, now.day, 18, 5);
+      client.pending[1]!.complete([at('On air', start, 100), at('Coming up', start, 0), at('Called off', start, 10103)]);
+      await tester.pumpAndSettle();
+      final list = find.byType(Scrollable).last;
+      for (final heading in ['Live now', 'Today', 'Finished or postponed']) {
+        await tester.scrollUntilVisible(find.text(heading), 60, scrollable: list);
+        expect(tester.getSemantics(find.text(heading)).flagsCollection.isHeader, true);
+      }
+      await tester.scrollUntilVisible(find.textContaining('Postponed · Today, $time'), 60, scrollable: list);
+      await tester.scrollUntilVisible(find.text('LIVE'), -60, scrollable: list);
+      expect(find.bySemanticsLabel('On air, live now, Cup · Today, $time'), findsOneWidget);
+      expect(find.bySemanticsLabel('Coming up, Cup · Today, $time'), findsOneWidget);
+      semantics.dispose();
+    });
+  }
+
   testWidgets('inactive tab is lazy; first visit loads once', (tester) async {
     final client = _Client();
     await pump(tester, client, active: false);

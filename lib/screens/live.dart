@@ -189,6 +189,8 @@ class _LiveTabState extends State<LiveTab> {
     final query = _search.text.trim().toLowerCase();
     final events = _events.where((event) => (_preset == null || _preset!.matches(event)) &&
       (event.name.toLowerCase().contains(query) || event.league.toLowerCase().contains(query))).toList();
+    final rows = [for (final section in liveSections(events, DateTime.now()))
+      for (final (i, event) in section.events.indexed) (heading: i == 0 ? section.heading : null, event: event)];
     final header = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (widget.showHeading) Row(children: [
         Expanded(child: Text('Live', style: context.tv ? FlickTv.page : FlickText.detailTitle)),
@@ -250,13 +252,16 @@ class _LiveTabState extends State<LiveTab> {
               : _events.isEmpty && _preset == null && query.isEmpty ? _pageNotice('No events for ${liveSports[_sport]}.', LedgerGlyph.empty, _load)
               : events.isEmpty ? _pageNotice('No games match your filters.', null, _clearFilters, label: 'Clear filters')
               : ListView.separated(
-                itemCount: events.length, separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemCount: rows.length, separatorBuilder: (_, _) => const SizedBox(height: 8),
                 padding: EdgeInsets.fromLTRB(context.tv ? 6 : 0, 6, context.tv ? 6 : 0, 24),
                 itemBuilder: (_, i) {
-                  final event = events[i];
+                  final (:heading, :event) = rows[i];
                   final selected = widget.selectedEvents.any((e) => e.sport == event.sport && e.id == event.id);
-                  return Semantics(selected: widget.onSelect == null ? null : selected, child: _LiveRow(leading: TeamCrests(event.name), title: '${selected ? '✓ ' : ''}${event.name}', detail: [event.league, _eventTime(event)].where((s) => s.isNotEmpty).join(' · '),
-                    onTap: () => _openEvent(event)));
+                  return _LiveRow(heading: heading, first: i == 0, live: isLive(event),
+                    selected: widget.onSelect == null ? null : selected, leading: TeamCrests(event.name),
+                    title: '${selected ? '✓ ' : ''}${event.name}',
+                    detail: [event.league, _eventTime(context, event)].where((s) => s.isNotEmpty).join(' · '),
+                    onTap: () => _openEvent(event));
                 },
               ))),
           ]),
@@ -326,20 +331,19 @@ class _LeagueMark extends StatelessWidget {
   }
 }
 
-String _eventTime(LiveEvent event) {
-  final d = event.start;
-  final time = '${d.day}/${d.month} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-  final status = switch (event.status) {
-    >= 10 && < 10000 => 'Live',
-    10000 => 'Ended',
-    10001 => 'Cancelled',
-    10002 => 'Interrupted',
-    10101 => 'Time to be confirmed',
-    10102 => 'Suspended',
-    10103 => 'Postponed',
-    _ => '',
+/// "Today, 18:00" in the device's own clock format, after what is unusual about the game. The LIVE label covers live ones.
+String _eventTime(BuildContext context, LiveEvent event) {
+  final day = liveDay(event.start, DateTime.now(), short: true);
+  final time = '$day, ${TimeOfDay.fromDateTime(event.start).format(context)}';
+  return switch (event.status) {
+    10000 => 'Ended · $time',
+    10001 => 'Cancelled · $time',
+    10002 => 'Interrupted · $time',
+    10101 => '$day · Time to be confirmed',
+    10102 => 'Suspended · $time',
+    10103 => 'Postponed · $time',
+    _ => time,
   };
-  return status.isEmpty ? time : '$status · $time';
 }
 
 class _Channels extends StatefulWidget {
@@ -441,26 +445,55 @@ class _ChannelsState extends State<_Channels> {
 }
 
 class _LiveRow extends StatelessWidget {
-  const _LiveRow({required this.title, required this.detail, required this.onTap, this.autofocus = false, this.leading});
+  const _LiveRow({required this.title, required this.detail, required this.onTap, this.autofocus = false, this.leading,
+    this.heading, this.first = false, this.live = false, this.selected});
   final String title, detail;
   final VoidCallback? onTap;
   final bool autofocus;
   final Widget? leading;
+
+  /// The section this row opens. Part of the row, so moving up to it on TV brings the heading back into view.
+  final String? heading;
+  final bool first, live;
+  final bool? selected;
+
   @override
   Widget build(BuildContext context) {
+    final meta = context.tv ? FlickTv.meta : FlickText.metadata;
     final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: context.tv ? FlickTv.body : FlickText.button),
       const SizedBox(height: 4),
-      Text(detail, style: context.tv ? FlickTv.meta : FlickText.metadata),
+      Text.rich(TextSpan(children: [
+        if (live) const WidgetSpan(alignment: PlaceholderAlignment.middle,
+          child: Padding(padding: EdgeInsetsDirectional.only(end: 8), child: _LiveLabel())),
+        TextSpan(text: detail),
+      ]), style: meta),
     ]);
-    return RevealArea(child: FocusFrame.button(  // stock:allow row
-      semanticLabel: '$title, $detail', onActivate: onTap, autofocus: context.tv && autofocus,
-      child: Container(constraints: const BoxConstraints(minHeight: 76),
+    final row = Semantics(selected: selected, child: FocusFrame.button(  // stock:allow row
+      semanticLabel: '$title, ${live ? 'live now, ' : ''}$detail', onActivate: onTap, autofocus: context.tv && autofocus,
+      // The label already says all of it; without this, screen readers read each row twice.
+      child: ExcludeSemantics(child: Container(constraints: const BoxConstraints(minHeight: 76),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(color: FlickTokens.surface1, borderRadius: BorderRadius.circular(FlickTokens.controlRadius)),
-        child: leading == null ? text : Row(children: [leading!, Expanded(child: text)])),
+        child: leading == null ? text : Row(children: [leading!, Expanded(child: text)]))),
     ));
+    return RevealArea(child: heading == null ? row : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: EdgeInsets.only(top: first ? 0 : 16, bottom: 8), child: Semantics(header: true, container: true,
+        child: Text(heading!, style: context.tv ? FlickTv.railHeading : FlickText.railHeading))),
+      row,
+    ]));
   }
+}
+
+class _LiveLabel extends StatelessWidget {
+  const _LiveLabel();
+  @override
+  // Inside a Text.rich, which already scales it with the text around it.
+  Widget build(BuildContext context) => MediaQuery.withNoTextScaling(child: Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(color: FlickTokens.accent, borderRadius: BorderRadius.circular(FlickTokens.grid)),
+    child: Text('LIVE', style: FlickText.smallLabel.copyWith(color: FlickTokens.onAccent, fontWeight: FontWeight.w700)),
+  ));
 }
 
 /// The two crests of a head-to-head game ("Arsenal vs Chelsea"), found by team name. A side without a known crest shows

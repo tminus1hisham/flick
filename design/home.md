@@ -1,5 +1,7 @@
 # Discover home — approved Netflix-style direction
 
+**Changed 2026-12-26 by `design/title-home.md`, which wins where the two differ:** Favourites merged into My List, Continue Watching before the hero, no Anime or Live pills, no trailer button or genres on the hero, and Movies/Shows filter the personal rows too.
+
 Approved 2026-11-03: replace the landing page on phone and Android TV, retain Browse/search, rotate movie picks, inline muted previews, separate My List and Favourites, and use existing catalog popularity ordering.
 
 ## TV and desktop refinement (2026-11-15)

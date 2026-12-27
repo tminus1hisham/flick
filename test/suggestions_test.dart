@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:flick/addons.dart';
 import 'package:flick/history.dart';
+import 'package:flick/saved.dart';
 import 'package:flick/suggestions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Meta meta(String id, {List<String> genres = const ['Action'], String type = 'movie'}) => (id: id, type: type, name: id,
   scope: null, poster: null, background: null, logo: null, description: null, releaseInfo: null,
-  runtime: null, imdbRating: null, genres: genres, trailers: [], videos: []);
+  runtime: null, imdbRating: null, credits: null, genres: genres, trailers: [], videos: []);
 MetaPreview preview(String id, {ContentScope? scope, String type = 'movie'}) => (id: id, type: type, name: id, scope: scope,
   poster: null, releaseInfo: null);
 
@@ -70,6 +71,23 @@ class RankedCatalogs extends Addons {
 }
 
 void main() {
+  test('because you liked: the newest like that finds something, never what is already liked', () async {
+    SharedPreferences.setMockInitialValues({});
+    final history = ViewingHistory(), saved = Saved();
+    await history.load(); await saved.load();
+    final fake = RankedCatalogs();
+    expect(await becauseYouLiked(saved, fake, history), isNull);
+    await saved.toggleLike('movie1', type: 'movie');
+    await saved.toggleLike('movie0', type: 'movie');
+    final row = await becauseYouLiked(saved, fake, history);
+    expect(row?.name, 'movie0');
+    expect(row!.items, isNotEmpty);
+    expect([for (final p in row.items) p.id], isNot(anyOf(contains('movie0'), contains('movie1'))));
+    fake.failMovie = true;
+    await saved.toggleLike('movie15', type: 'movie');
+    expect((await becauseYouLiked(saved, fake, history))?.name, 'movie0', reason: 'movie15 has no details to match on');
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 

@@ -179,7 +179,7 @@ void main() {
       expect(requests.where((u) => u.path.contains('/meta/')).single.pathSegments.last, 'show:opaque:parent.json');
       expect(requests.where((u) => u.path.contains('/stream/')).every((u) =>
         u.pathSegments.last == 'independent-clip.json'), isTrue);
-      expect(find.text('Resume · 2:00'), findsOneWidget);
+      expect(find.text('From 2:00'), findsOneWidget);
       expect(history.position('series', progress.videoId, scope: p.scope), const Duration(minutes: 2));
       expect(tester.takeException(), isNull);
     });

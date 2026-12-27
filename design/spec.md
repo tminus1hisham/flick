@@ -99,6 +99,7 @@ Codex's full geometry, styles and states: `design/codex-visual.md` (recommended 
 | From → to | Transition | Tokens |
 |---|---|---|
 | Discover poster → Title | `Hero` on poster art (tag = meta id), title poster 80×120 | route duration `sheetDuration` 280 ms, `curveIn` |
+| Home → Title | Home goes dark, the page fades in; the featured artwork travels to the backdrop (`openTitlePage`, `TitleArt`) | `sheetDuration`, `curveIn` |
 | Title → Streams, Title/Streams → Sources, → Torrent start | existing MaterialPageRoute transition | theme default |
 | press: poster, episode row, stream row | scale 0.97 | `stateDuration` 120 ms, `curveIn` |
 | chip / season / segment change | selection haptic, content swap without animation | `stateDuration` |
