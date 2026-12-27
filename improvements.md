@@ -391,7 +391,7 @@ Everything else from the audit is built; device checks are items 41 and 42.
 
 ### 45. Title, Home, Live and Search: device acceptance
 
-- **Implemented (2026-12-26, branch `browse-refresh`):** see the entry of that name in `design/status-history.md`.
+- **Implemented (2026-12-26, merged into `main` 2026-12-27):** see the entry of that name in `design/status-history.md`.
 - **Phone:** TalkBack on Home (the carousel's next/previous actions, one stop per Live row), larger text, swipe on the carousel, the My List and Like haptics, Trailer opening YouTube.
 - **TV with the remote:** Play, Right to the list, Up to the seasons and back down; the synopsis opening in full; recent searches and genres from the search field; Back from each.
 - **Windows, real window:** Home, Title, Play, Search and Live by mouse and keyboard, on a copy with its own data (the entry says how).

@@ -1,6 +1,6 @@
 # Flick: work history
 
-## Home and Title: the critic's second round (2026-12-27, branch `browse-refresh`)
+## Home and Title: the critic's second round (2026-12-27, `browse-refresh`, merged into `main`)
 
 - **Round 2 (on commit 58850dc, approved by the user): Home FAIL, Title FAIL** (`design/critic/title-home.md`). Lowest scores were motion 5 on both and theme 5 on Title. The user then asked for everything it found to be fixed. No third round has run, so neither page has passed.
 - **Motion:** the featured artwork travels from Home to the Title page's backdrop and back, over a fade instead of the platform's push. The carousel decodes the next artwork first and waits for it, 300 ms at most.
@@ -9,7 +9,7 @@
 - **Checks:** all 1,831 Flutter tests (four parallel groups, `build/int/crit2full-g*.log` in the main checkout), app/test analysis, design gates with zero violations. The new behaviour tests were each seen to fail with their fix broken. Renders of every state on phone, TV and Windows at 1.0x and 1.3x, plus Home to Title on all three (`build/browse-refresh-visual/`). Windows release and debug APK builds pass (`build/int/critic2b-*.log`).
 - **Not checked:** a real window, phone, TV, TalkBack, Narrator or a recording of the motion (`improvements.md` item 45). No merge, push or installation.
 
-## Title page, Home, Live and Search (2026-12-26, branch `browse-refresh`)
+## Title page, Home, Live and Search (2026-12-26, `browse-refresh`, merged into `main` 2026-12-27)
 
 Chosen by the user from eight ideas ranked with Codex. Specs: `design/title-home.md`, `design/live-search.md`.
 
